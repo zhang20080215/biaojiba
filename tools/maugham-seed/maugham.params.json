@@ -1,0 +1,384 @@
+{
+  "theme": "maugham",
+  "idStrategy": "rank",
+  "autoContinue": true,
+  "skipValidation": true,
+  "bookList": [
+    {
+      "rank": 1,
+      "year": 1919,
+      "title": "月亮与六便士",
+      "author": "毛姆",
+      "doubanId": "26954760",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 2,
+      "year": 1944,
+      "title": "刀锋",
+      "author": "毛姆",
+      "doubanId": "2035162",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 3,
+      "year": 1925,
+      "title": "面纱",
+      "author": "毛姆",
+      "doubanId": "10560798",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 4,
+      "year": 1915,
+      "title": "人性的枷锁",
+      "author": "毛姆",
+      "doubanId": "26803714",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 5,
+      "year": 2017,
+      "title": "阅读是一座随身携带的避难所",
+      "author": "毛姆",
+      "doubanId": "27024398",
+      "group": "中文编选"
+    },
+    {
+      "rank": 6,
+      "year": 1930,
+      "title": "寻欢作乐",
+      "author": "毛姆",
+      "doubanId": "10768068",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 7,
+      "year": 2012,
+      "title": "毛姆短篇小说精选集",
+      "author": "毛姆",
+      "doubanId": "10774752",
+      "group": "中文编选"
+    },
+    {
+      "rank": 8,
+      "year": 1941,
+      "title": "情迷佛罗伦萨",
+      "author": "毛姆",
+      "doubanId": "24737038",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 9,
+      "year": 1999,
+      "title": "毛姆读书随笔",
+      "author": "毛姆",
+      "doubanId": "1016429",
+      "group": "中文编选"
+    },
+    {
+      "rank": 10,
+      "year": 2017,
+      "title": "赴宴之前",
+      "author": "毛姆",
+      "doubanId": "27054027",
+      "group": "中文编选"
+    },
+    {
+      "rank": 11,
+      "year": 1926,
+      "title": "木麻黄树",
+      "author": "毛姆",
+      "doubanId": "10473355",
+      "group": "短篇集"
+    },
+    {
+      "rank": 12,
+      "year": 2016,
+      "title": "爱德华·巴纳德的堕落",
+      "author": "毛姆",
+      "doubanId": "26840830",
+      "group": "短篇全集"
+    },
+    {
+      "rank": 13,
+      "year": 1922,
+      "title": "在中国屏风上",
+      "author": "毛姆",
+      "doubanId": "21690414",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 14,
+      "year": 1937,
+      "title": "剧院风情",
+      "author": "毛姆",
+      "doubanId": "3010128",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 15,
+      "year": 1921,
+      "title": "叶之震颤",
+      "author": "毛姆",
+      "doubanId": "26857911",
+      "group": "短篇集"
+    },
+    {
+      "rank": 16,
+      "year": 2018,
+      "title": "人性的因素",
+      "author": "毛姆",
+      "doubanId": "27167267",
+      "group": "短篇全集"
+    },
+    {
+      "rank": 17,
+      "year": 1928,
+      "title": "英国特工阿申登",
+      "author": "毛姆",
+      "doubanId": "30376534",
+      "group": "短篇集"
+    },
+    {
+      "rank": 18,
+      "year": 1902,
+      "title": "克拉多克太太",
+      "author": "毛姆",
+      "doubanId": "35491514",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 19,
+      "year": 1949,
+      "title": "作家笔记",
+      "author": "毛姆",
+      "doubanId": "5336228",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 20,
+      "year": 1948,
+      "title": "巨匠与杰作",
+      "author": "毛姆",
+      "doubanId": "24737022",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 21,
+      "year": 1939,
+      "title": "圣诞假日",
+      "author": "毛姆",
+      "doubanId": "20473122",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 22,
+      "year": 1938,
+      "title": "总结",
+      "author": "毛姆",
+      "doubanId": "10563464",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 23,
+      "year": 1952,
+      "title": "随性而至",
+      "author": "毛姆",
+      "doubanId": "6831222",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 24,
+      "year": 2017,
+      "title": "生活的事实",
+      "author": "毛姆",
+      "doubanId": "26935080",
+      "group": "中文编选"
+    },
+    {
+      "rank": 25,
+      "year": 1930,
+      "title": "客厅里的绅士",
+      "author": "毛姆",
+      "doubanId": "3665961",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 26,
+      "year": 2011,
+      "title": "毛姆读书心得",
+      "author": "毛姆",
+      "doubanId": "5437302",
+      "group": "中文编选"
+    },
+    {
+      "rank": 27,
+      "year": 2020,
+      "title": "绅士肖像",
+      "author": "毛姆",
+      "doubanId": "35100589",
+      "group": "短篇全集"
+    },
+    {
+      "rank": 28,
+      "year": 1958,
+      "title": "观点",
+      "author": "毛姆",
+      "doubanId": "6784964",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 29,
+      "year": 1904,
+      "title": "旋转木马",
+      "author": "毛姆",
+      "doubanId": "20473123",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 30,
+      "year": 2020,
+      "title": "雨",
+      "author": "毛姆",
+      "doubanId": "34834115",
+      "group": "中文编选"
+    },
+    {
+      "rank": 31,
+      "year": 1935,
+      "title": "西班牙主题变奏",
+      "author": "毛姆",
+      "doubanId": "4256223",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 32,
+      "year": 1983,
+      "title": "毛姆短篇小说集",
+      "author": "毛姆",
+      "doubanId": "1468560",
+      "group": "中文编选"
+    },
+    {
+      "rank": 33,
+      "year": 1931,
+      "title": "第一人称单数",
+      "author": "毛姆",
+      "doubanId": "25816345",
+      "group": "短篇集"
+    },
+    {
+      "rank": 34,
+      "year": 2016,
+      "title": "风筝",
+      "author": "毛姆",
+      "doubanId": "26810917",
+      "group": "中文编选"
+    },
+    {
+      "rank": 35,
+      "year": 1897,
+      "title": "兰贝斯的丽莎",
+      "author": "毛姆",
+      "doubanId": "21334461",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 36,
+      "year": 1940,
+      "title": "书与你",
+      "author": "毛姆",
+      "doubanId": "25900701",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 37,
+      "year": 2025,
+      "title": "我的心渴望一种更加惊险的生活",
+      "author": "毛姆",
+      "doubanId": "37479705",
+      "group": "中文编选"
+    },
+    {
+      "rank": 38,
+      "year": 2021,
+      "title": "毛姆文学课",
+      "author": "毛姆",
+      "doubanId": "35473858",
+      "group": "中文编选"
+    },
+    {
+      "rank": 39,
+      "year": 1932,
+      "title": "偏僻的角落",
+      "author": "毛姆",
+      "doubanId": "20473126",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 40,
+      "year": 1908,
+      "title": "魔法师",
+      "author": "毛姆",
+      "doubanId": "20473125",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 41,
+      "year": 1946,
+      "title": "过去和现在",
+      "author": "毛姆",
+      "doubanId": "26666031",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 42,
+      "year": 1948,
+      "title": "卡塔丽娜",
+      "author": "毛姆",
+      "doubanId": "25827520",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 43,
+      "year": 1933,
+      "title": "阿金",
+      "author": "毛姆",
+      "doubanId": "30306719",
+      "group": "短篇集"
+    },
+    {
+      "rank": 44,
+      "year": 1941,
+      "title": "纯属私事",
+      "author": "毛姆",
+      "doubanId": "36864740",
+      "group": "随笔游记"
+    },
+    {
+      "rank": 45,
+      "year": 2023,
+      "title": "毛姆戏剧五种",
+      "author": "毛姆",
+      "doubanId": "36544416",
+      "group": "戏剧"
+    },
+    {
+      "rank": 46,
+      "year": 1917,
+      "title": "比我们高贵的人们",
+      "author": "毛姆",
+      "doubanId": "26767534",
+      "group": "戏剧"
+    },
+    {
+      "rank": 47,
+      "year": 1939,
+      "title": "九月公主与夜莺",
+      "author": "毛姆",
+      "doubanId": "27172227",
+      "group": "短篇集"
+    }
+  ]
+}

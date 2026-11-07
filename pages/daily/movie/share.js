@@ -176,7 +176,8 @@ Page({
     let stage = 'dark';
     try {
       savedStyle = posterIndex.resolve('range', wx.getStorageSync(RANGE_STYLE_KEY), '');
-      const savedPalette = wx.getStorageSync(RECEIPT_PALETTE_KEY);
+      // 改版前的配色存在 movieShareTheme：老用户选过暖金、青雾的，第一次打开新版还是那个颜色
+      const savedPalette = wx.getStorageSync(RECEIPT_PALETTE_KEY) || wx.getStorageSync('movieShareTheme');
       if (receiptLayout.PALETTE[savedPalette]) patch.receiptPalette = savedPalette;
       if (wx.getStorageSync(RECEIPT_INK_KEY) === 'on') patch.receiptInk = true;
       if (wx.getStorageSync(RANGE_STAGE_KEY) === 'light') stage = 'light';

@@ -1,0 +1,279 @@
+{
+  "theme": "yuhua",
+  "idStrategy": "rank",
+  "autoContinue": true,
+  "bookList": [
+    {
+      "rank": 1,
+      "year": 1993,
+      "title": "活着",
+      "author": "余华",
+      "doubanId": "4913064",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 2,
+      "year": 1996,
+      "title": "许三观卖血记",
+      "author": "余华",
+      "doubanId": "1029791",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 3,
+      "year": 1991,
+      "title": "在细雨中呼喊",
+      "author": "余华",
+      "doubanId": "20421947",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 4,
+      "year": 2005,
+      "title": "兄弟",
+      "author": "余华",
+      "doubanId": "20441957",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 5,
+      "year": 2013,
+      "title": "第七天",
+      "author": "余华",
+      "doubanId": "24540864",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 6,
+      "year": 2021,
+      "title": "文城",
+      "author": "余华",
+      "doubanId": "35335514",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 7,
+      "year": 2015,
+      "title": "我们生活在巨大的差距里",
+      "author": "余华",
+      "doubanId": "26291216",
+      "group": "随笔"
+    },
+    {
+      "rank": 8,
+      "year": 2012,
+      "title": "现实一种",
+      "author": "余华",
+      "doubanId": "20406553",
+      "group": "中短篇"
+    },
+    {
+      "rank": 9,
+      "year": 2024,
+      "title": "十八岁出门远行",
+      "author": "余华",
+      "doubanId": "36727285",
+      "group": "中短篇"
+    },
+    {
+      "rank": 10,
+      "year": 2024,
+      "title": "女人的胜利",
+      "author": "余华",
+      "doubanId": "36727316",
+      "group": "中短篇"
+    },
+    {
+      "rank": 11,
+      "year": 2018,
+      "title": "河边的错误",
+      "author": "余华",
+      "doubanId": "27606107",
+      "group": "中短篇"
+    },
+    {
+      "rank": 12,
+      "year": 2012,
+      "title": "黄昏里的男孩",
+      "author": "余华",
+      "doubanId": "20397280",
+      "group": "中短篇"
+    },
+    {
+      "rank": 13,
+      "year": 2024,
+      "title": "我胆小如鼠",
+      "author": "余华",
+      "doubanId": "36727318",
+      "group": "中短篇"
+    },
+    {
+      "rank": 14,
+      "year": 2025,
+      "title": "卢克明的偷偷一笑",
+      "author": "余华",
+      "doubanId": "37816598",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 15,
+      "year": 2017,
+      "title": "鲜血梅花",
+      "author": "余华",
+      "doubanId": "20426710",
+      "group": "中短篇"
+    },
+    {
+      "rank": 16,
+      "year": 2012,
+      "title": "世事如烟",
+      "author": "余华",
+      "doubanId": "20426613",
+      "group": "中短篇"
+    },
+    {
+      "rank": 17,
+      "year": 2012,
+      "title": "没有一条道路是重复的",
+      "author": "余华",
+      "doubanId": "20397289",
+      "group": "随笔"
+    },
+    {
+      "rank": 18,
+      "year": 2006,
+      "title": "古典爱情",
+      "author": "余华",
+      "doubanId": "1490736",
+      "group": "中短篇"
+    },
+    {
+      "rank": 19,
+      "year": 2012,
+      "title": "战栗",
+      "author": "余华",
+      "doubanId": "20406554",
+      "group": "中短篇"
+    },
+    {
+      "rank": 20,
+      "year": 2018,
+      "title": "我只知道人是什么",
+      "author": "余华",
+      "doubanId": "30178336",
+      "group": "随笔"
+    },
+    {
+      "rank": 21,
+      "year": 2019,
+      "title": "没有一种生活是可惜的",
+      "author": "余华",
+      "doubanId": "33444357",
+      "group": "随笔"
+    },
+    {
+      "rank": 22,
+      "year": 2024,
+      "title": "山谷微风",
+      "author": "余华",
+      "doubanId": "36994786",
+      "group": "随笔"
+    },
+    {
+      "rank": 23,
+      "year": 2004,
+      "title": "温暖和百感交集的旅程",
+      "author": "余华",
+      "doubanId": "1046276",
+      "group": "随笔"
+    },
+    {
+      "rank": 24,
+      "year": 2004,
+      "title": "音乐影响了我的写作",
+      "author": "余华",
+      "doubanId": "1038703",
+      "group": "随笔"
+    },
+    {
+      "rank": 25,
+      "year": 2025,
+      "title": "余华文学课",
+      "author": "余华",
+      "doubanId": "37301095",
+      "group": "随笔"
+    },
+    {
+      "rank": 26,
+      "year": 2017,
+      "title": "文学或者音乐",
+      "author": "余华",
+      "doubanId": "27108783",
+      "group": "随笔"
+    },
+    {
+      "rank": 27,
+      "year": 2002,
+      "title": "我没有自己的名字",
+      "author": "余华",
+      "doubanId": "1082236",
+      "group": "中短篇"
+    },
+    {
+      "rank": 28,
+      "year": 2007,
+      "title": "我能否相信自己",
+      "author": "余华",
+      "doubanId": "2052760",
+      "group": "随笔"
+    },
+    {
+      "rank": 29,
+      "year": 2013,
+      "title": "一九八六年",
+      "author": "余华",
+      "doubanId": "25779678",
+      "group": "中短篇"
+    },
+    {
+      "rank": 30,
+      "year": 2002,
+      "title": "灵魂饭",
+      "author": "余华",
+      "doubanId": "1001911",
+      "group": "随笔"
+    },
+    {
+      "rank": 31,
+      "year": 2018,
+      "title": "四月三日事件",
+      "author": "余华",
+      "doubanId": "30142313",
+      "group": "中短篇"
+    },
+    {
+      "rank": 32,
+      "year": 2025,
+      "title": "偶然事件",
+      "author": "余华",
+      "doubanId": "36727317",
+      "group": "中短篇"
+    },
+    {
+      "rank": 33,
+      "year": 2020,
+      "title": "米兰讲座",
+      "author": "余华",
+      "doubanId": "34982140",
+      "group": "随笔"
+    },
+    {
+      "rank": 34,
+      "year": 2023,
+      "title": "我的文学白日梦",
+      "author": "余华",
+      "doubanId": "36321041",
+      "group": "随笔"
+    }
+  ]
+}

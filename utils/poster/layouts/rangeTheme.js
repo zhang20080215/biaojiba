@@ -48,6 +48,11 @@ const PALETTES = [
     ink: '#2C4368', accent: '#E0659F', beam: '250,176,214', beamA: [0.55, 0.14], hole: '#EDF4FC', shadow: '96,124,180' }),
   palette({ id: 'pinkBlue', name: '粉蓝', bg: ['#FDE3E3', '#F1E6F5', '#C8EDFE'],
     ink: '#28304C', accent: '#EF6355', beam: '255,178,140', hole: '#F2EEF6', shadow: '110,110,160' }),
+  // 暖金、青雾是改版前的老配色，用户点名要回来：背景色和 id 都沿用老版，存过的选择继续有效
+  palette({ id: 'goldSand', name: '暖金', bg: ['#FEEFBF', '#F8F3E7'],
+    ink: '#3A2E1C', accent: '#B9531C', beam: '255,190,110', hole: '#FBF2D8', shadow: '132,104,52' }),
+  palette({ id: 'greenMist', name: '青雾', bg: ['#E1E6D1', '#EAF0F9'],
+    ink: '#2A3B36', accent: '#2F7A66', beam: '150,206,178', hole: '#E7ECE6', shadow: '84,112,104' }),
   palette({ id: 'night', name: '夜幕', deep: true, bg: ['#24346F', '#6B3A8C', '#C74F6D'],
     ink: '#FFEEDA', title: '#FFF7EC', accent: '#FFC56A', beam: '255,208,140', hole: '#3F3166', shadow: '18,10,46',
     paperInk: '#2A2350', paperAccent: '#E0862B' }),

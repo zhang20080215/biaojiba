@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "poster-mockups",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["docs/superpowers/mockups/serve.cjs"],
+      "port": 5178
+    }
+  ]
+}

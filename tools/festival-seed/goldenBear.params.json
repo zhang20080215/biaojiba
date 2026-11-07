@@ -1,0 +1,713 @@
+{
+  "theme": "goldenBear",
+  "idStrategy": "rank",
+  "forceRefresh": false,
+  "startFrom": 0,
+  "autoContinue": true,
+  "movieList": [
+    {
+      "rank": 1,
+      "edition": 76,
+      "year": 2026,
+      "title": "告知信",
+      "originalTitle": "Gelbe Briefe",
+      "doubanId": "35740374"
+    },
+    {
+      "rank": 2,
+      "edition": 75,
+      "year": 2025,
+      "title": "性梦爱三部曲：梦",
+      "originalTitle": "Drømmer",
+      "doubanId": "36117334"
+    },
+    {
+      "rank": 3,
+      "edition": 74,
+      "year": 2024,
+      "title": "达荷美",
+      "originalTitle": "Dahomey",
+      "doubanId": "36713600"
+    },
+    {
+      "rank": 4,
+      "edition": 73,
+      "year": 2023,
+      "title": "坚毅之旅",
+      "originalTitle": "Sur l'Adamant",
+      "doubanId": "35322048"
+    },
+    {
+      "rank": 5,
+      "edition": 72,
+      "year": 2022,
+      "title": "阿尔卡拉斯",
+      "originalTitle": "Alcarràs",
+      "doubanId": "35038640"
+    },
+    {
+      "rank": 6,
+      "edition": 71,
+      "year": 2021,
+      "title": "倒霉性爱，发狂黄片",
+      "originalTitle": "Babardeală cu bucluc sau porno balamuc",
+      "doubanId": "35242942"
+    },
+    {
+      "rank": 7,
+      "edition": 70,
+      "year": 2020,
+      "title": "无邪",
+      "originalTitle": "شیطان وجود ندارد",
+      "doubanId": "34958728"
+    },
+    {
+      "rank": 8,
+      "edition": 69,
+      "year": 2019,
+      "title": "同义词",
+      "originalTitle": "Synonymes",
+      "doubanId": "27047918"
+    },
+    {
+      "rank": 9,
+      "edition": 68,
+      "year": 2018,
+      "title": "禁身接触",
+      "originalTitle": "Nu mă atinge-mă",
+      "doubanId": "26727889"
+    },
+    {
+      "rank": 10,
+      "edition": 67,
+      "year": 2017,
+      "title": "肉与灵",
+      "originalTitle": "Testről és lélekről",
+      "doubanId": "26935675"
+    },
+    {
+      "rank": 11,
+      "edition": 66,
+      "year": 2016,
+      "title": "海上火焰",
+      "originalTitle": "Fuocoammare",
+      "doubanId": "26344731"
+    },
+    {
+      "rank": 12,
+      "edition": 65,
+      "year": 2015,
+      "title": "出租车",
+      "originalTitle": "تاکسی",
+      "doubanId": "26304167"
+    },
+    {
+      "rank": 13,
+      "edition": 64,
+      "year": 2014,
+      "title": "白日焰火",
+      "originalTitle": "白日焰火",
+      "doubanId": "21941804"
+    },
+    {
+      "rank": 14,
+      "edition": 63,
+      "year": 2013,
+      "title": "孩童之姿",
+      "originalTitle": "Poziția copilului",
+      "doubanId": "10553750"
+    },
+    {
+      "rank": 15,
+      "edition": 62,
+      "year": 2012,
+      "title": "凯撒必须死",
+      "originalTitle": "Cesare deve morire",
+      "doubanId": "10438582"
+    },
+    {
+      "rank": 16,
+      "edition": 61,
+      "year": 2011,
+      "title": "纳德和西敏：一次别离",
+      "originalTitle": "جدایی نادر از سیمین",
+      "doubanId": "5964718"
+    },
+    {
+      "rank": 17,
+      "edition": 60,
+      "year": 2010,
+      "title": "蜜",
+      "originalTitle": "Bal",
+      "doubanId": "4221335"
+    },
+    {
+      "rank": 18,
+      "edition": 59,
+      "year": 2009,
+      "title": "伤心的奶水",
+      "originalTitle": "La teta asustada",
+      "doubanId": "3445586"
+    },
+    {
+      "rank": 19,
+      "edition": 58,
+      "year": 2008,
+      "title": "精锐部队",
+      "originalTitle": "Tropa de Elite",
+      "doubanId": "2284851"
+    },
+    {
+      "rank": 20,
+      "edition": 57,
+      "year": 2007,
+      "title": "图雅的婚事",
+      "originalTitle": "图雅的婚事",
+      "doubanId": "1966460"
+    },
+    {
+      "rank": 21,
+      "edition": 56,
+      "year": 2006,
+      "title": "格巴维察",
+      "originalTitle": "Grbavica",
+      "doubanId": "1480321"
+    },
+    {
+      "rank": 22,
+      "edition": 55,
+      "year": 2005,
+      "title": "卡雅利沙的卡门",
+      "originalTitle": "U-Carmen eKhayelitsha",
+      "doubanId": "1309008"
+    },
+    {
+      "rank": 23,
+      "edition": 54,
+      "year": 2004,
+      "title": "勇往直前",
+      "originalTitle": "Gegen die Wand",
+      "doubanId": "1309012"
+    },
+    {
+      "rank": 24,
+      "edition": 53,
+      "year": 2003,
+      "title": "美丽新世界",
+      "originalTitle": "In This World",
+      "doubanId": "1297605"
+    },
+    {
+      "rank": 25,
+      "edition": 52,
+      "year": 2002,
+      "title": "血腥星期天",
+      "originalTitle": "Bloody Sunday",
+      "doubanId": "1306426"
+    },
+    {
+      "rank": 26,
+      "edition": 52,
+      "year": 2002,
+      "title": "千与千寻",
+      "originalTitle": "千と千尋の神隠し",
+      "doubanId": "1291561"
+    },
+    {
+      "rank": 27,
+      "edition": 51,
+      "year": 2001,
+      "title": "亲密关系",
+      "originalTitle": "Intimacy",
+      "doubanId": "1299348"
+    },
+    {
+      "rank": 28,
+      "edition": 50,
+      "year": 2000,
+      "title": "木兰花",
+      "originalTitle": "Magnolia",
+      "doubanId": "1293564"
+    },
+    {
+      "rank": 29,
+      "edition": 49,
+      "year": 1999,
+      "title": "细细的红线",
+      "originalTitle": "The Thin Red Line",
+      "doubanId": "1292781"
+    },
+    {
+      "rank": 30,
+      "edition": 48,
+      "year": 1998,
+      "title": "中央车站",
+      "originalTitle": "Central do Brasil",
+      "doubanId": "1292218"
+    },
+    {
+      "rank": 31,
+      "edition": 47,
+      "year": 1997,
+      "title": "性书大亨",
+      "originalTitle": "The People vs. Larry Flynt",
+      "doubanId": "1298989"
+    },
+    {
+      "rank": 32,
+      "edition": 46,
+      "year": 1996,
+      "title": "理智与情感",
+      "originalTitle": "Sense and Sensibility",
+      "doubanId": "1299193"
+    },
+    {
+      "rank": 33,
+      "edition": 45,
+      "year": 1995,
+      "title": "新鲜诱惑",
+      "originalTitle": "L'appât",
+      "doubanId": "1296686"
+    },
+    {
+      "rank": 34,
+      "edition": 44,
+      "year": 1994,
+      "title": "因父之名",
+      "originalTitle": "In the Name of the Father",
+      "doubanId": "1297009"
+    },
+    {
+      "rank": 35,
+      "edition": 43,
+      "year": 1993,
+      "title": "喜宴",
+      "originalTitle": "喜宴",
+      "doubanId": "1303037"
+    },
+    {
+      "rank": 36,
+      "edition": 43,
+      "year": 1993,
+      "title": "香魂女",
+      "originalTitle": "香魂女",
+      "doubanId": "1304534"
+    },
+    {
+      "rank": 37,
+      "edition": 42,
+      "year": 1992,
+      "title": "大峡谷",
+      "originalTitle": "Grand Canyon",
+      "doubanId": "1300929"
+    },
+    {
+      "rank": 38,
+      "edition": 41,
+      "year": 1991,
+      "title": "微笑之屋",
+      "originalTitle": "La casa del sorriso",
+      "doubanId": "1303527"
+    },
+    {
+      "rank": 39,
+      "edition": 40,
+      "year": 1990,
+      "title": "失翼灵雀",
+      "originalTitle": "Skřivánci na niti",
+      "doubanId": "1306418"
+    },
+    {
+      "rank": 40,
+      "edition": 40,
+      "year": 1990,
+      "title": "妇女情",
+      "originalTitle": "Music Box",
+      "doubanId": "1292942"
+    },
+    {
+      "rank": 41,
+      "edition": 39,
+      "year": 1989,
+      "title": "雨人",
+      "originalTitle": "Rain Man",
+      "doubanId": "1291870"
+    },
+    {
+      "rank": 42,
+      "edition": 38,
+      "year": 1988,
+      "title": "红高粱",
+      "originalTitle": "红高粱",
+      "doubanId": "1306505"
+    },
+    {
+      "rank": 43,
+      "edition": 37,
+      "year": 1987,
+      "title": "主题",
+      "originalTitle": "Тема",
+      "doubanId": "1296205"
+    },
+    {
+      "rank": 44,
+      "edition": 36,
+      "year": 1986,
+      "title": "大审判",
+      "originalTitle": "Stammheim – Die Baader-Meinhof-Gruppe vor Gericht",
+      "doubanId": "1305886"
+    },
+    {
+      "rank": 45,
+      "edition": 35,
+      "year": 1985,
+      "title": "不速之客",
+      "originalTitle": "Wetherby",
+      "doubanId": "1304628"
+    },
+    {
+      "rank": 46,
+      "edition": 35,
+      "year": 1985,
+      "title": "女人中的陌生人",
+      "originalTitle": "Die Frau und der Fremde",
+      "doubanId": "1297702"
+    },
+    {
+      "rank": 47,
+      "edition": 34,
+      "year": 1984,
+      "title": "爱的激流",
+      "originalTitle": "Love Streams",
+      "doubanId": "1303532"
+    },
+    {
+      "rank": 48,
+      "edition": 33,
+      "year": 1983,
+      "title": "富贵之家",
+      "originalTitle": "Ascendancy",
+      "doubanId": "1299594"
+    },
+    {
+      "rank": 49,
+      "edition": 33,
+      "year": 1983,
+      "title": "蜂巢",
+      "originalTitle": "La colmena",
+      "doubanId": "1471623"
+    },
+    {
+      "rank": 50,
+      "edition": 32,
+      "year": 1982,
+      "title": "维洛妮卡佛斯的欲望",
+      "originalTitle": "Die Sehnsucht der Veronika Voss",
+      "doubanId": "1302108"
+    },
+    {
+      "rank": 51,
+      "edition": 31,
+      "year": 1981,
+      "title": "快，快",
+      "originalTitle": "Deprisa, deprisa",
+      "doubanId": "1471641"
+    },
+    {
+      "rank": 52,
+      "edition": 30,
+      "year": 1980,
+      "title": "拓荒者",
+      "originalTitle": "Heartland",
+      "doubanId": "1295097"
+    },
+    {
+      "rank": 53,
+      "edition": 30,
+      "year": 1980,
+      "title": "巴勒摩或沃夫斯堡",
+      "originalTitle": "Palermo oder Wolfsburg",
+      "doubanId": "1303540"
+    },
+    {
+      "rank": 54,
+      "edition": 29,
+      "year": 1979,
+      "title": "大卫",
+      "originalTitle": "David",
+      "doubanId": "1471650"
+    },
+    {
+      "rank": 55,
+      "edition": 28,
+      "year": 1978,
+      "title": "电梯",
+      "originalTitle": "Ascensor",
+      "doubanId": "5282525"
+    },
+    {
+      "rank": 56,
+      "edition": 28,
+      "year": 1978,
+      "title": "鲑鱼",
+      "originalTitle": "Las truchas",
+      "doubanId": "1295852"
+    },
+    {
+      "rank": 57,
+      "edition": 28,
+      "year": 1978,
+      "title": "马克思说了什么",
+      "originalTitle": "Las palabras de Max",
+      "doubanId": "1950229"
+    },
+    {
+      "rank": 58,
+      "edition": 27,
+      "year": 1977,
+      "title": "上升",
+      "originalTitle": "Восхождение",
+      "doubanId": "1303255"
+    },
+    {
+      "rank": 59,
+      "edition": 26,
+      "year": 1976,
+      "title": "西塞英雄谱",
+      "originalTitle": "Buffalo Bill and the Indians, or Sitting Bull's History Lesson",
+      "doubanId": "1297450"
+    },
+    {
+      "rank": 60,
+      "edition": 25,
+      "year": 1975,
+      "title": "领养",
+      "originalTitle": "Örökbefogadás",
+      "doubanId": "1304473"
+    },
+    {
+      "rank": 61,
+      "edition": 24,
+      "year": 1974,
+      "title": "学徒",
+      "originalTitle": "The Apprenticeship of Duddy Kravitz",
+      "doubanId": "1308662"
+    },
+    {
+      "rank": 62,
+      "edition": 23,
+      "year": 1973,
+      "title": "遥远的雷声",
+      "originalTitle": "অশনি সংকেত",
+      "doubanId": "1298936"
+    },
+    {
+      "rank": 63,
+      "edition": 22,
+      "year": 1972,
+      "title": "坎特伯雷故事集",
+      "originalTitle": "I racconti di Canterbury",
+      "doubanId": "1303731"
+    },
+    {
+      "rank": 64,
+      "edition": 21,
+      "year": 1971,
+      "title": "费尼兹花园",
+      "originalTitle": "Il giardino dei Finzi Contini",
+      "doubanId": "1303076"
+    },
+    {
+      "rank": 65,
+      "edition": 19,
+      "year": 1969,
+      "title": "第一份工作",
+      "originalTitle": "Rani radovi",
+      "doubanId": "1297468"
+    },
+    {
+      "rank": 66,
+      "edition": 18,
+      "year": 1968,
+      "title": "教师之死",
+      "originalTitle": "Ole dole doff",
+      "doubanId": "1471660"
+    },
+    {
+      "rank": 67,
+      "edition": 17,
+      "year": 1967,
+      "title": "出发吧！恋人们",
+      "originalTitle": "Le Départ",
+      "doubanId": "1471665"
+    },
+    {
+      "rank": 68,
+      "edition": 16,
+      "year": 1966,
+      "title": "荒岛惊魂",
+      "originalTitle": "Cul-de-Sac",
+      "doubanId": "1316647"
+    },
+    {
+      "rank": 69,
+      "edition": 15,
+      "year": 1965,
+      "title": "阿尔法城",
+      "originalTitle": "Alphaville, une étrange aventure de Lemmy Caution",
+      "doubanId": "1316524"
+    },
+    {
+      "rank": 70,
+      "edition": 14,
+      "year": 1964,
+      "title": "野性的苦闷",
+      "originalTitle": "Susuz Yaz",
+      "doubanId": "1299807"
+    },
+    {
+      "rank": 71,
+      "edition": 13,
+      "year": 1963,
+      "title": "武士道残酷物语",
+      "originalTitle": "武士道残酷物語",
+      "doubanId": "1438600"
+    },
+    {
+      "rank": 72,
+      "edition": 13,
+      "year": 1963,
+      "title": "恶魔",
+      "originalTitle": "Il diavolo",
+      "doubanId": "1296317"
+    },
+    {
+      "rank": 73,
+      "edition": 12,
+      "year": 1962,
+      "title": "一夕风流恨事多",
+      "originalTitle": "A Kind of Loving",
+      "doubanId": "1305501"
+    },
+    {
+      "rank": 74,
+      "edition": 11,
+      "year": 1961,
+      "title": "夜",
+      "originalTitle": "La Notte",
+      "doubanId": "1361252"
+    },
+    {
+      "rank": 75,
+      "edition": 10,
+      "year": 1960,
+      "title": "托美斯河上的小癞子",
+      "originalTitle": "El Lazarillo de Tormes",
+      "doubanId": "1950225"
+    },
+    {
+      "rank": 76,
+      "edition": 9,
+      "year": 1959,
+      "title": "表兄弟",
+      "originalTitle": "Les Cousins",
+      "doubanId": "1298254"
+    },
+    {
+      "rank": 77,
+      "edition": 8,
+      "year": 1958,
+      "title": "野草莓",
+      "originalTitle": "Smultronstället",
+      "doubanId": "1293071"
+    },
+    {
+      "rank": 78,
+      "edition": 7,
+      "year": 1957,
+      "title": "十二怒汉",
+      "originalTitle": "12 Angry Men",
+      "doubanId": "1293182"
+    },
+    {
+      "rank": 79,
+      "edition": 6,
+      "year": 1956,
+      "title": "心声幻影",
+      "originalTitle": "Invitation to the Dance",
+      "doubanId": "1294352"
+    },
+    {
+      "rank": 80,
+      "edition": 5,
+      "year": 1955,
+      "title": "鼠",
+      "originalTitle": "Die Ratten",
+      "doubanId": "1950223"
+    },
+    {
+      "rank": 81,
+      "edition": 4,
+      "year": 1954,
+      "title": "女大不中留",
+      "originalTitle": "Hobson's Choice",
+      "doubanId": "1293170"
+    },
+    {
+      "rank": 82,
+      "edition": 3,
+      "year": 1953,
+      "title": "恐惧的代价",
+      "originalTitle": "Le salaire de la peur",
+      "doubanId": "1299932"
+    },
+    {
+      "rank": 83,
+      "edition": 2,
+      "year": 1952,
+      "title": "幸福的夏天",
+      "originalTitle": "Hon dansade en sommar",
+      "doubanId": "1294799"
+    },
+    {
+      "rank": 84,
+      "edition": 1,
+      "year": 1951,
+      "title": "四人吉普",
+      "originalTitle": "Die Vier im Jeep",
+      "doubanId": "4071208"
+    },
+    {
+      "rank": 85,
+      "edition": 1,
+      "year": 1951,
+      "title": "没有留下的地址",
+      "originalTitle": "...Sans laisser d'adresse",
+      "doubanId": "3571570"
+    },
+    {
+      "rank": 86,
+      "edition": 1,
+      "year": 1951,
+      "title": "海狸谷",
+      "originalTitle": "In Beaver Valley",
+      "doubanId": "1300243"
+    },
+    {
+      "rank": 87,
+      "edition": 1,
+      "year": 1951,
+      "title": "刑事法庭",
+      "originalTitle": "Justice est faite",
+      "doubanId": "1470844"
+    },
+    {
+      "rank": 88,
+      "edition": 1,
+      "year": 1951,
+      "title": "仙履奇缘",
+      "originalTitle": "Cinderella",
+      "doubanId": "1294461"
+    }
+  ]
+}

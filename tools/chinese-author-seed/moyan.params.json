@@ -1,0 +1,327 @@
+{
+  "theme": "moyan",
+  "idStrategy": "rank",
+  "autoContinue": true,
+  "bookList": [
+    {
+      "rank": 1,
+      "year": 2006,
+      "title": "生死疲劳",
+      "author": "莫言",
+      "doubanId": "35587028",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 2,
+      "year": 2001,
+      "title": "檀香刑",
+      "author": "莫言",
+      "doubanId": "26905337",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 3,
+      "year": 2009,
+      "title": "蛙",
+      "author": "莫言",
+      "doubanId": "26904483",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 4,
+      "year": 1995,
+      "title": "丰乳肥臀",
+      "author": "莫言",
+      "doubanId": "26904658",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 5,
+      "year": 2020,
+      "title": "晚熟的人",
+      "author": "莫言",
+      "doubanId": "35141940",
+      "group": "中短篇"
+    },
+    {
+      "rank": 6,
+      "year": 1987,
+      "title": "红高粱家族",
+      "author": "莫言",
+      "doubanId": "26905339",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 7,
+      "year": 2024,
+      "title": "不被大风吹倒",
+      "author": "莫言",
+      "doubanId": "36978314",
+      "group": "散文演讲"
+    },
+    {
+      "rank": 8,
+      "year": 1993,
+      "title": "酒国",
+      "author": "莫言",
+      "doubanId": "26904516",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 9,
+      "year": 1988,
+      "title": "天堂蒜薹之歌",
+      "author": "莫言",
+      "doubanId": "26904661",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 10,
+      "year": 2023,
+      "title": "鳄鱼",
+      "author": "莫言",
+      "doubanId": "36398795",
+      "group": "戏剧"
+    },
+    {
+      "rank": 11,
+      "year": 2000,
+      "title": "透明的红萝卜",
+      "author": "莫言",
+      "doubanId": "1005411",
+      "group": "中短篇"
+    },
+    {
+      "rank": 12,
+      "year": 2022,
+      "title": "莫言的奇奇怪怪故事集",
+      "author": "莫言",
+      "doubanId": "35792990",
+      "group": "中短篇"
+    },
+    {
+      "rank": 13,
+      "year": 2003,
+      "title": "四十一炮",
+      "author": "莫言",
+      "doubanId": "1077917",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 14,
+      "year": 1999,
+      "title": "红树林",
+      "author": "莫言",
+      "doubanId": "26936013",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 15,
+      "year": 2005,
+      "title": "白狗秋千架",
+      "author": "莫言",
+      "doubanId": "1393894",
+      "group": "中短篇"
+    },
+    {
+      "rank": 16,
+      "year": 1989,
+      "title": "十三步",
+      "author": "莫言",
+      "doubanId": "26920399",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 17,
+      "year": 1993,
+      "title": "食草家族",
+      "author": "莫言",
+      "doubanId": "26905338",
+      "group": "长篇小说"
+    },
+    {
+      "rank": 18,
+      "year": 2010,
+      "title": "变",
+      "author": "莫言",
+      "doubanId": "5029308",
+      "group": "中短篇"
+    },
+    {
+      "rank": 19,
+      "year": 2012,
+      "title": "我们的荆轲",
+      "author": "莫言",
+      "doubanId": "19990236",
+      "group": "戏剧"
+    },
+    {
+      "rank": 20,
+      "year": 2019,
+      "title": "秋水",
+      "author": "莫言",
+      "doubanId": "30422586",
+      "group": "中短篇"
+    },
+    {
+      "rank": 21,
+      "year": 2012,
+      "title": "姑妈的宝刀",
+      "author": "莫言",
+      "doubanId": "11591740",
+      "group": "中短篇"
+    },
+    {
+      "rank": 22,
+      "year": 2012,
+      "title": "怀抱鲜花的女人",
+      "author": "莫言",
+      "doubanId": "20003699",
+      "group": "中短篇"
+    },
+    {
+      "rank": 23,
+      "year": 2020,
+      "title": "司令的女人",
+      "author": "莫言",
+      "doubanId": "35100098",
+      "group": "中短篇"
+    },
+    {
+      "rank": 24,
+      "year": 2020,
+      "title": "白棉花",
+      "author": "莫言",
+      "doubanId": "35100096",
+      "group": "中短篇"
+    },
+    {
+      "rank": 25,
+      "year": 2012,
+      "title": "师傅越来越幽默",
+      "author": "莫言",
+      "doubanId": "20003714",
+      "group": "中短篇"
+    },
+    {
+      "rank": 26,
+      "year": 2019,
+      "title": "三匹马",
+      "author": "莫言",
+      "doubanId": "30422587",
+      "group": "中短篇"
+    },
+    {
+      "rank": 27,
+      "year": 2019,
+      "title": "小说九段",
+      "author": "莫言",
+      "doubanId": "30422585",
+      "group": "中短篇"
+    },
+    {
+      "rank": 28,
+      "year": 2019,
+      "title": "长安大道上的骑驴美人",
+      "author": "莫言",
+      "doubanId": "30422583",
+      "group": "中短篇"
+    },
+    {
+      "rank": 29,
+      "year": 2012,
+      "title": "会唱歌的墙",
+      "author": "莫言",
+      "doubanId": "20257915",
+      "group": "散文演讲"
+    },
+    {
+      "rank": 30,
+      "year": 2020,
+      "title": "讲故事的人",
+      "author": "莫言",
+      "doubanId": "34974329",
+      "group": "散文演讲"
+    },
+    {
+      "rank": 31,
+      "year": 2012,
+      "title": "与大师约会",
+      "author": "莫言",
+      "doubanId": "20003707",
+      "group": "中短篇"
+    },
+    {
+      "rank": 32,
+      "year": 2019,
+      "title": "儿子的敌人",
+      "author": "莫言",
+      "doubanId": "30422581",
+      "group": "中短篇"
+    },
+    {
+      "rank": 33,
+      "year": 2012,
+      "title": "欢乐",
+      "author": "莫言",
+      "doubanId": "20003692",
+      "group": "中短篇"
+    },
+    {
+      "rank": 34,
+      "year": 2020,
+      "title": "三十年前的一次长跑比赛",
+      "author": "莫言",
+      "doubanId": "35100097",
+      "group": "中短篇"
+    },
+    {
+      "rank": 35,
+      "year": 2017,
+      "title": "锦衣",
+      "author": "莫言",
+      "doubanId": "36821414",
+      "group": "戏剧"
+    },
+    {
+      "rank": 36,
+      "year": 2011,
+      "title": "我的高密",
+      "author": "莫言",
+      "doubanId": "5918497",
+      "group": "散文演讲"
+    },
+    {
+      "rank": 37,
+      "year": 2003,
+      "title": "拇指铐",
+      "author": "莫言",
+      "doubanId": "1213495",
+      "group": "中短篇"
+    },
+    {
+      "rank": 38,
+      "year": 2006,
+      "title": "莫言·北海道走笔",
+      "author": "莫言",
+      "doubanId": "1491376",
+      "group": "散文演讲"
+    },
+    {
+      "rank": 39,
+      "year": 2025,
+      "title": "莫言民间故事",
+      "author": "莫言",
+      "doubanId": "37521523",
+      "group": "中短篇"
+    },
+    {
+      "rank": 40,
+      "year": 2011,
+      "title": "学习蒲松龄",
+      "author": "莫言",
+      "doubanId": "6037875",
+      "group": "中短篇"
+    }
+  ]
+}

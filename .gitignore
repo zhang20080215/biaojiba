@@ -46,6 +46,7 @@ tools/douban-scifi-seed/.cache/
 tools/douban-regional-tv-seed/.cache/
 tools/douban-mystery-disaster-seed/.cache/
 tools/bangumi-seed/.cache/
+tools/festival-seed/.cache/
 
 # 云数据库控制台导出（含用户 openid/昵称），不进仓库、不进代码包
 database_export-*.json
@@ -55,3 +56,5 @@ tools/wx-analytics/secret.json
 tools/wx-analytics/out/
 # 豆瓣导入探测结果
 tools/douban-import-probe/out/
+tools/douban-region-movie-seed/.cache/
+tools/douban-genre-seed/.cache/

@@ -138,7 +138,7 @@ test('小票每套配色都画得出，分享页的选项和配色表对得上',
   assert.doesNotThrow(() => statement.draw(fakeCtx(), m, {}, { s: 1, palette: '不存在' }), '存过的旧配色退回默认');
 });
 
-test('经典：四种排法、五套配色、电影和读书都画得出，整体版式固定 3:4', () => {
+test('经典：四种排法、全部配色、电影和读书都画得出，整体版式固定 3:4', () => {
   const Movie = require(path.join(__dirname, '..', 'utils', 'moviePosterDrawer.js'));
   const Book = require(path.join(__dirname, '..', 'utils', 'bookPosterDrawer.js'));
   const list = n => entries(n).map((e, i) => Object.assign(e, { key: `k${i}`, dateLabel: '10月1日' }));

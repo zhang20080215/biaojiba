@@ -1,0 +1,33 @@
+{
+  "_id": "doubanMovieJapan250",
+  "theme": "doubanMovieJapan250",
+  "type": "movie",
+  "enabled": true,
+  "order": 122,
+  "cardId": "doubanMovieJapan250",
+  "title": "豆瓣日本电影TOP250",
+  "description": "豆瓣选电影：日本电影、评分8以上，综合排序前250部",
+  "keywords": [
+    "日本",
+    "日本电影",
+    "日影"
+  ],
+  "aliases": [
+    "日本电影",
+    "日本电影榜"
+  ],
+  "tag": "电影",
+  "category": "movie",
+  "newBadge": true,
+  "wishFrom": "",
+  "publishedAt": "2026-11-07",
+  "placeholderEmoji": "🌸",
+  "slogan": "标记你看过的高分电影，生成专属观影海报",
+  "brandPrimary": "#B23A48",
+  "brandSoft": "#DC939C",
+  "shadowRgb": "178, 58, 72",
+  "showEdition": false,
+  "firstDirectorOnly": true,
+  "orderDirection": "asc",
+  "ratingLabel": "豆瓣"
+}

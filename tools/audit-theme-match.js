@@ -34,17 +34,21 @@ const path = require('path');
 const SEED_BY_THEME = {
   arthouse: 'tools/arthouse-seed/arthouse.json',
   sightsound: 'tools/sightsound-seed/sightsound.json',
+  goldenBear: 'tools/festival-seed/goldenBear.json',
+  goldenLion: 'tools/festival-seed/goldenLion.json',
 };
 
 // 源站原始字段（含导演/国家），用于交叉校验。名单本身刻意不带这两个字段
 // （让豆瓣的中文版本胜出），但源站留了一份，正好拿来验匹配对不对。
 const SOURCE_BY_THEME = {
   sightsound: 'tools/sightsound-seed/sightsound.source.json',
+  goldenBear: 'tools/festival-seed/goldenBear.source.json',
+  goldenLion: 'tools/festival-seed/goldenLion.source.json',
 };
 
 // 源站英文国名 → 豆瓣中文国名。只列名单里出现过的。
 const COUNTRY_CN = {
-  'USA': '美国', 'United Kingdom': '英国', 'France': '法国', 'Italy': '意大利',
+  'USA': '美国', 'United States': '美国', 'West Germany': '西德', 'East Germany': '东德', 'United Kingdom': '英国', 'France': '法国', 'Italy': '意大利',
   'Japan': '日本', 'Germany': '德国', 'Federal Republic of Germany': '西德',
   'German Democratic Republic': '东德', 'Soviet Union': '苏联', 'USSR': '苏联',
   'Spain': '西班牙', 'Sweden': '瑞典', 'Denmark': '丹麦', 'Belgium': '比利时',
@@ -172,7 +176,7 @@ function main() {
     let source = [];
     try { source = loadJson(path.join(process.cwd(), sourceRel)); } catch (e) { /* 没有源站文件就跳过 */ }
     const srcByKey = new Map();
-    source.forEach(s => srcByKey.set(s.title + '__' + s.year, s));
+    source.forEach(s => srcByKey.set((s.originalTitle || s.title) + '__' + s.year, s));
     docs.forEach(d => {
       const s = srcByKey.get(d.originalTitle + '__' + d.year);
       if (!s || !s.country || !d.country) return;

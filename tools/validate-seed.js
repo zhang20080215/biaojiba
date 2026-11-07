@@ -29,6 +29,10 @@ const FILES = [
   { file: 'tools/douban-tv-seed/doubanTvAnime.json', theme: 'doubanTvAnime' },
   { file: 'tools/arthouse-seed/arthouse.json', theme: 'arthouse', needDirector: true, needCountry: true },
   { file: 'tools/sightsound-seed/sightsound.json', theme: 'sightsound' },
+  { file: 'tools/douban-region-movie-seed/doubanMovieKorea200.json', theme: 'doubanMovieKorea200' },
+  { file: 'tools/douban-region-movie-seed/doubanMovieJapan250.json', theme: 'doubanMovieJapan250' },
+  { file: 'tools/festival-seed/goldenBear.json', theme: 'goldenBear', edition: (y) => y - 1950 },
+  { file: 'tools/festival-seed/goldenLion.json', theme: 'goldenLion', edition: (y) => (y <= 1972 ? y - 1939 : y - 1943) },
 ];
 
 // 港台译名 → 大陆标准（命中即 WARN）

@@ -1,0 +1,33 @@
+{
+  "_id": "doubanMovieKorea200",
+  "theme": "doubanMovieKorea200",
+  "type": "movie",
+  "enabled": true,
+  "order": 121,
+  "cardId": "doubanMovieKorea200",
+  "title": "豆瓣韩国电影TOP200",
+  "description": "豆瓣选电影：韩国电影、评分7.5以上，综合排序前200部",
+  "keywords": [
+    "韩国",
+    "韩国电影",
+    "韩影"
+  ],
+  "aliases": [
+    "韩国电影",
+    "韩国电影榜"
+  ],
+  "tag": "电影",
+  "category": "movie",
+  "newBadge": true,
+  "wishFrom": "",
+  "publishedAt": "2026-11-07",
+  "placeholderEmoji": "🎬",
+  "slogan": "标记你看过的高分电影，生成专属观影海报",
+  "brandPrimary": "#3D5A98",
+  "brandSoft": "#8FA6D1",
+  "shadowRgb": "61, 90, 152",
+  "showEdition": false,
+  "firstDirectorOnly": true,
+  "orderDirection": "asc",
+  "ratingLabel": "豆瓣"
+}
