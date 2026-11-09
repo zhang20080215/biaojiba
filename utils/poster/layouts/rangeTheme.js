@@ -150,6 +150,69 @@ function drawProjector(ctx, x, y, P) {
   return { x: x + 146, y: y + 84 };
 }
 
+/**
+ * 台灯（每日读书用，替换放映机）：同样 150×124、同一个出光点 (146, 84)，光柱、标题位置和电影完全一样。
+ * 一盏摇臂台灯立在两本叠着的书上 —— 只画灯像机械臂 / 喇叭，书才说明这是「读书」。
+ * 墨色剪影，书页、关节用底色挖出来；灯罩略向下倾，口上一颗亮着的灯泡（光柱色）。
+ */
+function drawLamp(ctx, x, y, P) {
+  const ink = P.ink, hole = P.hole;
+  const glow = `rgb(${P.beam})`;
+  const arm = (x1, y1, x2, y2, w) => {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + x1, y + y1); ctx.lineTo(x + x2, y + y2); ctx.stroke();
+  };
+  const dot = (cx, cy, r, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x + cx, y + cy, r, 0, Math.PI * 2); ctx.fill();
+  };
+  // 两本平放的书（侧面）：上下封面 + 一端书脊是墨色，中间露出一层书页，书页里一道细线。
+  // 下面一本书脊在左、上面一本书脊在右，错开叠放；两本之间留 2 像素缝，分得开
+  const book = (bx, by, bw, spineLeft) => {
+    kit.fillRoundRect(ctx, x + bx, y + by, bw, 16, 3, ink);
+    const px = spineLeft ? bx + 12 : bx + 3, pw = bw - 15;
+    kit.fillRoundRect(ctx, x + px, y + by + 3.5, pw, 9, 1.5, hole);
+    kit.fillRoundRect(ctx, x + px + 2, y + by + 7.2, pw - 4, 1.6, 0.8, ink);
+  };
+  book(8, 106, 92, true);
+  book(16, 88, 74, false);
+  // 灯座立在上面那本书上
+  kit.fillRoundRect(ctx, x + 30, y + 80, 44, 8, 4, ink);
+  kit.fillRoundRect(ctx, x + 42, y + 70, 20, 14, 6, ink);
+  // 两节灯臂 + 关节
+  arm(52, 74, 60, 26, 12);
+  arm(60, 26, 120, 61, 11);
+  dot(60, 26, 11, ink);
+  dot(60, 26, 4, hole);
+  // 灯罩：坐标原点放在灯口中心、朝右，整体往下倾一点；后面是圆顶，前面张开
+  ctx.save();
+  ctx.translate(x + 146, y + 84);
+  ctx.rotate(0.22);
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.moveTo(0, -29);
+  ctx.quadraticCurveTo(-14, -26, -30, -15);
+  ctx.arc(-34, 0, 15, -Math.PI / 2, Math.PI / 2, true);
+  ctx.quadraticCurveTo(-14, 26, 0, 29);
+  ctx.closePath();
+  ctx.fill();
+  kit.fillRoundRect(ctx, -56, -6, 10, 12, 3, ink);    // 灯罩后面的小尾巴
+  // 灯口：底色的一圈内沿 + 亮着的灯泡
+  ctx.save();
+  ctx.scale(0.3, 1);
+  ctx.fillStyle = hole;
+  ctx.beginPath(); ctx.arc(-8, 0, 23, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(-6, 0, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  dot(120, 61, 7, ink);
+  dot(120, 61, 2.5, hole);
+  return { x: x + 146, y: y + 84 };
+}
+
 /** 一个光锥：镜头处窄、向右张开。(ox, oy) 是原点偏移，k 是缩放（离屏小图用） */
 function fillCone(ctx, lens, top, bottom, right, ox, oy, k, P, alpha) {
   const g = ctx.createLinearGradient((lens.x - ox) * k, 0, (right - ox) * k, 0);
@@ -224,8 +287,9 @@ function titleLines(ctx, str, room, P) {
  * 放映机贴左边界，标题和日期在放映机右边的空间里居中，整块与放映机在同一条水平中线上。
  * accentWord：标题里要用点缀色的那段（票夹的张数），只在标题一行放得下时生效。返回标题占的矩形（油墨要按字号单独压）。
  */
-function drawHeader(ctx, x0, x1, y, title, span, P, fontsReady, accentWord) {
-  drawProjector(ctx, projectorX(x0), y + 8, P);
+function drawHeader(ctx, x0, x1, y, title, span, P, fontsReady, accentWord, icon) {
+  // icon：'projector'（电影，默认）| 'lamp'（读书）。两个图形出光点相同，光柱不用跟着改
+  (icon === 'lamp' ? drawLamp : drawProjector)(ctx, projectorX(x0), y + 8, P);
   return drawTitleBlock(ctx, x0 + 186, x1, y + PROJECTOR_MID, title, span, P, fontsReady, accentWord);
 }
 

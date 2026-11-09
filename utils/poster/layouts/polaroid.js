@@ -6,6 +6,7 @@ const T = require('../tokens.js');
 const kit = require('../kit.js');
 const text = require('../text.js');
 const tint = require('../tint.js');
+const { vocabOf } = require('../model.js');
 
 const { COLOR } = T;
 const W = 1080, H = 1440;
@@ -63,7 +64,7 @@ function draw(ctx, model, covers, env) {
     const capX = FRAME_PAD + 4;
     const capW = note ? NOTE_X - FRAME_X - capX - 20 : FRAME_W - FRAME_PAD * 2 - 8;
     const capTop = FRAME_PAD + PHOTO_H + 30;
-    const title = f.title || '未命名电影';
+    const title = f.title || vocabOf(model.vocab).untitled;
     const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 3 * Math.max(0, Array.from(s).length - 1); };
     const fit = text.fitTitle(title, capW, TITLE_SIZES, measureAt);
     ctx.textBaseline = 'middle';

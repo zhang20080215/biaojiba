@@ -160,6 +160,45 @@ test('经典：四种排法、全部配色、电影和读书都画得出，整�
   assert.strictEqual(Movie.computeLayoutSize('calendar', oct).height, 2080, '5 行的月份日历正好 3:4');
 });
 
+test('每日读书：所有新版式按读书词表画，海报上不出现电影的字', () => {
+  const written = () => {
+    const out = [];
+    const c = fakeCtx();
+    c.fillText = s => out.push(String(s));
+    return { c, out };
+  };
+  const book = (e, i) => Object.assign(e, { director: '', author: `作者${i}`, title: `书${i}` });
+  const list = entries(14).map(book);
+  const V = M.VOCAB.book;
+  const rm = M.fromDailyRange(list, { mode: 'month', year: 2026, month: 10, vocab: V });
+  assert.strictEqual(rm.vocab, V);
+  assert.strictEqual(rm.title, '十月阅读');
+  assert.strictEqual(M.fromDailyRange(list, { mode: 'month', year: 2026, month: 10 }).vocab, M.VOCAB.movie, '不传词表按电影');
+  const sm = M.fromDailySingle(Object.assign(list[0], { note: '读完很久还在想', rating: 0 }), { vocab: V, ordinal: 7 });
+  assert.strictEqual(sm.film.director, '作者0', '作者落在导演的位置');
+  assert.strictEqual(sm.film.verdict, '读过了');
+
+  const check = (name, draw) => {
+    const { c, out } = written();
+    draw(c);
+    const all = out.join('');
+    ['电影', '观影', '片名', '张电影票', 'WATCHING'].forEach(w => assert.ok(all.indexOf(w) < 0, `${name} 写了「${w}」`));
+    return all;
+  };
+  const ticketsText = check('票夹', c => tickets.draw(c, rm, {}, { s: 1 }));
+  assert.ok(ticketsText.indexOf('读的') >= 0 && ticketsText.indexOf('本书') >= 0, '票夹标题「十月读的 14 本书」');
+  const stText = check('小票', c => statement.draw(c, rm, {}, { s: 1, inked: true }));
+  assert.ok(stText.indexOf('阅读小票') >= 0 && stText.indexOf('书名') >= 0);
+  const big = M.fromDailyRange(entries(130).map(book), { mode: 'year', year: 2026, vocab: V });
+  assert.ok(check('小票 130 本', c => statement.draw(c, big, {}, { s: 1 })).indexOf('另 20 本') >= 0);
+  assert.ok(check('票夹 130 本', c => tickets.draw(c, big, {}, { s: 1 })).indexOf('没夹进来') >= 0);
+  reg.available('single', sm).filter(id => id !== 'classic').forEach(id => {
+    check(id, c => reg.get(id).draw(c, sm, {}, { s: 1, tints: {}, stage: 'dark' }));
+  });
+  assert.ok(check('小票(单本)', c => reg.get('receipt').draw(c, sm, {}, { s: 1, tints: {} })).indexOf('图书 ×1') >= 0);
+  assert.ok(check('金句', c => reg.get('quote').draw(c, sm, {}, { s: 1, tints: {} })).indexOf('第 7 本') >= 0);
+});
+
 test('油墨字只有小票有：票夹传了 inked 也不压字', () => {
   const m = monthModel(entries(12));
   let reads = 0;

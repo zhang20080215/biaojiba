@@ -11,6 +11,7 @@ const T = require('../tokens.js');
 const kit = require('../kit.js');
 const text = require('../text.js');
 const tint = require('../tint.js');
+const { vocabOf } = require('../model.js');
 
 const W = 1080, H = 1440;
 const CARD_W = 720, CARD_X = (W - CARD_W) / 2;
@@ -42,7 +43,7 @@ function layout(ctx, model, hasCover) {
   if (hasCover) blocks.push({ type: 'dash' }, { type: 'img', h: IMG_MAX });
 
   const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 2 * Math.max(0, Array.from(s).length - 1); };
-  const fit = text.fitTitle(`《${f.title || '未命名电影'}》`, INNER_W, [44, 38, 32], measureAt);
+  const fit = text.fitTitle(`《${f.title || vocabOf(model.vocab).untitled}》`, INNER_W, [44, 38, 32], measureAt);
   const titleLH = Math.round(fit.size * 1.4);
   const meta = [f.year, f.director, (f.genres || []).join(' / ')].filter(Boolean).join(' · ');
   blocks.push({ type: 'dash' }, { type: 'film', fit, titleLH, meta, h: ROW_LH + 2 + fit.lines.length * titleLH + 4 + (meta ? 32 : 0) });
@@ -118,7 +119,7 @@ function draw(ctx, model, covers, env) {
         }
         ctx.fillStyle = '#555555';
         ctx.font = T.mono(400, 22);
-        text.drawSpaced(ctx, ['观影小票', f.dateDot, f.weekdayEn].filter(Boolean).join('  '), cx, hy + 6 + 15, 1, 'center');
+        text.drawSpaced(ctx, [vocabOf(model.vocab).receiptHead, f.dateDot, f.weekdayEn].filter(Boolean).join('  '), cx, hy + 6 + 15, 1, 'center');
       } else if (b.type === 'img') {
         if (thermal) {
           const c = kit.coverCrop(thermal.width, thermal.height, IMG_W, b.h);
@@ -130,7 +131,7 @@ function draw(ctx, model, covers, env) {
       } else if (b.type === 'film') {
         ctx.fillStyle = INK;
         ctx.font = T.mono(400, 26);
-        ctx.fillText('电影票 ×1', x0, y + ROW_LH / 2);
+        ctx.fillText(vocabOf(model.vocab).receiptItem, x0, y + ROW_LH / 2);
         let ty = y + ROW_LH + 2;
         ctx.font = T.cn(900, b.fit.size);
         b.fit.lines.forEach(line => { text.drawSpaced(ctx, line, x0 - b.fit.size * 0.3, ty + b.titleLH / 2, 2, 'left'); ty += b.titleLH; });
@@ -155,7 +156,7 @@ function draw(ctx, model, covers, env) {
       } else if (b.type === 'thanks') {
         ctx.fillStyle = FAINT;
         ctx.font = T.mono(400, 18);
-        text.drawSpaced(ctx, 'THANK YOU FOR WATCHING', cx, y + 14, 4, 'center');
+        text.drawSpaced(ctx, vocabOf(model.vocab).thanks, cx, y + 14, 4, 'center');
       }
       y += b.h;
     });

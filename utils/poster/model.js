@@ -30,11 +30,30 @@ function byDateTs(a, b) {
 // 星级 → 一句态度（盖在印章 / 贴纸上）。1 星不写「烂片」：是我的评价，不替片子下定论
 const STAR_VERDICT = ['', '踩雷', '一般', '还行', '推荐', '神作'];
 
-/** 印章文案：选了心情用心情（最有个人味），否则按星级，都没有就「看过了」 */
-function verdictOf(e) {
+// 词表：版式里所有「电影」专属的文案。每日读书传 VOCAB.book，版式代码不分主题。
+// cinema：范围海报抬头画不画图形和光柱；icon：电影放映机 / 读书台灯（rangeTheme.drawHeader），两者出光点相同、版面完全一致
+const VOCAB = {
+  movie: {
+    id: 'movie', unit: '部', untitled: '未命名电影', done: '看过了', cinema: true, icon: 'projector',
+    verb: '观影', titleCol: '片名', receiptHead: '观影小票', receiptItem: '电影票 ×1', ticketUnit: '张',
+    thanks: 'THANK YOU FOR WATCHING',
+    ticketsTitle: (period, count) => `${period}的 ${count} 张电影票`
+  },
+  book: {
+    id: 'book', unit: '本', untitled: '未命名书籍', done: '读过了', cinema: true, icon: 'lamp',
+    verb: '阅读', titleCol: '书名', receiptHead: '阅读小票', receiptItem: '图书 ×1', ticketUnit: '本',
+    thanks: 'THANK YOU FOR READING',
+    ticketsTitle: (period, count) => `${period}读的 ${count} 本书`
+  }
+};
+
+function vocabOf(v) { return v && v.unit ? v : VOCAB.movie; }
+
+/** 印章文案：选了心情用心情（最有个人味），否则按星级，都没有就「看过了」（读书「读过了」） */
+function verdictOf(e, vocab) {
   if (e && e.moodLabel) return String(e.moodLabel);
   const r = Math.max(0, Math.min(5, Math.round(Number(e && e.rating) || 0)));
-  return STAR_VERDICT[r] || '看过了';
+  return STAR_VERDICT[r] || vocabOf(vocab).done;
 }
 
 /** 记录序号的展示：No.037（三位补零，上千照写） */
@@ -48,13 +67,13 @@ function serialOf(n) {
  * 每日电影 / 读书的一条记录 → 版式用的 film。
  * 入参是 pages/daily/movie/common.js normalizeMovieEntry 的输出（已带 platformRatings）。
  */
-function toFilm(e, hideRatings) {
+function toFilm(e, hideRatings, vocab) {
   const p = dateParts(e.date);
   return {
     key: `${e.date}-${e.ts}`,
     title: e.title || '',
     year: e.year ? String(e.year) : '',
-    director: e.director || '',
+    director: e.director || e.author || '',   // 书的作者落在同一个位置（年份 · 作者）
     genres: Array.isArray(e.genres) ? e.genres.slice(0, 3) : [],
     poster: e.poster || '',
     rating: Math.max(0, Math.min(5, Number(e.rating) || 0)),   // 我的星级 0~5，0 = 未评分
@@ -69,7 +88,7 @@ function toFilm(e, hideRatings) {
     weekdayEn: p.weekdayEn,
     dateDot: p.dot,
     md: p.md,
-    verdict: verdictOf(e)
+    verdict: verdictOf(e, vocab)
   };
 }
 
@@ -87,9 +106,11 @@ function ordinalOf(all, entry) {
 /** 单部海报 */
 function fromDailySingle(entry, opts) {
   const o = opts || {};
+  const vocab = vocabOf(o.vocab);
   return {
     kind: 'single',
-    film: toFilm(entry || {}, !!o.hideRatings),
+    vocab,
+    film: toFilm(entry || {}, !!o.hideRatings, vocab),
     ordinal: typeof o.ordinal === 'number' && o.ordinal > 0 ? o.ordinal : null,
     serial: serialOf(o.ordinal)
   };
@@ -102,9 +123,10 @@ function fromDailySingle(entry, opts) {
  */
 function fromDailyRange(list, opts) {
   const o = opts || {};
+  const vocab = vocabOf(o.vocab);
   const raw = (list || []).slice();
   const deduped = (o.dedupe ? o.dedupe(raw) : raw).slice().sort(byDateTs);
-  const films = deduped.map(e => toFilm(e, false));
+  const films = deduped.map(e => toFilm(e, false, vocab));
 
   // 观影日按原始记录算：同一部片重看的那天也是观影日
   const dayset = {};
@@ -141,11 +163,12 @@ function fromDailyRange(list, opts) {
   const monthsWithData = Object.keys(monthset).length;
   const periodTitle = isMonth ? (MONTH_CN[month - 1] || '') : String(year);
   const periodSub = isMonth ? String(year) : `共 ${monthsWithData} 个月有记录`;
-  const defaultTitle = isMonth ? `${periodTitle}观影` : `${year} 观影`;
+  const defaultTitle = isMonth ? `${periodTitle}${vocab.verb}` : `${year} ${vocab.verb}`;
   const custom = String(o.customTitle || '').trim();
 
   return {
     kind: 'range',
+    vocab,
     mode: isMonth ? 'month' : 'year',
     year,
     month,
@@ -242,4 +265,4 @@ function fromRanking(items, marks, opts) {
   };
 }
 
-module.exports = { verdictOf, serialOf, topPicks, MONTH_CN, WEEK_CN, WEEK_EN, RECENT_MAX, dateParts, toFilm, ordinalOf, fromDailySingle, fromDailyRange, fromRanking };
+module.exports = { VOCAB, vocabOf, verdictOf, serialOf, topPicks, MONTH_CN, WEEK_CN, WEEK_EN, RECENT_MAX, dateParts, toFilm, ordinalOf, fromDailySingle, fromDailyRange, fromRanking };

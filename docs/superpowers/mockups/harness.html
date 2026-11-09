@@ -87,7 +87,7 @@ async function main() {
       const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = c.cap; cell.appendChild(cap);
       row.appendChild(cell);
       try {
-        const m = model.fromDailySingle(c.e, { ordinal: c.ordinal });
+        const m = model.fromDailySingle(c.e, { ordinal: c.ordinal, vocab: q.get('book') ? model.VOCAB.book : undefined });
         const layout = poster.get(id);
         const size = layout.measure(m);
         canvas.width = size.width; canvas.height = size.height;
@@ -126,7 +126,8 @@ async function mainRange({ poster, model, tint, films, by, fontsReady }) {
   };
   const render = async (id, name, canvas, stageId) => {
     const S = SETS[name];
-    const m = model.fromDailyRange(S.list, { mode: S.mode, year: 2026, month: S.month, customTitle: S.customTitle, dedupe: l => l });
+    // &book=1：读书词表（本 / 阅读 / 书名，不画放映机）
+    const m = model.fromDailyRange(S.list, { mode: S.mode, year: 2026, month: S.month, customTitle: S.customTitle, dedupe: l => l, vocab: q.get('book') ? model.VOCAB.book : undefined });
     const layout = poster.get(id);
     const size = layout.measure(m);
     canvas.width = size.width; canvas.height = size.height;

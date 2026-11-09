@@ -6,6 +6,7 @@ const T = require('../tokens.js');
 const kit = require('../kit.js');
 const text = require('../text.js');
 const tint = require('../tint.js');
+const { vocabOf } = require('../model.js');
 
 const { COLOR } = T;
 const W = 1080, H = 1440;
@@ -106,7 +107,7 @@ function draw(ctx, model, covers, env) {
   const serialW = model.serial ? 260 : 0;
   const tx = X0 + COVER_W + 32, tw = X1 - tx - serialW - 20;
   const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 2 * Math.max(0, Array.from(s).length - 1); };
-  const fit = text.fitTitle(f.title || '未命名电影', tw, [48, 40, 34], measureAt);
+  const fit = text.fitTitle(f.title || vocabOf(model.vocab).untitled, tw, [48, 40, 34], measureAt);
   ctx.fillStyle = ink.ink;
   ctx.font = T.cn(900, fit.size);
   text.drawSpaced(ctx, text.ellipsis(fit.lines[0], tw, measureAt(fit.size)), tx, ROW_Y + 34, 2, 'left');
@@ -124,7 +125,7 @@ function draw(ctx, model, covers, env) {
     text.drawSpaced(ctx, model.serial, X1, ROW_Y + 70, -1, 'right');
     ctx.fillStyle = ink.ink2;
     ctx.font = T.cn(400, 22);
-    text.drawSpaced(ctx, `我记录的第 ${model.ordinal} 部`, X1, ROW_Y + 70 + 36 + 26, 2, 'right');
+    text.drawSpaced(ctx, `我记录的第 ${model.ordinal} ${vocabOf(model.vocab).unit}`, X1, ROW_Y + 70 + 36 + 26, 2, 'right');
   }
 
   // 5. 署名

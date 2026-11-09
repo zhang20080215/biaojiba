@@ -3,7 +3,7 @@
  *
  * 2026-11 按小票定下的方向重做（「经典」版式）：配色、渐变底、放映机光柱、标题都和小票 / 票夹共用 poster/layouts/rangeTheme.js；
  * 去掉三格统计（观影日 / 平均分）和署名胶囊，字只留片名、日期、星级；3:4 的整体版式列数按「封面最大、尽量排满」算。
- * 每日读书没有放映机（词表 cinema: false），其余完全一样。
+ * 每日读书把放映机换成台灯（词表 icon: 'lamp'），其余完全一样。
  *
  * 用法：
  *   const { width, height } = MoviePosterDrawer.computeSize(movies.length);        // layout 'whole'
@@ -55,7 +55,8 @@ const DEFAULT_THEME = DEFAULT_PALETTE;
 
 // ============ 词表：绘制器里所有「电影」专属的文案与品牌色。换一套词表 = 换一个每日主题的海报 ============
 const MOVIE_VOCAB = {
-  cinema: true,                            // 抬头画放映机和光柱
+  cinema: true,                            // 抬头画图形和光柱
+  icon: 'projector',                       // 抬头图形：放映机（每日读书是台灯）
   unit: '部',                              // 统计单位：N 部 / 共 N 部
   verb: '观影',                            // 默认标题的强调词：「2026年度」+ 观影 + 总结
   dayLabel: '观影日',                      // 三格统计第三格
@@ -682,7 +683,7 @@ class MoviePosterDrawer {
     ctx.textAlign = 'left';
     if (V.cinema) {
       drawBeam(ctx, lensOf(x0, HEAD_TOP), Math.max(10, HEAD_TOP - 64), HEAD_TOP + BEAM_BOTTOM, L.W / s, P, title);
-      drawHeader(ctx, x0, x1, HEAD_TOP, title, span, P, this.fontsReady, accent);
+      drawHeader(ctx, x0, x1, HEAD_TOP, title, span, P, this.fontsReady, accent, V.icon);
     } else {
       drawTitleBlock(ctx, x0, x1, HEAD_TOP + PROJECTOR_MID, title, span, P, this.fontsReady, accent);
     }

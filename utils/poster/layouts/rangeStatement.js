@@ -9,7 +9,8 @@
 const kit = require('../kit.js');
 const text = require('../text.js');
 const tint = require('../tint.js');
-const { W, HEAD_H, BEAM_BOTTOM, PALETTE, PALETTE_LIST, DEFAULT_PALETTE, resolvePalette, grain, fillPage, drawBeam, drawHeader, lensOf } = require('./rangeTheme.js');
+const { vocabOf } = require('../model.js');
+const { W, HEAD_H, BEAM_BOTTOM, PROJECTOR_MID, PALETTE, PALETTE_LIST, DEFAULT_PALETTE, resolvePalette, grain, fillPage, drawBeam, drawHeader, drawTitleBlock, lensOf } = require('./rangeTheme.js');
 
 const MIN_H = 1440;
 const X0 = 182, X1 = W - X0, INNER_W = X1 - X0;  // 内容左右边界
@@ -45,18 +46,18 @@ function dashAt(ctx, y, P) {
   return y + DASH_H;
 }
 
-function drawTableHead(ctx, y, P) {
+function drawTableHead(ctx, y, P, V) {
   const mid = y + TH_H / 2;
   ctx.fillStyle = P.ink;
   ctx.font = P.f(600 + P.fw, 21);
   text.drawSpaced(ctx, '#', X0, mid, 0, 'left');
   text.drawSpaced(ctx, '日期', X0 + COL_DATE, mid, 3, 'left');
-  text.drawSpaced(ctx, '片名', X0 + COL_TITLE, mid, 3, 'left');
+  text.drawSpaced(ctx, V.titleCol, X0 + COL_TITLE, mid, 3, 'left');
   text.drawSpaced(ctx, '评分', X1, mid, 3, 'right');
   return y + TH_H;
 }
 
-function drawRows(ctx, rule, L, y, P, fontsReady) {
+function drawRows(ctx, rule, L, y, P, fontsReady, V) {
   const titleX = X0 + COL_TITLE;
   const starX = X1 - STARS_W;
   const titleMax = starX - 36 - titleX;
@@ -68,7 +69,7 @@ function drawRows(ctx, rule, L, y, P, fontsReady) {
     text.drawTabular(ctx, f.md, X0 + COL_DATE, mid);
     ctx.fillStyle = P.ink;
     ctx.font = P.f(500 + P.fw, 26);
-    const title = text.ellipsis(f.title || '未命名电影', titleMax, s => ctx.measureText(s).width);
+    const title = text.ellipsis(f.title || V.untitled, titleMax, s => ctx.measureText(s).width);
     ctx.fillText(title, titleX, mid);
     const end = titleX + ctx.measureText(title).width + 14;
     kit.dashed(rule, end, mid + 2, f.rating > 0 ? starX - 14 : X1, mid + 2, 1.5, P.faint, 1.5, 6);
@@ -78,20 +79,20 @@ function drawRows(ctx, rule, L, y, P, fontsReady) {
   if (L.more > 0) {
     ctx.fillStyle = P.soft;
     ctx.font = P.f(400 + P.fw, 24);
-    ctx.fillText(`… 另 ${L.more} 部`, titleX, y + L.rowH / 2);
+    ctx.fillText(`… 另 ${L.more} ${V.unit}`, titleX, y + L.rowH / 2);
     y += L.rowH;
   }
   return y;
 }
 
-function drawTotal(ctx, model, y, P, fontsReady) {
+function drawTotal(ctx, model, y, P, fontsReady, V) {
   const mid = y + TOTAL_H / 2;
   ctx.fillStyle = P.ink;
   ctx.font = P.n(700 + P.fw, 30, fontsReady);
   text.drawSpaced(ctx, 'TOTAL', X0, mid, 3, 'left');
   ctx.font = P.f(500 + P.fw, 24);
   ctx.textAlign = 'right';
-  ctx.fillText('部', X1, mid + 2);
+  ctx.fillText(V.unit, X1, mid + 2);
   ctx.fillStyle = P.accent;
   ctx.font = P.n(700 + P.fw, 34, fontsReady);
   ctx.fillText(String(model.stats.count), X1 - 34, mid);
@@ -111,6 +112,7 @@ function draw(ctx, model, covers, env) {
   const e = env || {};
   const fontsReady = !!e.fontsReady;
   const P = resolvePalette(e);
+  const V = vocabOf(model.vocab);
   const L = layout(model);
   const H = L.height;
 
@@ -124,19 +126,22 @@ function draw(ctx, model, covers, env) {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   let y = top;
-  drawBeam(ctx, lensOf(X0, y), top - 64, y + BEAM_BOTTOM, W, P, model.ymDot);
+  // 光柱从放映机（电影）/ 台灯（读书）打到标题上；词表 cinema: false 的主题不画图形和光柱，标题在内容区居中
+  if (V.cinema) drawBeam(ctx, lensOf(X0, y), top - 64, y + BEAM_BOTTOM, W, P, model.ymDot);
   // 要压油墨边的配色：字画在离屏层，压完贴回来
   const layer = e.inked ? tint.makeOffscreen(W, H) : null;
   const pen = layer ? layer.getContext('2d') : ctx;
   pen.textBaseline = 'middle';
   pen.textAlign = 'left';
-  const title = model.customTitle || (model.mode === 'month' ? `${model.periodTitle}观影小票` : `${model.periodTitle} 观影小票`);
-  const titleBox = drawHeader(pen, X0, X1, y, title, model.spanText, P, fontsReady);
+  const title = model.customTitle || (model.mode === 'month' ? `${model.periodTitle}${V.receiptHead}` : `${model.periodTitle} ${V.receiptHead}`);
+  const titleBox = V.cinema
+    ? drawHeader(pen, X0, X1, y, title, model.spanText, P, fontsReady, '', V.icon)
+    : drawTitleBlock(pen, X0, X1, y + PROJECTOR_MID, title, model.spanText, P, fontsReady);
   // 虚线太细，经不起油墨处理：直接画在底层 ctx，不进离屏层
   y = dashAt(ctx, y + HEAD_H, P);
-  y = dashAt(ctx, drawTableHead(pen, y, P), P);
-  y = dashAt(ctx, drawRows(pen, ctx, L, y, P, fontsReady), P);
-  y = dashAt(ctx, drawTotal(pen, model, y, P, fontsReady), P) + CODE_GAP;
+  y = dashAt(ctx, drawTableHead(pen, y, P, V), P);
+  y = dashAt(ctx, drawRows(pen, ctx, L, y, P, fontsReady, V), P);
+  y = dashAt(ctx, drawTotal(pen, model, y, P, fontsReady, V), P) + CODE_GAP;
   drawCode(pen, model, y, P, fontsReady);
   // 署名：条码下面
   pen.textBaseline = 'alphabetic';

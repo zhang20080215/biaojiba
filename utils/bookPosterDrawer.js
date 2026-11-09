@@ -15,7 +15,8 @@
 const MoviePosterDrawer = require('./moviePosterDrawer.js');
 
 const BookPosterDrawer = MoviePosterDrawer.withVocab({
-  cinema: false,     // 抬头不画放映机，只有标题
+  cinema: true,      // 抬头和电影一样有光柱打在标题上
+  icon: 'lamp',      // 只是放映机换成台灯
   unit: '本',
   verb: '阅读',
   dayLabel: '阅读日',

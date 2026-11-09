@@ -4,8 +4,8 @@
 // 最多 60 张，放不下时挑星级高的，底部写「还有 N 张没夹进来」。env.palette 配色。油墨字只有小票有，票夹不支持。
 const kit = require('../kit.js');
 const text = require('../text.js');
-const { topPicks } = require('../model.js');
-const { W, HEAD_H, BEAM_BOTTOM, resolvePalette, grain, fillPage, drawBeam, drawHeader, lensOf } = require('./rangeTheme.js');
+const { topPicks, vocabOf } = require('../model.js');
+const { W, HEAD_H, BEAM_BOTTOM, PROJECTOR_MID, resolvePalette, grain, fillPage, drawBeam, drawHeader, drawTitleBlock, lensOf } = require('./rangeTheme.js');
 
 const H = 1440;
 const MAX_TICKETS = 60;
@@ -82,7 +82,7 @@ function drawPaper(ctx, x, y, t, P) {
   kit.dashed(ctx, x + nr + 6, notchY, x + t.w - nr - 6, notchY, 2, P.paperFaint, 5, 5);
 }
 
-function drawStub(ctx, f, x, y, t, P, fontsReady) {
+function drawStub(ctx, f, x, y, t, P, fontsReady, V) {
   const left = x + t.pad, right = x + t.w - t.pad;
   const top = y + t.h - t.stub;
   const numSize = Math.max(14, Math.min(21, Math.round(t.w * 0.088)));
@@ -96,7 +96,7 @@ function drawStub(ctx, f, x, y, t, P, fontsReady) {
     const line2 = top + t.stub * 0.68;
     ctx.fillStyle = P.paperInk;
     ctx.font = P.f(600 + P.fw, Math.max(17, Math.min(26, Math.round(t.w * 0.105))));
-    ctx.fillText(text.ellipsis(f.title || '未命名电影', right - left, s => ctx.measureText(s).width), left, top + t.stub * 0.27);
+    ctx.fillText(text.ellipsis(f.title || V.untitled, right - left, s => ctx.measureText(s).width), left, top + t.stub * 0.27);
     ctx.fillStyle = P.paperSoft;
     ctx.font = P.n(500 + P.fw, numSize, fontsReady);
     text.drawTabular(ctx, f.md, left, line2);
@@ -110,7 +110,7 @@ function drawStub(ctx, f, x, y, t, P, fontsReady) {
   const sW = 5 * sm.starSize + 4 * sGap;
   ctx.fillStyle = P.paperInk;
   ctx.font = P.f(600 + P.fw, sm.fs);
-  const lines = text.wrapLines(f.title || '未命名电影', t.w - 2 * Math.max(4, Math.round(t.pad * 0.6)), 2, s => ctx.measureText(s).width);
+  const lines = text.wrapLines(f.title || V.untitled, t.w - 2 * Math.max(4, Math.round(t.pad * 0.6)), 2, s => ctx.measureText(s).width);
   const titleTop = top + sm.pad + (2 - lines.length) * sm.lh / 2;
   ctx.textAlign = 'center';
   lines.forEach((ln, i) => ctx.fillText(ln, cx, titleTop + sm.lh * (i + 0.5)));
@@ -125,6 +125,7 @@ function draw(ctx, model, covers, env) {
   const e = env || {};
   const fontsReady = !!e.fontsReady;
   const P = resolvePalette({ palette: e.palette });
+  const V = vocabOf(model.vocab);
   const list = picks(model);
   const more = model.films.length - list.length;
 
@@ -140,14 +141,17 @@ function draw(ctx, model, covers, env) {
   // 票少时别悬在正中：离标题近一点，空白留给下面
   const gridY = Math.round(GRID_TOP + (areaH - g.gridH) * 0.3);
 
-  drawBeam(ctx, lensOf(x0, TOP), Math.max(10, TOP - 64), TOP + BEAM_BOTTOM, W, P, model.ymDot);
+  // 光柱从放映机（电影）/ 台灯（读书）打到标题上；词表 cinema: false 的主题不画图形和光柱，标题在内容区居中
+  if (V.cinema) drawBeam(ctx, lensOf(x0, TOP), Math.max(10, TOP - 64), TOP + BEAM_BOTTOM, W, P, model.ymDot);
 
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
   const count = String(model.stats.count);
-  const title = model.customTitle || `${model.periodTitle}${model.mode === 'month' ? '' : ' 年'}的 ${count} 张电影票`;
-  drawHeader(ctx, x0, x1, TOP, title, model.spanText, P, fontsReady, model.customTitle ? '' : count);
+  const title = model.customTitle || V.ticketsTitle(`${model.periodTitle}${model.mode === 'month' ? '' : ' 年'}`, count);
+  const accent = model.customTitle ? '' : count;
+  if (V.cinema) drawHeader(ctx, x0, x1, TOP, title, model.spanText, P, fontsReady, accent, V.icon);
+  else drawTitleBlock(ctx, x0, x1, TOP + PROJECTOR_MID, title, model.spanText, P, fontsReady, accent);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
@@ -162,13 +166,13 @@ function draw(ctx, model, covers, env) {
     drawPaper(ctx, x, y, t, P);
     kit.drawCover(ctx, (covers || {})[f.key] || null, x + t.pad, y + t.pad, t.coverW, t.coverH,
       { r: Math.round(t.w * 0.025), shadow: false, hairline: false, title: f.title });
-    drawStub(ctx, f, x, y, t, P, fontsReady);
+    drawStub(ctx, f, x, y, t, P, fontsReady, V);
   });
 
   if (more > 0) {
     ctx.fillStyle = P.soft;
     ctx.font = P.f(500 + P.fw, 24);
-    text.drawSpaced(ctx, `还有 ${more} 张没夹进来`, W / 2, GRID_BOTTOM - MORE_H / 2 + 4, 2, 'center');
+    text.drawSpaced(ctx, `还有 ${more} ${V.ticketUnit}没夹进来`, W / 2, GRID_BOTTOM - MORE_H / 2 + 4, 2, 'center');
   }
 
   // 4. 署名

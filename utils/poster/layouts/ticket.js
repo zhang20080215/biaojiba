@@ -9,6 +9,7 @@ const T = require('../tokens.js');
 const kit = require('../kit.js');
 const text = require('../text.js');
 const tint = require('../tint.js');
+const { vocabOf } = require('../model.js');
 
 const { COLOR } = T;
 const W = 1080, H = 1440;
@@ -36,7 +37,7 @@ function layout(ctx, model) {
   const f = model.film;
   const innerW = CARD_W - PAD_X * 2;
   const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 4 * Math.max(0, Array.from(s).length - 1); };
-  const fit = text.fitTitle(f.title || '未命名电影', innerW, TITLE_SIZES, measureAt);
+  const fit = text.fitTitle(f.title || vocabOf(model.vocab).untitled, innerW, TITLE_SIZES, measureAt);
   const titleLH = Math.round(fit.size * 1.15);
 
   ctx.font = T.cn(400, NOTE_SIZE);
