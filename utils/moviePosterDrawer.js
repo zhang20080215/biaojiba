@@ -778,8 +778,9 @@ class MoviePosterDrawer {
           const fs = sectionTitleSize(L.cellW);
           ctx.font = P.f(500, fs);
           ctx.fillStyle = C.ink;
-          ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-          ctx.fillText(this._truncate(m.title || this.V.untitled, L.cellW), x, y + L.coverH + 14 + fs);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+          ctx.fillText(this._truncate(m.title || this.V.untitled, L.cellW), x + L.cellW / 2, y + L.coverH + 14 + fs);
+          ctx.textAlign = 'left';
         }
       });
 
@@ -833,7 +834,9 @@ class MoviePosterDrawer {
       const label = list.length > 1 ? `${first} 等${list.length}${this.V.unit}` : first;
       ctx.font = P.f(500, Math.round(19 * s));
       ctx.fillStyle = C.ink;
-      ctx.fillText(this._truncate(label, L.cellW), x, y + L.coverH + Math.round(24 * s));
+      ctx.textAlign = 'center';
+      ctx.fillText(this._truncate(label, L.cellW), x + L.cellW / 2, y + L.coverH + Math.round(24 * s));
+      ctx.textAlign = 'left';
     }
 
     this._drawWatermark(W / 2, s);
@@ -1013,10 +1016,11 @@ class MoviePosterDrawer {
 
     const size = tileTitleSize(w, s);
     const titleY = y + L.posterH + Math.round(12 * s) + size;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.font = P.f(600, size);
     ctx.fillStyle = C.ink;
-    ctx.fillText(this._truncate(m.title || this.V.untitled, w), x, titleY);
+    ctx.fillText(this._truncate(m.title || this.V.untitled, w), x + w / 2, titleY);
+    ctx.textAlign = 'left';
     if (L.tier !== 'rich') return;
 
     const meta = tileMetaSize(w, s);

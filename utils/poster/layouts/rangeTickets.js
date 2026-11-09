@@ -15,7 +15,7 @@ const GRID_TOP = TOP + HEAD_H + 16;
 const GRID_BOTTOM = H - 92;                     // 署名上方
 const MORE_H = 44;
 const MAX_TICKET_W = 290;
-const TITLE_FROM = 150;                         // 票宽够这么多才写片名
+const TITLE_FROM = 150;                         // 票宽够这么多才在片名下写日期；更窄的票只写片名（两行）+ 星星
 const STARS_FROM = 84;                          // 票宽够这么多才画星星
 
 function supports(kind) { return kind === 'range'; }
@@ -26,12 +26,24 @@ function coverFilms(model) { return picks(model); }
 
 function measure() { return { width: W, height: H }; }
 
+/** 小票（宽度不到 TITLE_FROM）票根上的字号：片名最多两行，下面一行星星，不写日期 */
+function smallStub(w) {
+  const fs = Math.max(12, Math.min(17, Math.round(w * 0.12)));
+  const lh = Math.round(fs * 1.28);
+  const starSize = Math.max(10, Math.min(16, Math.round(w * 0.1)));
+  const stars = w >= STARS_FROM;
+  const pad = Math.round(fs * 0.55);
+  const starGap = stars ? Math.round(fs * 0.45) : 0;
+  const h = pad + 2 * lh + starGap + (stars ? starSize : 0) + pad;
+  return { fs, lh, starSize, stars, pad, starGap, h };
+}
+
 /** 一张票各段的高度（都随票宽走） */
 function ticketParts(w) {
   const pad = Math.round(w * 0.07);
   const coverW = w - 2 * pad, coverH = Math.round(coverW * 1.42);
   const below = Math.round(w * 0.03), perf = Math.max(14, Math.round(w * 0.1));
-  const stub = Math.round(w * (w >= TITLE_FROM ? 0.42 : 0.44));
+  const stub = w >= TITLE_FROM ? Math.round(w * 0.42) : smallStub(w).h;
   return { w, pad, coverW, coverH, below, perf, stub, h: pad + coverH + below + perf + stub };
 }
 
@@ -91,13 +103,22 @@ function drawStub(ctx, f, x, y, t, P, fontsReady) {
     if (showStars) kit.stars(ctx, right - starsW, line2 - starSize / 2, f.rating, starSize, gap, P.paperAccent, P.paperFaint);
     return;
   }
-  // 小票：地方不够放片名，日期、星星上下排、居中
+  // 小票：放不下日期，片名优先——最多两行、居中，星星在最下面一行（同一排的票星星对齐）
   const cx = x + t.w / 2;
+  const sm = smallStub(t.w);
+  const sGap = Math.max(1, Math.round(sm.starSize * 0.16));
+  const sW = 5 * sm.starSize + 4 * sGap;
   ctx.fillStyle = P.paperInk;
-  ctx.font = P.n(600 + P.fw, numSize, fontsReady);
-  const dateW = text.tabularWidth(ctx, f.md);
-  text.drawTabular(ctx, f.md, cx - dateW / 2, top + t.stub * (showStars ? 0.34 : 0.5));
-  if (showStars) kit.stars(ctx, cx - starsW / 2, top + t.stub * 0.7 - starSize / 2, f.rating, starSize, gap, P.paperAccent, P.paperFaint);
+  ctx.font = P.f(600 + P.fw, sm.fs);
+  const lines = text.wrapLines(f.title || '未命名电影', t.w - 2 * Math.max(4, Math.round(t.pad * 0.6)), 2, s => ctx.measureText(s).width);
+  const titleTop = top + sm.pad + (2 - lines.length) * sm.lh / 2;
+  ctx.textAlign = 'center';
+  lines.forEach((ln, i) => ctx.fillText(ln, cx, titleTop + sm.lh * (i + 0.5)));
+  ctx.textAlign = 'left';
+  if (sm.stars && f.rating > 0) {
+    const starTop = top + sm.pad + 2 * sm.lh + sm.starGap;
+    kit.stars(ctx, cx - sW / 2, starTop, f.rating, sm.starSize, sGap, P.paperAccent, P.paperFaint);
+  }
 }
 
 function draw(ctx, model, covers, env) {
