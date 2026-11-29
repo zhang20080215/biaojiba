@@ -51,16 +51,14 @@ const adConfig = {
     // 暂时复用 category_native 的广告单元；想单独看这个位置的数据，就在流量主后台新建一个
     // 原生模板广告单元，把 id 换到这里。云端 app_config 可单独用 home_top_native.enabled 关停。
     home_top_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: true },
-    // 分类页「榜单 / 每日标记 / 自定义」标签线正下方的原生模板位（三个分区共用、内容流内、非悬浮）。
-    // 同样暂时复用 category_native 的单元，要单独看数据就新建单元换 id；云端 discover_tab_native.enabled 可单独关停。
-    discover_tab_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: true },
-    // 「我的」页头像卡正下方的原生模板位（头像卡与「我的主题」之间）。同样暂复用 category_native 的单元；
-    // 云端 profile_top_native.enabled 可单独关停。
-    profile_top_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: true },
+    // 已关闭：分类页与「我的」页暂不展示原生广告，减少打扰；如需恢复可在云端 app_config 打开
+    discover_tab_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: false },
+    profile_top_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: false },
     // 已下线：40天数据 eCPM 仅 1.27、CTR 0.1%（占 52% 曝光却是垃圾流量），砍掉后整体 eCPM 显著上抬且改善体验
     movielist_infeed: { unitId: 'adunit-72684185bc7251e5', type: 'native', enabled: false },
-    share_interstitial: { unitId: 'adunit-76c494953122488c', type: 'interstitial', enabled: true },
-    share_banner: { unitId: 'adunit-d9b45d20a77f545e', type: 'banner', enabled: true },
+    // 已下线：10月数据 Banner + 插屏合计仅 17 次曝光、收入 0，清理无效广告位减少打扰
+    share_interstitial: { unitId: 'adunit-76c494953122488c', type: 'interstitial', enabled: false },
+    share_banner: { unitId: 'adunit-d9b45d20a77f545e', type: 'banner', enabled: false },
     // 每日电影日历页底部（内容流末尾、非悬浮）。该页 08/16~08/21 六天 4656 PV / 1282 UV，
     // 是仅次于分类页的第二大内容页面，此前完全没有广告位。后台广告位名「每日电影-底部Banner」。
     daily_movie_banner: { unitId: 'adunit-999e7d872a4458ba', type: 'banner', enabled: true },

@@ -7,6 +7,34 @@
     },
     {
       "action": "allow",
+      "page": "pages/discover/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/daily/movie/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/daily/read/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/guess/cross/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/guess/poster/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/pick/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/movie-search/input/input"
+    },
+    {
+      "action": "allow",
       "page": "pages/douban/list/list"
     },
     {
@@ -23,15 +51,6 @@
     },
     {
       "action": "allow",
-      "page": "pages/growth/input/input"
-    },
-    {
-      "action": "allow",
-      "page": "pages/growth/result/result",
-      "params": ["gender", "ageMonths", "weight", "height"]
-    },
-    {
-      "action": "allow",
       "page": "pages/doubanBooks/list/list"
     },
     {
@@ -45,6 +64,14 @@
     {
       "action": "allow",
       "page": "pages/museum/list/list"
+    },
+    {
+      "action": "allow",
+      "page": "pages/province/list/list"
+    },
+    {
+      "action": "allow",
+      "page": "pages/city/list/list"
     },
     {
       "action": "allow",

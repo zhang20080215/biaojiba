@@ -204,6 +204,42 @@ Page({
     wx.setNavigationBarColor({ frontColor: '#000000', backgroundColor: '#FAF6EB' });
     wx.setNavigationBarTitle({ title: '添加电影' });
     this._loadContinueWatching();
+    this._consumePrefill();
+  },
+
+  // 榜单列表页联动进入时，直接带入刚标记的电影（跳过搜索，直接写评分/心情/短评）
+  _consumePrefill() {
+    const app = getApp();
+    const p = app && app.globalData && app.globalData.dailyMoviePrefill;
+    if (!p || !p.title) return;
+    app.globalData.dailyMoviePrefill = null;
+    const posterThumb = imageCache.getThumbnailUrl(p.posterUrl, 'list');
+    const selected = {
+      doubanId: p.doubanId || '',
+      source: 'douban',
+      title: p.title,
+      year: p.year || '',
+      director: p.director || '',
+      posterUrl: p.posterUrl || '',
+      posterThumb
+    };
+    this.setData({
+      keyword: p.title,
+      candidates: [],
+      searched: false,
+      error: '',
+      selected,
+      posterSrc: posterThumb || p.posterUrl || '/images/default-movie.jpg',
+      movieMeta: buildMeta(p.year, p.director),
+      ratingsLoading: !!p.doubanId,
+      ratingsError: '',
+      ratingCells: [],
+      movieFull: null,
+      mtimeMode: false
+    });
+    if (p.doubanId) {
+      this._fullInfoPromise = this._fetchFullRatings(p.doubanId);
+    }
   },
 
   // 拉取该用户所有观影记录，派生「未看完的电视剧」列表（静默失败，不影响添加）

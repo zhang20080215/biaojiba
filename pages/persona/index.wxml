@@ -1,0 +1,159 @@
+<view class="page-root ps-root {{themeClass}}">
+  <!-- 沉浸式主题头图（与首页 / 豆瓣 TOP250 同一套视觉语言） -->
+  <view class="ps-hero" style="padding-top: {{headerPadTop}}px;">
+    <view class="ps-nav" style="height: {{menuBtnHeight}}px;">
+      <view class="ps-back" bindtap="onBack" hover-class="ps-pressed" style="width: {{menuBtnHeight}}px; height: {{menuBtnHeight}}px;" aria-label="返回">
+        <view class="ps-back-arrow"></view>
+      </view>
+      <text class="ps-nav-title">{{mode === 'compare' ? '观影合拍度' : '观影人格'}}</text>
+    </view>
+    <view class="ps-hero-copy">
+      <text class="ps-hero-eyebrow">MARKBAR CINEMA ARCHIVE</text>
+      <text class="ps-hero-sub">{{mode === 'compare' ? '以口味向量与共同片单，测测你们的银幕默契' : '基于你标记过的每一部电影，描绘你的银幕坐标'}}</text>
+    </view>
+  </view>
+
+  <view class="ps-body">
+    <!-- 加载态 -->
+    <view wx:if="{{loading}}" class="ps-card ps-state">
+      <view class="ps-spinner"></view>
+      <text class="ps-state-text">正在分析你的观影坐标…</text>
+    </view>
+
+    <!-- 错误态 -->
+    <view wx:elif="{{error}}" class="ps-card ps-state">
+      <text class="ps-state-title">{{error}}</text>
+      <button class="ps-btn-primary" bindtap="onRetry">重新加载</button>
+    </view>
+
+    <!-- 好友合拍度对比视图 -->
+    <block wx:elif="{{mode === 'compare' && friend}}">
+      <view class="ps-ticket">
+        <view class="ps-ticket-top ps-compat-top">
+          <text class="ps-serial">COMPATIBILITY · 观影合拍度</text>
+          <view wx:if="{{compatibility}}" class="ps-compat-score-wrap">
+            <text class="ps-compat-score">{{compatibility.score}}<text class="ps-compat-pct">%</text></text>
+            <view class="ps-stamp">{{compatibility.tier}}</view>
+            <text class="ps-compat-desc">{{compatibility.tierDesc}}</text>
+          </view>
+          <view wx:else class="ps-compat-locked">
+            <text class="ps-compat-locked-title">好友「{{friend.nickname}}」的观影人格是</text>
+            <text class="ps-compat-locked-name">{{friend.persona.title}}</text>
+            <text class="ps-compat-desc">生成你的观影人格，立刻测出你们的电影合拍度</text>
+          </view>
+        </view>
+
+        <view class="ps-perf"><view class="ps-perf-line"></view></view>
+
+        <view class="ps-ticket-bottom">
+          <view class="ps-versus">
+            <view class="ps-versus-side">
+              <image class="ps-avatar" src="{{friend.avatarUrl || '/images/default-avatar.svg'}}" mode="aspectFill" />
+              <text class="ps-versus-name">{{friend.nickname}}</text>
+              <text class="ps-versus-role">{{friend.persona.title}}</text>
+            </view>
+            <text class="ps-versus-x">×</text>
+            <view class="ps-versus-side">
+              <image class="ps-avatar" src="{{(mySnapshot && mySnapshot.avatarUrl) || (userInfo && userInfo.avatarUrl) || '/images/default-avatar.svg'}}" mode="aspectFill" />
+              <text class="ps-versus-name">{{(mySnapshot && mySnapshot.nickname) || (userInfo && userInfo.nickName) || '我'}}</text>
+              <text class="ps-versus-role">{{mySnapshot ? mySnapshot.persona.title : '待解锁'}}</text>
+            </view>
+          </view>
+
+          <view wx:if="{{compatibility && compatibility.sharedTitles.length}}" class="ps-shared">
+            <text class="ps-sub-label">共同看过的 {{compatibility.sharedCount}} 部电影</text>
+            <view class="ps-tags">
+              <text wx:for="{{compatibility.sharedTitles}}" wx:key="*this" class="ps-tag">{{item}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="ps-actions">
+        <button wx:if="{{!mySnapshot}}" class="ps-btn-primary" bindtap="onGenerateMine">生成我的观影人格 &amp; 测合拍度</button>
+        <button wx:else class="ps-btn-primary" open-type="share">分享给更多好友测合拍度</button>
+        <button class="ps-btn-ghost" bindtap="onSwitchToMine">查看我的完整人格</button>
+      </view>
+    </block>
+
+    <!-- 未解锁态（已看不足 30 部） -->
+    <view wx:elif="{{!unlocked}}" class="ps-card ps-locked-card">
+      <text class="ps-serial">ARCHIVE LOCKED · 还差 {{remaining}} 部</text>
+      <text class="ps-locked-title">再标记 {{remaining}} 部看过的电影即可解锁</text>
+      <text class="ps-locked-sub">为了保证人格坐标与好友合拍度准确，需要至少 30 部已看电影（当前 {{count}} / {{minFilms}} 部）</text>
+      <view class="ps-progress"><view class="ps-progress-fill" style="width: {{progressPercent}}%;"></view></view>
+      <view class="ps-locked-actions">
+        <button class="ps-btn-primary" bindtap="onGoDoubanList">去豆瓣 TOP250 快速标记</button>
+        <button class="ps-btn-ghost" bindtap="onGoDoubanImport">从豆瓣一键导入片单</button>
+      </view>
+    </view>
+
+    <!-- 个人观影人格 · 电影票根档案卡 -->
+    <block wx:elif="{{snapshot && snapshot.persona}}">
+      <view class="ps-ticket">
+        <view class="ps-ticket-top">
+          <view class="ps-card-top">
+            <text class="ps-serial">NO. {{serialNo}} · 已看 {{snapshot.count}} 部</text>
+            <view class="ps-stamp-mini">{{snapshot.persona.badges[0]}}</view>
+          </view>
+          <text class="ps-title">{{snapshot.persona.title}}</text>
+          <view class="ps-badges">
+            <text wx:for="{{snapshot.persona.badges}}" wx:key="*this" class="ps-badge">{{item}}</text>
+          </view>
+          <text class="ps-desc">{{snapshot.persona.desc}}</text>
+        </view>
+
+        <!-- 票根撕口（左右半圆缺口 + 虚线） -->
+        <view class="ps-perf"><view class="ps-perf-line"></view></view>
+
+        <view class="ps-ticket-bottom">
+          <!-- 四轴刻度标尺 -->
+          <view class="ps-axes">
+            <view wx:for="{{snapshot.persona.axes}}" wx:key="key" class="ps-axis">
+              <view class="ps-axis-head">
+                <text class="ps-axis-name">{{item.name}}</text>
+                <text class="ps-axis-val">{{item.valueText}}</text>
+              </view>
+              <view class="ps-axis-track">
+                <view class="ps-axis-tick t1"></view>
+                <view class="ps-axis-tick t2"></view>
+                <view class="ps-axis-tick t3"></view>
+                <view class="ps-axis-dot" style="left: {{item.percent}}%;"></view>
+              </view>
+              <view class="ps-axis-ends">
+                <text>{{item.leftLabel}}</text>
+                <text>{{item.rightLabel}}</text>
+              </view>
+            </view>
+          </view>
+
+          <view wx:if="{{snapshot.persona.topGenres.length || snapshot.persona.topDecade}}" class="ps-meta-grid">
+            <view wx:if="{{snapshot.persona.topGenres.length}}" class="ps-meta-cell">
+              <text class="ps-meta-label">常看类型</text>
+              <text class="ps-meta-value">{{topGenresText}}</text>
+            </view>
+            <view wx:if="{{snapshot.persona.topDecade}}" class="ps-meta-cell">
+              <text class="ps-meta-label">最爱年代</text>
+              <text class="ps-meta-value">{{snapshot.persona.topDecade}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="ps-actions">
+        <button class="ps-btn-primary" open-type="share">测测和好友的观影合拍度</button>
+        <view class="ps-action-row">
+          <button class="ps-btn-ghost" bindtap="onSavePoster" disabled="{{savingPoster}}">
+            {{savingPoster ? '生成中…' : (needRewardedAd ? '保存票根海报（看广告）' : '保存票根海报')}}
+          </button>
+          <button class="ps-btn-ghost" bindtap="onRecompute">重新计算</button>
+        </view>
+      </view>
+      <text class="ps-footnote">人格结果保存为快照，多标新片后可点「重新计算」刷新</text>
+    </block>
+  </view>
+
+  <view style="position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none;">
+    <canvas type="2d" id="personaCanvas" style="width: 1080px; height: 1440px;"></canvas>
+  </view>
+</view>

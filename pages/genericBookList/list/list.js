@@ -127,7 +127,11 @@ Page({
     applyListMeta(meta) {
         if (!meta) return;
         const cfg = { ...this.data.cfg, title: meta.title || this.data.cfg.title, slogan: meta.description || this._defaultSlogan || this.data.cfg.slogan };
-        this.setData({ cfg, isOwner: !!meta.isOwner, listMissing: false });
+        const isPublic = !!meta.isPublic;
+        this.setData({ cfg, isOwner: !!meta.isOwner, isPublic, listMissing: false });
+        if (cfg.custom && isPublic && wx.showShareMenu) {
+            wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
+        }
         wx.setNavigationBarTitle({ title: cfg.title });
     },
 
@@ -841,8 +845,7 @@ Page({
 
     onShareAppMessage() {
         trackShare(this.data.theme, 'appmsg', this.route);
-        // 兜底：菜单已关，万一仍触发转发，也只发首页，不带 listId
-        if (this.data.cfg.custom) return { title: '标记吧', path: '/pages/category/category' };
+        if (this.data.cfg.custom && !this.data.isPublic) return { title: '标记吧', path: '/pages/category/category' };
         return {
             title: `${this.data.cfg.title} - 记录你的阅读旅程`,
             path: `/pages/genericBookList/list/list?${this.shareQuery()}`
@@ -851,7 +854,7 @@ Page({
 
     onShareTimeline() {
         trackShare(this.data.theme, 'timeline', this.route);
-        if (this.data.cfg.custom) return { title: '标记吧', query: '' };
+        if (this.data.cfg.custom && !this.data.isPublic) return { title: '标记吧', query: '' };
         return { title: `${this.data.cfg.title} - 记录你的阅读旅程`, query: this.shareQuery() };
     },
 

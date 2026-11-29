@@ -248,6 +248,7 @@ function summarize(doc) {
         count: items.length,
         max: MAX_ITEMS,
         covers: items.slice(0, 4).map(i => i.cover).filter(Boolean),
+        isPublic: !!doc.isPublic,
         updatedAt: doc.updatedAt
     };
 }
@@ -371,6 +372,20 @@ const actions = {
         return { success: true };
     },
 
+    async setPublic({ openid, event }) {
+        const isPublic = !!event.isPublic;
+        const doc0 = await getOwnDoc(event.listId, openid);
+        if (isPublic) {
+            const text = [doc0.title, doc0.description].filter(Boolean).join('\n');
+            if (!(await checkText(openid, text))) return TEXT_REJECTED;
+        }
+        await mutateList(event.listId, openid, doc => {
+            if (!!doc.isPublic === isPublic) return null;
+            return { isPublic };
+        });
+        return { success: true, isPublic };
+    },
+
     async remove({ openid, event }) {
         const doc = await getOwnDoc(event.listId, openid);
         await db.collection(COLLECTION).doc(doc._id).remove();
@@ -380,7 +395,8 @@ const actions = {
     async get({ openid: callerOpenid, event }) {
         const doc = await getDoc(event.listId);
         if (!doc) return { success: false, code: 'NOT_FOUND', error: '清单不存在或已删除', movies: [], marks: [] };
-        if (!callerOpenid || doc.openid !== callerOpenid) {
+        const isOwner = !!callerOpenid && doc.openid === callerOpenid;
+        if (!isOwner && !doc.isPublic) {
             return { success: false, code: 'PRIVATE', error: '清单不存在，或仅创建者本人可见', movies: [], marks: [] };
         }
         const isBook = doc.type === 'book';
@@ -398,7 +414,7 @@ const actions = {
             movies,
             marks,
             listVersion,
-            list: { _id: doc._id, type: doc.type, title: doc.title, description: doc.description || '', count: movies.length, max: MAX_ITEMS, isOwner: doc.openid === callerOpenid }
+            list: { _id: doc._id, type: doc.type, title: doc.title, description: doc.description || '', count: movies.length, max: MAX_ITEMS, isOwner, isPublic: !!doc.isPublic }
         };
     }
 };

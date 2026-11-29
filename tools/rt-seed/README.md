@@ -5,7 +5,7 @@
 
 | 主题 id | 片单文件 | 数量 | 来源 |
 |---|---|---|---|
-| `rtHorror` | `rtHorror.json` | 200 | https://editorial.rottentomatoes.com/guide/best-horror-movies-of-all-time/ |
+| `rtHorror` | `rtHorror.json` | 198 | https://editorial.rottentomatoes.com/guide/best-horror-movies-of-all-time/ |
 | `rtWar` | `rtWar.json` | 150 | https://editorial.rottentomatoes.com/guide/best-war-movies-of-all-time/ |
 | `rtAnimation` | `rtAnimation.json` | 138 | https://editorial.rottentomatoes.com/guide/essential-animated-movies/ （含第 2 页） |
 
@@ -70,3 +70,5 @@
 `pages/category/category.js` 里三张卡片引用了封面：
 `/images/cover-rt-horror.jpg`、`/images/cover-rt-war.jpg`、`/images/cover-rt-animation.jpg`（尚未创建）。
 补图后放到 `images/` 即可（注意 iOS 真机不渲染 webp，用 jpg/png）。
+
+2026-11-20：按维护要求删除原第92、96项《变种女狼》，余下198部连续编号；线上保留其余影片文档ID。

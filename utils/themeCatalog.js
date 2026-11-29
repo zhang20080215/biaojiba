@@ -570,6 +570,7 @@ module.exports = [
         userCount: 0,
         tag: '育儿',
         category: 'parenting',
+        hidden: true,
         url: '/pages/growth/input/input'
       }
     ];

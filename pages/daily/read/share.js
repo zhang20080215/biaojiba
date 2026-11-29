@@ -695,5 +695,33 @@ Page({
     } finally {
       this.safeSetData({ isGenerating: false });
     }
+  },
+
+  onShareAppMessage() {
+    const books = (this.posterData && this.posterData.movies) || [];
+    let title = '我的每日阅读海报，来标记吧做同款';
+    if (this._isSingle && books[0] && books[0].title) {
+      title = `正在读《${books[0].title}》，分享我的阅读卡片`;
+    } else if (books.length > 0) {
+      const period = this.data.rangeMode === 'year'
+        ? `${this.data.rangeYear} 年`
+        : `${this.data.rangeMonth} 月`;
+      title = `我 ${period}读了 ${books.length} 本书，这是我的阅读海报`;
+    }
+    return {
+      title,
+      path: '/pages/daily/read/index',
+      imageUrl: this._previewTemp || ''
+    };
+  },
+
+  onShareTimeline() {
+    const books = (this.posterData && this.posterData.movies) || [];
+    const title = this._isSingle && books[0] && books[0].title
+      ? `正在读《${books[0].title}》，分享我的阅读卡片`
+      : books.length > 0
+        ? `我记录了 ${books.length} 本书，来看看我的阅读海报`
+        : '用标记吧记录每日阅读，生成专属读书小票';
+    return { title, query: '' };
   }
 });

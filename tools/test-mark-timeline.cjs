@@ -62,6 +62,13 @@ test('cloud save uses caller identity, rejects spoofing, and ignores stale revis
   row.revision=2; row.count=2; await context.exports.main({action:'save',row});
   row.revision=1; row.count=1; await context.exports.main({action:'save',row});
   assert.equal(docs.size,1); assert.equal([...docs.values()][0].count,2);
+  assert.equal((await context.exports.main({action:'delete',id:'invalid!'})).success,false);
+  assert.equal((await context.exports.main({action:'delete',id:row.id})).success,true);
+  assert.equal([...docs.values()][0].deleted,true);
+  row.revision=100; await context.exports.main({action:'save',row});
+  assert.equal([...docs.values()][0].deleted,true);
+  await context.exports.main({action:'delete',id:row.id});
+  assert.equal(docs.size,1);
 });
 test('classification separates daily entries and personal progress stays in profile', async () => {
   const fixture = require('./navigation-fixture.cjs');

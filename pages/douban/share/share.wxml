@@ -103,8 +103,9 @@
   <ad unit-id="{{adUnitIds.share_banner}}" ad-type="banner" bindload="onBannerAdLoad" binderror="onBannerAdError"></ad>
 </view>
 
-<!-- 保存按钮（固定底部） -->
-<view class="save-btn-container">
+<!-- 保存与分享按钮（固定底部） -->
+<view class="save-btn-container save-btn-row">
+  <button class="share-friend-btn" open-type="share">发给好友比一比</button>
   <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating}}">
     <text class="save-btn-main">{{isGenerating ? '生成中...' : '保存到相册'}}</text>
     <text class="save-btn-sub" wx:if="{{!isGenerating && needRewardedAd}}">需观看广告后保存</text>

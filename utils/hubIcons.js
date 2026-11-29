@@ -31,6 +31,8 @@ const ICONS = {
   // 每日电影填词：实心小方块拼成的填字棋盘一角 —— 一横排四格，第二、四格往下各接一列，
   // 和填字页棋盘一样是分开的圆角方块。实心块用 {c} 占位，svg() 换成当前颜色
   crossword: `<rect x='1.4' y='6.9' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='6.9' y='6.9' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='12.4' y='6.9' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='17.9' y='6.9' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='6.9' y='1.4' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='6.9' y='12.4' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='6.9' y='17.9' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='17.9' y='12.4' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/><rect x='17.9' y='17.9' width='4.7' height='4.7' rx='1.2' fill='{c}' stroke='none'/>`,
+  // 探照灯猜片：灯口、收窄的灯身和三束光，沿用填词图标的单色实心圆角。
+  spotlight: `<g transform='rotate(40 12 12)'><path d='M12 1.3v2.8M5.9 2.8l1.5 2.3M18.1 2.8l-1.5 2.3'/><g fill='{c}' stroke='none'><rect x='6' y='6.9' width='12' height='3.2' rx='1.2'/><path d='M6.8 11.2h10.4l-2.1 3.4v5.9a2 2 0 0 1-2 2h-2.2a2 2 0 0 1-2-2v-5.9z'/></g></g>`,
   // 每日选片：转盘 —— 圆盘四条直径分八格，圆心一个实心小轴，顶上一个实心指针
   wheel: `<circle cx='12' cy='13.2' r='8.3'/><path d='M12 4.9v16.6M3.7 13.2h16.6M6.1 7.3l11.8 11.8M17.9 7.3L6.1 19.1'/><circle cx='12' cy='13.2' r='2.1' fill='{c}'/><path d='M9.8 1.6h4.4L12 4.6z' fill='{c}'/>`
 };
@@ -48,7 +50,7 @@ const ICON_BY_ID = {
   douban_books: 'book', weread_books: 'book', maodun_books: 'book', newbery_books: 'book',
   scenic_5a: 'mountain', museum_grade1: 'museum', travel_provinces: 'pin', travel_cities: 'pin',
   daily_movie: 'clapper', daily_read: 'reading', daily_sport: 'dumbbell', daily_water: 'droplet', daily_steps: 'footprints', daily_sleep: 'moon',
-  movie_search_all_platforms: 'search', child_growth: 'ruler', guess_cross: 'crossword', daily_pick: 'wheel'
+  movie_search_all_platforms: 'search', child_growth: 'ruler', guess_cross: 'crossword', guess_poster: 'spotlight', daily_pick: 'wheel'
 };
 const ICON_BY_CATEGORY = { movie: 'film', oscar: 'trophy', tv: 'tv', anime: 'sparkle', reading: 'book', travel: 'pin', parenting: 'ruler', daily: 'sparkle', game: 'film' };
 

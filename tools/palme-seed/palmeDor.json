@@ -300,6 +300,15 @@
   },
   {
     "rank": 34,
+    "edition": 46,
+    "year": 1993,
+    "title": "霸王别姬",
+    "originalTitle": "Farewell My Concubine",
+    "director": "陈凯歌",
+    "country": "中国"
+  },
+  {
+    "rank": 35,
     "edition": 45,
     "year": 1992,
     "title": "善意的背叛",
@@ -308,7 +317,7 @@
     "country": "瑞典"
   },
   {
-    "rank": 35,
+    "rank": 36,
     "edition": 44,
     "year": 1991,
     "title": "巴顿·芬克",
@@ -317,7 +326,7 @@
     "country": "美国"
   },
   {
-    "rank": 36,
+    "rank": 37,
     "edition": 43,
     "year": 1990,
     "title": "我心狂野",
@@ -326,7 +335,7 @@
     "country": "美国"
   },
   {
-    "rank": 37,
+    "rank": 38,
     "edition": 42,
     "year": 1989,
     "title": "性、谎言、录影带",
@@ -335,7 +344,7 @@
     "country": "美国"
   },
   {
-    "rank": 38,
+    "rank": 39,
     "edition": 41,
     "year": 1988,
     "title": "比利小英雄",
@@ -344,7 +353,7 @@
     "country": "丹麦"
   },
   {
-    "rank": 39,
+    "rank": 40,
     "edition": 40,
     "year": 1987,
     "title": "恶魔天空下",
@@ -353,7 +362,7 @@
     "country": "法国"
   },
   {
-    "rank": 40,
+    "rank": 41,
     "edition": 39,
     "year": 1986,
     "title": "战火浮生",
@@ -362,7 +371,7 @@
     "country": "英国"
   },
   {
-    "rank": 41,
+    "rank": 42,
     "edition": 38,
     "year": 1985,
     "title": "爸爸出差时",
@@ -371,7 +380,7 @@
     "country": "南斯拉夫"
   },
   {
-    "rank": 42,
+    "rank": 43,
     "edition": 37,
     "year": 1984,
     "title": "巴黎，德州",
@@ -380,7 +389,7 @@
     "country": "西德"
   },
   {
-    "rank": 43,
+    "rank": 44,
     "edition": 36,
     "year": 1983,
     "title": "楢山节考",
@@ -389,7 +398,7 @@
     "country": "日本"
   },
   {
-    "rank": 44,
+    "rank": 45,
     "edition": 35,
     "year": 1982,
     "title": "大失踪",
@@ -398,7 +407,7 @@
     "country": "美国"
   },
   {
-    "rank": 45,
+    "rank": 46,
     "edition": 35,
     "year": 1982,
     "title": "自由之路",
@@ -407,7 +416,7 @@
     "country": "土耳其"
   },
   {
-    "rank": 46,
+    "rank": 47,
     "edition": 34,
     "year": 1981,
     "title": "波兰铁人",
@@ -416,7 +425,7 @@
     "country": "波兰"
   },
   {
-    "rank": 47,
+    "rank": 48,
     "edition": 33,
     "year": 1980,
     "title": "影武者",
@@ -425,7 +434,7 @@
     "country": "日本"
   },
   {
-    "rank": 48,
+    "rank": 49,
     "edition": 33,
     "year": 1980,
     "title": "爵士春秋",
@@ -434,7 +443,7 @@
     "country": "美国"
   },
   {
-    "rank": 49,
+    "rank": 50,
     "edition": 32,
     "year": 1979,
     "title": "现代启示录",
@@ -443,7 +452,7 @@
     "country": "美国"
   },
   {
-    "rank": 50,
+    "rank": 51,
     "edition": 32,
     "year": 1979,
     "title": "铁皮鼓",
@@ -452,7 +461,7 @@
     "country": "西德"
   },
   {
-    "rank": 51,
+    "rank": 52,
     "edition": 31,
     "year": 1978,
     "title": "木鞋树",
@@ -461,7 +470,7 @@
     "country": "意大利"
   },
   {
-    "rank": 52,
+    "rank": 53,
     "edition": 30,
     "year": 1977,
     "title": "我父我主",
@@ -470,7 +479,7 @@
     "country": "意大利"
   },
   {
-    "rank": 53,
+    "rank": 54,
     "edition": 29,
     "year": 1976,
     "title": "计程车司机",
@@ -479,7 +488,7 @@
     "country": "美国"
   },
   {
-    "rank": 54,
+    "rank": 55,
     "edition": 28,
     "year": 1975,
     "title": "烽火岁月志",
@@ -488,7 +497,7 @@
     "country": "阿尔及利亚"
   },
   {
-    "rank": 55,
+    "rank": 56,
     "edition": 27,
     "year": 1974,
     "title": "对话",
@@ -497,7 +506,7 @@
     "country": "美国"
   },
   {
-    "rank": 56,
+    "rank": 57,
     "edition": 26,
     "year": 1973,
     "title": "流浪奇男子",
@@ -506,7 +515,7 @@
     "country": "美国"
   },
   {
-    "rank": 57,
+    "rank": 58,
     "edition": 26,
     "year": 1973,
     "title": "受雇者",
@@ -515,7 +524,7 @@
     "country": "英国"
   },
   {
-    "rank": 58,
+    "rank": 59,
     "edition": 25,
     "year": 1972,
     "title": "工人阶级上天堂",
@@ -524,7 +533,7 @@
     "country": "意大利"
   },
   {
-    "rank": 59,
+    "rank": 60,
     "edition": 25,
     "year": 1972,
     "title": "马蒂事件",
@@ -533,7 +542,7 @@
     "country": "意大利"
   },
   {
-    "rank": 60,
+    "rank": 61,
     "edition": 24,
     "year": 1971,
     "title": "一段情",
@@ -542,7 +551,7 @@
     "country": "英国"
   },
   {
-    "rank": 61,
+    "rank": 62,
     "edition": 23,
     "year": 1970,
     "title": "外科医师",
@@ -551,7 +560,7 @@
     "country": "美国"
   },
   {
-    "rank": 62,
+    "rank": 63,
     "edition": 22,
     "year": 1969,
     "title": "如果…",
@@ -560,7 +569,7 @@
     "country": "英国"
   },
   {
-    "rank": 63,
+    "rank": 64,
     "edition": 20,
     "year": 1967,
     "title": "春光乍现",
@@ -569,7 +578,7 @@
     "country": "英国"
   },
   {
-    "rank": 64,
+    "rank": 65,
     "edition": 19,
     "year": 1966,
     "title": "男欢女爱",
@@ -578,7 +587,7 @@
     "country": "法国"
   },
   {
-    "rank": 65,
+    "rank": 66,
     "edition": 19,
     "year": 1966,
     "title": "绅士现形记",
@@ -587,7 +596,7 @@
     "country": "意大利"
   },
   {
-    "rank": 66,
+    "rank": 67,
     "edition": 18,
     "year": 1965,
     "title": "色情男女",
@@ -596,7 +605,7 @@
     "country": "英国"
   },
   {
-    "rank": 67,
+    "rank": 68,
     "edition": 17,
     "year": 1964,
     "title": "秋水伊人",
@@ -605,7 +614,7 @@
     "country": "法国"
   },
   {
-    "rank": 68,
+    "rank": 69,
     "edition": 16,
     "year": 1963,
     "title": "浩气盖山河",
@@ -614,7 +623,7 @@
     "country": "意大利"
   },
   {
-    "rank": 69,
+    "rank": 70,
     "edition": 15,
     "year": 1962,
     "title": "诺言",
@@ -623,7 +632,7 @@
     "country": "巴西"
   },
   {
-    "rank": 70,
+    "rank": 71,
     "edition": 14,
     "year": 1961,
     "title": "维莉蒂安娜",
@@ -632,7 +641,7 @@
     "country": "西班牙"
   },
   {
-    "rank": 71,
+    "rank": 72,
     "edition": 14,
     "year": 1961,
     "title": "长别离",
@@ -641,7 +650,7 @@
     "country": "法国"
   },
   {
-    "rank": 72,
+    "rank": 73,
     "edition": 13,
     "year": 1960,
     "title": "甜蜜的生活",
@@ -650,7 +659,7 @@
     "country": "意大利"
   },
   {
-    "rank": 73,
+    "rank": 74,
     "edition": 12,
     "year": 1959,
     "title": "黑人奥尔菲",
@@ -659,7 +668,7 @@
     "country": "巴西"
   },
   {
-    "rank": 74,
+    "rank": 75,
     "edition": 11,
     "year": 1958,
     "title": "雁南飞",
@@ -668,7 +677,7 @@
     "country": "苏联"
   },
   {
-    "rank": 75,
+    "rank": 76,
     "edition": 10,
     "year": 1957,
     "title": "四海一家",
@@ -677,7 +686,7 @@
     "country": "美国"
   },
   {
-    "rank": 76,
+    "rank": 77,
     "edition": 9,
     "year": 1956,
     "title": "沉默的世界",
@@ -686,7 +695,7 @@
     "country": "法国"
   },
   {
-    "rank": 77,
+    "rank": 78,
     "edition": 8,
     "year": 1955,
     "title": "君子好逑",

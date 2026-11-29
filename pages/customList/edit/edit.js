@@ -13,6 +13,7 @@ Page({
     items: [],
     count: 0,
     maxItems: MAX_ITEMS,
+    isPublic: false,
     loading: true,
     selecting: false,
     selectedMap: {},
@@ -45,7 +46,7 @@ Page({
         sub: subLine(it, type),
         thumb: imageCacheManager.getThumbnailUrl(it.cover, 'list'),
       }));
-      this.setData({ type, meta: TYPE_META[type], title: list.title, description: list.description || '', items, count: items.length, loading: false });
+      this.setData({ type, meta: TYPE_META[type], title: list.title, description: list.description || '', isPublic: !!list.isPublic, items, count: items.length, loading: false });
       wx.setNavigationBarTitle({ title: `管理${TYPE_META[type].noun}` });
       // 刚创建的空清单：直接引导去添加
       if (this._fresh && !items.length) {
@@ -163,6 +164,29 @@ Page({
       confirmColor: '#E64340',
       success: (r) => { if (r.confirm) this.remove(ids); },
     });
+  },
+
+  async onTogglePublic(e) {
+    const next = !!(e && e.detail && e.detail.value);
+    this.setData({ isPublic: next });
+    try {
+      await callList('setPublic', { listId: this.data.listId, isPublic: next });
+      markDirty(this.data.listId);
+      wx.showToast({ title: next ? '已开启只读分享' : '已设为仅自己可见', icon: 'none' });
+    } catch (err) {
+      this.setData({ isPublic: !next });
+      wx.showToast({ title: err.message || '设置失败', icon: 'none' });
+    }
+  },
+
+  onShareAppMessage() {
+    if (!this.data.isPublic || !this.data.listId) {
+      return { title: '标记吧', path: '/pages/category/category' };
+    }
+    return {
+      title: `分享我的${this.data.meta.noun}《${this.data.title}》（${this.data.count} ${this.data.meta.unit}）`,
+      path: listUrl({ _id: this.data.listId, type: this.data.type, title: this.data.title })
+    };
   },
 
   onDeleteList() {

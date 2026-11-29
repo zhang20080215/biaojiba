@@ -2,5 +2,6 @@
   "navigationStyle": "custom",
   "backgroundColor": "#FFFCF5",
   "enablePullDownRefresh": true,
-  "backgroundTextStyle": "dark"
+  "backgroundTextStyle": "dark",
+  "navigationBarTitleText": "标记吧 · 电影书单旅行打卡"
 }

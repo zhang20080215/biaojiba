@@ -1,0 +1,148 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="state loading-state">
+    <view class="loading-orb" aria-hidden="true"></view>
+    <text class="loading-text">正在打开海报…</text>
+  </view>
+  <view wx:elif="{{error}}" class="state error-card">
+    <text class="error-text">{{error}}</text>
+    <button class="retry-btn" bindtap="load">重新加载</button>
+  </view>
+  <block wx:else>
+    <view class="meter">
+      <view class="nav {{atOldest ? 'nav-off' : ''}}" bindtap="onPrevDay" role="button" aria-label="上一天">‹</view>
+      <view class="meter-date">
+        <text class="date-main">{{dateShort || date}}</text>
+        <text class="date-day">{{dayOffset === 0 ? '今天' : (dayOffset === -1 ? '昨天' : (0 - dayOffset) + '天前')}}</text>
+      </view>
+      <view class="meter-values">
+        <text class="score">{{score}}<text class="score-unit">分</text></text>
+        <text class="meter-divider"></text>
+        <text class="clock">{{timeText}}</text>
+      </view>
+      <button class="help" bindtap="onRules" aria-label="查看玩法说明">?</button>
+      <view class="nav {{dayOffset >= 0 ? 'nav-off' : ''}}" bindtap="onNextDay" role="button" aria-label="下一天">›</view>
+    </view>
+
+    <view class="slot-tabs">
+      <view wx:for="{{slotStatuses}}" wx:key="slot" class="slot-tab {{slot === item.slot ? 'active' : ''}} {{item.finished ? 'done' : ''}}" data-slot="{{item.slot}}" bindtap="onSwitchSlot" role="button">
+        <text>第 {{item.slot}} 题</text>
+        <text wx:if="{{item.finished}}" class="slot-check">✓</text>
+      </view>
+    </view>
+
+    <view class="poster-stage {{finished ? 'is-revealed' : ''}}">
+      <view class="poster-frame" id="spotlightPoster">
+        <image wx:if="{{!imageFailed}}" class="poster" src="{{cover}}" mode="aspectFit" binderror="onImageError" bindload="onPosterLoad" />
+        <view wx:if="{{imageFailed}}" class="image-error" bindtap="onRetryImage">封面加载失败，点击重试</view>
+
+        <view wx:if="{{!finished && !imageFailed}}" class="spotlight" style="left:{{spotX}}%;top:{{spotY}}%;width:{{spotSize}}%;height:{{spotSize * 2 / 3}}%;" catchtouchstart="onSpotStart" catchtouchmove="onSpotMove" catchtouchend="onSpotEnd" catchtouchcancel="onSpotEnd" aria-label="拖动圆圈查看海报局部"></view>
+        <view wx:if="{{showSpotGuide && !finished && !imageFailed}}" class="spot-guide">拖动探照灯，寻找电影线索<text class="spot-guide-arrow">↔</text></view>
+
+        <view wx:if="{{finished && !imageFailed && !showSpots}}" class="poster-stamp">
+          <text class="poster-stamp-dot"></text>
+          <text>{{date}}</text>
+        </view>
+
+        <view wx:if="{{finished && !imageFailed && showSpots}}" class="spots-overlay">
+          <view class="spots-shade"></view>
+          <view class="spots-topbar {{spotsLoading ? '' : 'spots-hint'}}">
+            <text class="spots-stat">{{spotsLoading ? '正在统计位置…' : (spotTotal ? spotTotal + ' 人猜出位置' + (spotsDemo ? '（模拟）' : '') : '暂无位置记录')}}</text>
+          </view>
+          <block wx:if="{{!spotsLoading}}">
+            <view wx:for="{{spotPoints}}" wx:key="key" wx:if="{{!item.me}}" class="spots-ring" style="left:{{item.x}}%;top:{{item.y}}%;width:{{item.size || 26}}%;height:{{(item.size || 26) * 2 / 3}}%;"></view>
+            <view wx:if="{{mySpot}}" class="spots-mine" style="left:{{mySpot.x}}%;top:{{mySpot.y}}%;width:{{mySpot.size}}%;height:{{mySpot.size * 2 / 3}}%;"><text class="spots-mine-tag">我</text></view>
+          </block>
+          <view class="spots-legend {{spotsLoading ? '' : 'spots-hint'}}">
+            <text wx:if="{{spotsLoading}}">正在加载大家的猜出视野…</text>
+            <text wx:elif="{{!spotTotal}}">尚无位置记录，更新前的成绩不会补记</text>
+            <text wx:else>暖色圆圈为每人猜出时的视野 · 绿圈为我的最终视野</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{!finished && !imageFailed}}" class="spot-controller" style="left:{{spotX}}%;top:{{spotY}}%;width:{{spotSize}}%;height:{{spotSize * 2 / 3}}%;" catchtouchstart="onSpotStart" catchtouchmove="onSpotMove" catchtouchend="onSpotEnd" catchtouchcancel="onSpotEnd">
+        <view class="spot-handle" aria-hidden="true">
+          <view class="torch-beam"></view>
+          <view class="torch">
+            <view class="torch-head"></view>
+            <view class="torch-body"><view class="torch-switch"></view><view class="torch-rib"></view></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{!finished}}" class="caption">拖动圆圈探索海报 · 当前视野 {{spotSize || 26}}%</view>
+    <view wx:else class="spots-bar" bindtap="onShowSpots" role="switch" aria-checked="{{showSpots}}">
+      <text class="spots-bar-label">大家的位置分布</text>
+      <view class="spots-switch {{showSpots ? 'on' : ''}}"><view class="spots-switch-knob"></view></view>
+    </view>
+
+    <block wx:if="{{!finished}}">
+      <view class="answer-panel">
+        <view class="answer-heading">
+          <view class="answer-title-group">
+            <text>猜猜是哪部电影</text>
+            <text class="answer-count">共 {{length}} 字</text>
+          </view>
+          <text class="input-tip">标点和空格不用填</text>
+        </view>
+        <view class="hint-line">
+          <text class="hint-label">文字提示</text>
+          <view wx:if="{{hintCells && hintCells.length}}" class="hint-slots">
+            <view wx:for="{{hintCells}}" wx:key="index" class="hint-slot {{item.known ? 'hint-slot-known' : ''}}">{{item.known ? item.ch : '·'}}</view>
+          </view>
+          <text wx:else class="hint-mask">{{hintMask}}</text>
+        </view>
+        <input class="answer-input" value="{{input}}" placeholder="输入完整电影名称" maxlength="64" disabled="{{busy}}" cursor-spacing="32" adjust-position="{{true}}" bindinput="onInput" bindblur="onBlur" bindconfirm="onKeyboardDone" confirm-type="done" aria-label="输入完整电影名称" />
+        <button class="primary submit" bindtap="onAnswer" disabled="{{busy || imageFailed}}" loading="{{busy}}">提交答案</button>
+      </view>
+
+      <view class="assist-simple">
+        <button class="assist-action" bindtap="onTextHelp" disabled="{{busy}}">
+          <view class="assist-text">
+            <text class="assist-label">文字提示</text>
+            <text class="assist-sub">显 1 字 · 扣 10 分</text>
+          </view>
+          <text class="assist-quota">{{hintCredits}}/1</text>
+        </button>
+        <button class="assist-action" bindtap="onEnhance" disabled="{{busy || enhanceCount >= 10}}">
+          <view class="assist-text">
+            <text class="assist-label">增大光圈</text>
+            <text class="assist-sub">视野 +6% · 扣 10 分</text>
+          </view>
+          <text class="assist-quota">{{enhanceCount >= 10 ? '已满' : enhanceCredits + '/1'}}</text>
+        </button>
+      </view>
+    </block>
+
+    <view wx:else class="result result-simple">
+      <text class="answer-title">{{title}}</text>
+      <text wx:if="{{director || year}}" class="result-meta">{{director}}{{director && year ? ' · ' : ''}}{{year}}</text>
+      <view class="result-actions">
+        <button wx:if="{{nextUnsolvedSlot}}" class="primary share-btn" bindtap="onNextSlot">挑战第 {{nextUnsolvedSlot}} 题 ›</button>
+        <button class="{{nextUnsolvedSlot ? 'share-secondary' : 'primary share-btn'}}" open-type="share">邀请朋友来猜</button>
+      </view>
+    </view>
+
+    <view wx:if="{{allFinished}}" class="rank">
+      <view class="rank-head">
+        <text class="rank-title">{{dayOffset === 0 ? '今日排行' : '当日排行'}}</text>
+        <text class="rank-sub">前 20 名 · 同分用时短者在前</text>
+      </view>
+      <view wx:if="{{!rows.length}}" class="rank-empty">还没有人上榜，快来抢占榜首</view>
+      <block wx:else>
+        <view class="rank-cols"><text class="c-no">名次</text><text class="c-player">玩家</text><text class="c-time">用时</text><text class="c-score">得分</text></view>
+        <view wx:for="{{rows}}" wx:key="rank" class="rank-row {{item.me ? 'me' : ''}}">
+          <view class="c-no"><text class="badge badge-{{item.rank}}">{{item.rank}}</text></view>
+          <view class="c-player"><image class="rank-avatar" src="{{item.avatar || '/images/default-avatar.svg'}}" mode="aspectFill" lazy-load /><text class="rank-name">{{item.me ? '我' : item.name}}</text></view>
+          <text class="c-time">{{item.timeText}}</text><text class="c-score">{{item.score}}</text>
+        </view>
+      </block>
+      <view wx:if="{{!rankedMe}}" class="rank-row me off"><view class="c-no"><text class="badge">—</text></view><view class="c-player"><image class="rank-avatar" src="/images/default-avatar.svg" mode="aspectFill" /><text class="rank-name">我</text></view><text class="c-off">未上榜</text></view>
+    </view>
+
+    <view wx:if="{{preloadCovers && preloadCovers.length}}" class="preload-covers" aria-hidden="true">
+      <image wx:for="{{preloadCovers}}" wx:key="*this" class="preload-cover" src="{{item}}" />
+    </view>
+  </block>
+</view>

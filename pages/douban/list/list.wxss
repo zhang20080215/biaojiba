@@ -630,6 +630,54 @@ page {
   transform: scale(0.97);
 }
 
+/* ========== 新客首访引导条 ========== */
+.first-guide {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin: 20rpx 24rpx 4rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 20rpx;
+  background: var(--brand-tint, #F3F6EC);
+  border: 1rpx solid var(--line-subtle, rgba(0, 0, 0, 0.06));
+}
+.first-guide-main { flex: 1; min-width: 0; }
+.first-guide-title { display: block; font-size: 24rpx; font-weight: 600; color: var(--text-primary, #2D2D2B); line-height: 1.45; }
+.first-guide-bar-row { display: flex; align-items: center; gap: 12rpx; margin-top: 10rpx; }
+.first-guide-bar { flex: 1; height: 8rpx; border-radius: 8rpx; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
+.first-guide-fill { height: 100%; border-radius: inherit; background: var(--brand-accent, #526631); transition: width 220ms ease; }
+.first-guide-count { font-size: 22rpx; font-weight: 600; color: var(--brand-accent, #526631); font-variant-numeric: tabular-nums; }
+.first-guide-close { flex-shrink: 0; width: 44rpx; height: 44rpx; line-height: 44rpx; text-align: center; font-size: 32rpx; color: var(--text-secondary, #8A8A84); }
+
+/* ========== 榜单联动每日电影轻量条 ========== */
+.diary-tip {
+  position: fixed;
+  left: 28rpx;
+  right: 28rpx;
+  bottom: calc(32rpx + env(safe-area-inset-bottom));
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 20rpx 20rpx 20rpx 26rpx;
+  border-radius: 24rpx;
+  background: rgba(34, 34, 32, 0.94);
+  color: #FFFFFF;
+  box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transform: translateY(24rpx);
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.diary-tip.show {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.diary-tip-text { flex: 1; min-width: 0; font-size: 24rpx; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.diary-tip-btn { flex-shrink: 0; padding: 10rpx 22rpx; border-radius: 999rpx; font-size: 23rpx; font-weight: 600; color: #FFFFFF; background: var(--brand-accent, #7B9A3C); }
+.diary-tip-close { flex-shrink: 0; width: 40rpx; height: 40rpx; line-height: 40rpx; text-align: center; font-size: 30rpx; color: rgba(255, 255, 255, 0.65); }
+
 /* ========== 海报类型选择弹窗 ========== */
 .share-picker {
   position: fixed;

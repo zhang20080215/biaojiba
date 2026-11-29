@@ -239,10 +239,20 @@ test('root page lifecycles preserve pins and profile avoids statistics/content r
   for (const kind of ['home','discover','records','profile']) {
     const f = fixture(kind); f.page.onLoad(); f.page.onShow();
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(f.page.data.dailyBlocks.length, 6);
-    assert.deepEqual(f.page.data.dailyBlocks.slice(4).map(b => b.title), ['每日步数', '每日早睡']);
+    assert.equal(f.page.data.dailyBlocks.length, 2);
+    assert.deepEqual(Array.from(f.page.data.dailyBlocks, b => b.title), ['每日电影', '每日读书']);
+    assert.equal(f.page.data.dailyThemes.length, 6);
+    assert.ok(!f.page.data.filteredThemes.some(t => t.id === 'child_growth'), 'child_growth is hidden from catalog');
     assert.deepEqual(Array.from(f.page.data.commonThemes, t => t.id), ['douban_movies','daily_read']);
     assert.equal(f.page.data.commonThemes[1].progressText, '已收藏 · 点击打开');
+    if (kind === 'home') {
+      assert.equal(f.page.data.flagshipTheme && f.page.data.flagshipTheme.id, 'douban_movies');
+      assert.equal(f.page.data.showFlagship, false, 'returning users do not see Douban flagship card pinned above daily');
+      f.wx.setStorageSync('categoryPinnedIds', []);
+      f.store.readHistory = () => [];
+      f.page.filterThemes('all');
+      assert.equal(f.page.data.showFlagship, true, 'brand-new users see Douban flagship card at top');
+    }
     if (kind === 'profile') { assert.ok(f.calls.includes('summary')); assert.ok(!f.calls.includes('getThemeHub')); }
     if (kind === 'profile') assert.equal(f.page.data.summaryState, 'ready');
     if (kind === 'records') assert.equal(f.page.data.timelineRows.length, 1);
