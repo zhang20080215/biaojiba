@@ -48,31 +48,58 @@
   </view>
 
   <block wx:if="{{pageKind === 'home'}}">
-    <view class="hub-section-top hub-section"><text class="hub-section-title">每日标记</text></view>
-    <view class="hub-daily"><view wx:for="{{dailyBlocks}}" wx:key="key" class="hub-daily-item" hover-class="hub-pressed" data-id="{{item.id}}" bindtap="onOpenTheme" role="button" aria-label="{{item.title}}"><view class="hub-daily-icon"><view class="hub-glyph icon-{{item.iconKey}}" aria-hidden="true"></view><text wx:if="{{item.isNew}}" class="hub-daily-new" aria-label="新上线">NEW</text></view><text>{{item.title}}</text></view></view>
-    <!-- 每日电影填词：每日标记下面一张整宽卡，一句话跟着今天的进度变（开始 / 继续 / 看排行），见 hubPage.loadGuessCard -->
-    <view class="hub-guess" hover-class="hub-pressed" data-id="guess_cross" bindtap="onOpenTheme" role="button" aria-label="每日电影填词">
-      <view class="hub-guess-icon" aria-hidden="true"><view class="hub-glyph hub-glyph-accent icon-crossword"></view></view>
-      <view class="hub-guess-body"><text class="hub-row-title">每日电影填词</text><text class="hub-muted hub-guess-sub">{{guessCard.sub}}</text></view>
-      <view class="hub-guess-cta hub-guess-cta-{{guessCard.status}}">{{guessCard.cta}}</view>
+    <!-- 黄金位 1：豆瓣电影 TOP250 主推卡（紧跟搜索，保证新老用户首屏直达核心榜单） -->
+    <view wx:if="{{showFlagship && flagshipTheme}}" class="hub-flagship exposure-card" data-id="{{flagshipTheme.id}}" data-module="flagship" bindtap="onOpenTheme" hover-class="hub-pressed" role="button" aria-label="{{flagshipTheme.title}}">
+      <view class="hub-flagship-cover" style="{{flagshipTheme.coverStyle}}">
+        <image wx:if="{{flagshipTheme.image || flagshipTheme.dynamicCover.cover}}" class="hub-cover-image" src="{{flagshipTheme.image || flagshipTheme.dynamicCover.cover}}" mode="aspectFill" binderror="onCoverError" data-id="{{flagshipTheme.id}}" />
+        <view wx:else class="hub-popular-glyph hub-glyph hub-glyph-white icon-{{flagshipTheme.iconKey}}" aria-hidden="true"></view>
+      </view>
+      <view class="hub-flagship-body">
+        <view class="hub-flagship-head"><text class="hub-flagship-badge">影迷必标</text><text class="hub-flagship-title">{{flagshipTheme.title}}</text></view>
+        <text class="hub-flagship-sub">{{flagshipTheme.countKnown ? flagshipTheme.userCountText + ' 人在标记 · 记录你的观影旅程' : flagshipTheme.description}}</text>
+      </view>
+      <view class="hub-flagship-cta">去标记</view>
     </view>
-    <!-- 每日选片：填词卡下面，转盘从电影榜单里抽一部；今天转过就显示转到的片（本地记录），见 hubPage.pickCardView -->
-    <view class="hub-guess hub-pick" hover-class="hub-pressed" data-id="daily_pick" bindtap="onOpenTheme" role="button" aria-label="每日选片">
-      <view class="hub-guess-icon" aria-hidden="true"><view class="hub-glyph hub-glyph-accent icon-wheel"></view></view>
-      <view class="hub-guess-body"><text class="hub-row-title">每日选片</text><text class="hub-muted hub-guess-sub">{{pickCard.sub}}</text></view>
-      <view class="hub-guess-cta hub-guess-cta-{{pickCard.status}}">{{pickCard.cta}}</view>
+    <!-- 12 月年度报告限定入口（11 月底至次年 1 月中露出，不挤占 TOP250 首屏位置） -->
+    <view wx:if="{{showAnnualBanner}}" class="hub-annual-banner" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="查看 2026 年度报告"><text class="hub-annual-badge">2026</text><text class="hub-annual-text">年度观影 &amp; 阅读报告已开启，一键生成年度海报</text><text class="hub-annual-arrow">›</text></view>
+    <!-- 黄金位 2：每日标记（首页只保留高频核心：每日电影 / 每日读书；运动/喝水/步数/早睡收进「分类 → 每日标记」） -->
+    <view class="hub-section-top hub-section"><text class="hub-section-title">每日标记</text><button class="hub-link" bindtap="onGoDiscover" data-section="daily">全部打卡 ›</button></view>
+    <view class="hub-daily-duo">
+      <view wx:for="{{dailyBlocks}}" wx:key="key" class="hub-daily-duo-item" hover-class="hub-pressed" data-id="{{item.id}}" bindtap="onOpenTheme" role="button" aria-label="{{item.title}}">
+        <view class="hub-daily-icon"><view class="hub-glyph icon-{{item.iconKey}}" aria-hidden="true"></view></view>
+        <view class="hub-daily-duo-body"><text class="hub-row-title">{{item.title}}</text><text class="hub-muted hub-daily-duo-sub">{{item.sub}}</text></view>
+      </view>
+    </view>
+    <!-- 影迷玩法紧凑三格：把三张整宽卡折成一行，释放首屏空间给主力榜单 -->
+    <view class="hub-games-strip">
+      <view class="hub-game-pill" hover-class="hub-pressed" data-id="guess_cross" bindtap="onOpenTheme" role="button" aria-label="每日电影填词">
+        <view class="hub-game-pill-icon" aria-hidden="true"><view class="hub-glyph hub-glyph-accent icon-crossword"></view></view>
+        <text class="hub-game-pill-title">电影填词</text>
+        <text class="hub-game-pill-tag {{guessCard.status === 'done' ? 'is-done' : ''}}">{{guessCard.cta}}</text>
+      </view>
+      <view class="hub-game-pill" hover-class="hub-pressed" data-id="guess_poster" bindtap="onOpenTheme" role="button" aria-label="探照灯猜片">
+        <text class="hub-game-new" aria-label="新上线">NEW</text>
+        <view class="hub-game-pill-icon" aria-hidden="true"><view class="hub-glyph hub-glyph-accent icon-spotlight"></view></view>
+        <text class="hub-game-pill-title">探照灯猜片</text>
+        <text class="hub-game-pill-tag">来猜片</text>
+      </view>
+      <view class="hub-game-pill" hover-class="hub-pressed" data-id="daily_pick" bindtap="onOpenTheme" role="button" aria-label="每日选片">
+        <view class="hub-game-pill-icon" aria-hidden="true"><view class="hub-glyph hub-glyph-accent icon-wheel"></view></view>
+        <text class="hub-game-pill-title">每日选片</text>
+        <text class="hub-game-pill-tag {{pickCard.status === 'done' ? 'is-done' : ''}}">{{pickCard.cta}}</text>
+      </view>
     </view>
     <view wx:if="{{showTopAd}}" class="ad-zone hub-ad-top"><ad-custom unit-id="{{adUnitIds.home_top_native}}" bindload="onTopAdLoad" binderror="onTopAdError" /></view>
-    <!-- 「最近热门 / 最新上线」两个 tab（最近热门在前），各前 6 个（三列两行）。最近热门 = 近 7 日新增标记人数最多的榜单。
-         按 newTabShown 显示：最近热门还没数据时先显示最新上线 -->
-    <block wx:if="{{newThemes.length || recentHotThemes.length}}"><view class="hub-section-top hub-section hub-latest-heading"><view class="hub-section-heading hub-tabs-heading"><button class="hub-tab-title {{newTabShown === 'hot' ? 'active' : ''}}" data-tab="hot" bindtap="onSwitchNewTab">最近热门</button><button class="hub-tab-title {{newTabShown === 'new' ? 'active' : ''}}" data-tab="new" bindtap="onSwitchNewTab">最新上线</button><button class="hub-link hub-wish-link" bindtap="onOpenRequestModal"><view class="hub-wish-icon hub-glyph hub-glyph-accent icon-wand" aria-hidden="true"></view><text>许愿</text></button></view><button class="hub-link" bindtap="onGoDiscover" data-sort="{{newTabShown === 'hot' ? 'popular' : 'latest'}}">全部 ›</button></view><view class="hub-grid hub-grid-3"><block wx:for="{{newTabShown === 'hot' ? recentHotThemes : newThemes}}" wx:key="id"><template is="hub-card" data="{{item,module:newTabShown === 'hot' ? 'recentHot' : 'new'}}" /></block></view></block>
+    <!-- 黄金位 3：最受欢迎（提到「最近热门 / 最新上线」上方，首屏即可看到头部榜单） -->
     <view class="hub-section-top hub-section"><text class="hub-section-title">{{hotThemes.length ? '最受欢迎' : '精选榜单'}}</text><button class="hub-link" bindtap="onGoDiscover" data-sort="popular">更多榜单 ›</button></view>
     <view wx:if="{{hotThemes.length}}" class="hub-popular-list"><block wx:for="{{hotThemes}}" wx:key="id"><template is="popular-row" data="{{item}}" /></block></view>
     <view wx:elif="{{statsState === 'loading'}}" class="hub-empty hub-empty-small"><text class="hub-muted">正在读取榜单人气…</text></view>
     <view wx:else class="hub-empty hub-empty-small"><text class="hub-muted">榜单人气统计暂不可用</text><view class="hub-sort"><button class="hub-link" bindtap="onRetryUserCounts">重新加载</button><button class="hub-link" bindtap="onGoDiscover">浏览全部榜单 ›</button></view></view>
     <view wx:if="{{!hotThemes.length}}" class="hub-grid"><block wx:for="{{fallbackThemes}}" wx:key="id"><template is="hub-card" data="{{item,module:'featured'}}" /></block></view>
     <view wx:if="{{hotThemes.length && pendingClassicThemes.length}}" class="hub-popular-list"><block wx:for="{{pendingClassicThemes}}" wx:key="id"><template is="popular-row" data="{{item}}" /></block></view>
-    <view wx:if="{{showNativeAd}}" class="ad-zone"><ad-custom unit-id="{{adUnitIds.category_native}}" bindload="onNativeAdLoad" binderror="onNativeAdError" /></view>
+    <!-- 「最近热门 / 最新上线」两个 tab（最近热门在前），各前 6 个（三列两行）。最近热门 = 近 7 日新增标记人数最多的榜单。
+         按 newTabShown 显示：最近热门还没数据时先显示最新上线 -->
+    <block wx:if="{{newThemes.length || recentHotThemes.length}}"><view class="hub-section-top hub-section hub-latest-heading"><view class="hub-section-heading hub-tabs-heading"><button class="hub-tab-title {{newTabShown === 'hot' ? 'active' : ''}}" data-tab="hot" bindtap="onSwitchNewTab">最近热门</button><button class="hub-tab-title {{newTabShown === 'new' ? 'active' : ''}}" data-tab="new" bindtap="onSwitchNewTab">最新上线</button><button class="hub-link hub-wish-link" bindtap="onOpenRequestModal"><view class="hub-wish-icon hub-glyph hub-glyph-accent icon-wand" aria-hidden="true"></view><text>许愿</text></button></view><button class="hub-link" bindtap="onGoDiscover" data-sort="{{newTabShown === 'hot' ? 'popular' : 'latest'}}">全部 ›</button></view><view class="hub-grid hub-grid-3"><block wx:for="{{newTabShown === 'hot' ? recentHotThemes : newThemes}}" wx:key="id"><template is="hub-card" data="{{item,module:newTabShown === 'hot' ? 'recentHot' : 'new'}}" /></block></view></block>
     <view class="hub-tools hub-tools-single"><view class="hub-tool" data-id="movie_search_all_platforms" bindtap="onOpenTheme" role="button"><text class="hub-row-title">电影评分查询</text><text class="hub-muted">豆瓣 · IMDb · 烂番茄</text></view></view>
   </block>
 
@@ -128,7 +155,7 @@
       <view wx:for="{{timelineRows}}" wx:key="id" class="moments-entry">
         <image class="moments-avatar" src="{{userInfo.avatarUrl || '/images/default-avatar.svg'}}" mode="aspectFill" />
         <view class="moments-body">
-          <text class="moments-name">{{userInfo.nickName || '我'}}</text>
+          <view class="moments-heading"><text class="moments-name">{{userInfo.nickName || '我'}}</text><button wx:if="{{!recordsLocked}}" class="moments-more" data-id="{{item.id}}" catchtap="onTimelineMenu" aria-label="记录操作">•••</button></view>
           <text class="moments-summary">{{item.summary}}</text>
           <view wx:if="{{item.detail}}" class="moments-detail">
             <view wx:if="{{item.detail.starsText || item.detail.mood}}" class="moments-detail-row"><text wx:if="{{item.detail.starsText}}" class="moments-stars">{{item.detail.starsText}}</text><text wx:if="{{item.detail.mood}}" class="moments-mood">{{item.detail.mood}}</text></view>

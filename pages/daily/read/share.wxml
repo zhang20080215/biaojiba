@@ -131,9 +131,12 @@
   </view>
 
   <view class="action-bar">
-    <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating || !ready || empty}}" loading="{{isGenerating}}">
-      {{isGenerating ? '保存中...' : '保存到相册'}}
-    </button>
+    <view class="action-row">
+      <button class="share-friend-btn" open-type="share" disabled="{{!ready || empty}}">发给好友</button>
+      <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating || !ready || empty}}" loading="{{isGenerating}}">
+        {{isGenerating ? '保存中...' : '保存到相册'}}
+      </button>
+    </view>
     <text wx:if="{{needRewardedAd && ready}}" class="save-sub">需观看广告后保存</text>
   </view>
 

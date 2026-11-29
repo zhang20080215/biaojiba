@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>标记吧 · 爆款内容工坊</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-badge">标</div>
+      <div>
+        <div class="logo-title">标记吧 · 爆款内容工坊</div>
+        <div class="logo-sub">只做有人想点、想收藏、像真人写的高质量图文与短视频</div>
+      </div>
+    </div>
+
+    <nav class="main-tabs">
+      <button class="tab-btn active" data-tab="ideate">① 爆款钩子 & 人话文案</button>
+      <button class="tab-btn" data-tab="visuals">② 信息图直出（Gemini / AI Pro）</button>
+      <button class="tab-btn" data-tab="video">③ 强钩子短视频（Veo / 精剪）</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div id="qualityBadge" class="pill neutral">待检测</div>
+      <button id="btnOpenSettings" class="btn ghost">⚙️ 模型 / AI Pro</button>
+      <button id="btnExportKit" class="btn primary">导出发布包</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left compact task rail -->
+    <aside class="rail">
+      <div class="rail-head">
+        <span>创作草稿</span>
+        <button id="btnNewQuick" class="btn xs ghost">+ 新建</button>
+      </div>
+      <div id="campaignRail" class="rail-list"></div>
+
+      <div class="rail-benchmark">
+        <div class="rail-label">🎯 你的标杆画风参考</div>
+        <img src="/repo-promo/movie-rating-search/01-cover-bilei.png" alt="标杆参考" />
+        <div class="rail-tip">出图默认支持以此图或 P1 为参考图锁定整组画风</div>
+      </div>
+    </aside>
+
+    <!-- Main creative stage -->
+    <main class="stage">
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- STEP 1: IDEATE & HUMAN COPY -->
+      <section class="panel active" id="panel-ideate">
+        <div class="hero-composer">
+          <div class="composer-row">
+            <div class="composer-field grow">
+              <label>你想聊什么痛点 / 选题？（拒绝功能介绍，写具体的人或电影）</label>
+              <input id="inputTopic" type="text" placeholder="例如：影评人吹爆92%，观众却骂烂？ / 豆瓣Top250看过100部算什么水平？" />
+            </div>
+            <div class="composer-field">
+              <label>联动小程序真实榜单（可选）</label>
+              <select id="selectTheme">
+                <option value="">不限定（自由选题）</option>
+              </select>
+            </div>
+            <div class="composer-field">
+              <label>目标平台</label>
+              <select id="selectPlatform">
+                <option value="小红书">小红书（3:4 信息图）</option>
+                <option value="抖音">抖音（9:16 强钩子视频）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="composer-row" style="margin-top:12px;">
+            <div class="composer-field grow">
+              <label>人性钩子角度（决定点击率）</label>
+              <div id="anglePills" class="choice-pills"></div>
+            </div>
+            <div class="composer-field grow">
+              <label>视觉画风体系（决定收藏率）</label>
+              <div id="stylePills" class="choice-pills"></div>
+            </div>
+          </div>
+
+          <div class="composer-actions">
+            <div class="playbook-shortcuts">
+              <span class="muted">直接套用高点击样板：</span>
+              <button class="chip-btn" data-playbook="rating-contrast">🍅 影评人吹爆 vs 观众骂烂</button>
+              <button class="chip-btn" data-playbook="top250-identity">🎬 Top250 看过多少算真影迷</button>
+              <button class="chip-btn" data-playbook="weekend-mood">🔋 周末按电量 5 秒选片</button>
+              <button class="chip-btn" data-playbook="travel-5a-flex">🗺️ 359个5A景区点亮自测</button>
+            </div>
+            <button id="btnGenerateDraft" class="btn primary lg">✨ 生成高点击文案 & 整套图卡设计</button>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>✍️ 人话文案打磨</h2>
+                <p class="muted">先从 3 个高点击标题里挑最想点的一个，再微调正文与评论区引爆点</p>
+              </div>
+              <div class="btn-group">
+                <button id="btnSanitize" class="btn sm ghost">🛡️ 去违禁词</button>
+                <button id="btnSaveDraft" class="btn sm primary">保存</button>
+              </div>
+            </div>
+
+            <div id="titleOptionsBox" class="title-options"></div>
+
+            <label class="field">
+              <span>最终标题（18 字内，一眼戳痛点或反差）</span>
+              <input id="editTitle" type="text" />
+            </label>
+
+            <label class="field">
+              <span>正文（真实影迷口吻，产品「标记吧」只做幕后道具最多出现 1 次）</span>
+              <textarea id="editBody" rows="11"></textarea>
+            </label>
+
+            <div class="row-2">
+              <label class="field">
+                <span>结尾互动问题（逼着人评论站队/报数）</span>
+                <input id="editEnding" type="text" />
+              </label>
+              <label class="field">
+                <span>标签</span>
+                <input id="editTags" type="text" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>🚦 质量与合规双检（防限流 + 防 AI 说明书味）</h2>
+            </div>
+            <div id="complianceBox" class="compliance-box"></div>
+
+            <div class="card-head" style="margin-top:20px;">
+              <div>
+                <h2>📐 本篇图卡节奏预览</h2>
+                <p class="muted">每页必须有具体画面隐喻，而不是文字罗列</p>
+              </div>
+              <button id="btnGoVisuals" class="btn sm primary">去生成整套图片 →</button>
+            </div>
+            <div id="outlinePreview" class="outline-preview"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: HIGH-CTR VISUAL INFOGRAPHIC STUDIO -->
+      <section class="panel" id="panel-visuals">
+        <div class="toolbar-card">
+          <div class="toolbar-left">
+            <strong>画风参考图锁定（让整组 4~5 张图风格完全一致）：</strong>
+            <select id="refImageSelect">
+              <option value="repo:movie-rating-search/01-cover-bilei.png">🎯 内置标杆：01-cover-bilei.png（Notion 手绘风）</option>
+              <option value="">不传参考图（自由发挥）</option>
+            </select>
+            <button id="btnRecompilePrompts" class="btn sm ghost">🔄 按当前画风重写全部 Prompt</button>
+          </div>
+          <div class="toolbar-right">
+            <a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank">打开 Gemini 网页版 (AI Pro) ↗</a>
+            <button id="btnCopyAllPrompts" class="btn sm primary">📋 一键复制整组生图 Prompt</button>
+          </div>
+        </div>
+
+        <div id="pagesGrid" class="pages-grid"></div>
+      </section>
+
+      <!-- STEP 3: HIGH-HOOK SHORT VIDEO STUDIO -->
+      <section class="panel" id="panel-video">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>🎬 强钩子竖屏脚本 & Veo / Flow 镜头</h2>
+                <p class="muted">前 3 秒必须抛反差或戳痛点；支持 Veo API 直出或一键复制去 Google Flow (AI Pro)</p>
+              </div>
+              <div class="btn-group">
+                <a class="btn sm ghost" href="https://labs.google/fx/tools/flow" target="_blank">打开 Flow (AI Pro) ↗</a>
+                <button id="btnGenTts" class="btn sm ghost">🎙️ 生成中文配音</button>
+              </div>
+            </div>
+            <div id="scenesList" class="scenes-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>📼 FFmpeg 竖屏成片合成（1080×1920）</h2>
+                <p class="muted">用你生成的高颜值信息图或 Veo 镜头 + 配音，一键合成可直接发抖音/视频号的 MP4</p>
+              </div>
+            </div>
+
+            <div class="upload-zone">
+              <span>拖入或选择素材（Google Flow 视频片段 / 真实人声配音 / BGM / 信息图）：</span>
+              <input id="videoUploadInput" type="file" accept="image/*,video/*,audio/*" multiple />
+            </div>
+
+            <div class="row-2" style="margin-top:12px;">
+              <label class="field">
+                <span>音轨（配音 / NotebookLM 音频 / BGM）</span>
+                <select id="videoAudioSelect">
+                  <option value="">静音轨（发布时在抖音选热门音乐）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>图卡单页时长（秒）</span>
+                <input id="slideSeconds" type="number" min="2" max="10" step="0.5" value="4" />
+              </label>
+            </div>
+
+            <div class="field">
+              <span>勾选参与合成的成图或视频片段：</span>
+              <div id="mediaChecklist" class="media-checklist"></div>
+            </div>
+
+            <div class="btn-group" style="margin-bottom:14px;">
+              <button id="btnAssembleImages" class="btn primary">⚡ 高清信息图动效合成为 MP4</button>
+              <button id="btnConcatVideos" class="btn ghost">🎞️ 拼接已选 Veo/Flow 视频片段</button>
+            </div>
+
+            <div id="videoPlayerBox" class="video-player-box">
+              <div class="muted">合成后的 9:16 竖屏成片将在这里实时播放</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="card-head">
+        <div>
+          <h2>⚙️ 生成引擎 & Google AI Pro 配置</h2>
+          <p class="muted">密钥仅存在本地 git 忽略文件 <code>promo-studio/.env.local</code>，绝不上传</p>
+        </div>
+        <button id="btnCloseSettings" class="btn sm ghost">✕ 关闭</button>
+      </div>
+
+      <label class="field">
+        <span>生图 / 文案引擎模式</span>
+        <select id="cfgProvider">
+          <option value="gemini">Google Gemini API（AI Studio：支持原生生图 + 参考图锁画风 + Veo）</option>
+          <option value="openrouter">OpenRouter API（支持 google/gemini-3-pro-image-preview + 参考图）</option>
+          <option value="aipro-manual">Google AI Pro 零费用协同模式（复制专业 Prompt 去网页版生图，拖回合成）</option>
+        </select>
+      </label>
+
+      <div class="row-2">
+        <label class="field">
+          <span>GEMINI_API_KEY <small id="geminiKeyState" class="muted"></small></span>
+          <input id="cfgGeminiKey" type="password" placeholder="留空表示保持现有值" />
+        </label>
+        <label class="field">
+          <span>OPENROUTER_API_KEY <small id="openrouterKeyState" class="muted"></small></span>
+          <input id="cfgOpenrouterKey" type="password" placeholder="留空表示保持现有值" />
+        </label>
+      </div>
+
+      <div class="row-2">
+        <label class="field">
+          <span>Gemini 文本模型</span>
+          <input id="cfgGeminiTextModel" type="text" placeholder="gemini-2.5-flash" />
+        </label>
+        <label class="field">
+          <span>Gemini 原生生图模型</span>
+          <input id="cfgGeminiImageModel" type="text" placeholder="gemini-2.5-flash-image-preview" />
+        </label>
+      </div>
+
+      <div class="row-2">
+        <label class="field">
+          <span>Gemini 视频模型 (Veo)</span>
+          <input id="cfgGeminiVideoModel" type="text" placeholder="veo-2.0-generate-001" />
+        </label>
+        <label class="field">
+          <span>OpenRouter 生图模型</span>
+          <input id="cfgOrImageModel" type="text" placeholder="google/gemini-3-pro-image-preview" />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Gemini Base URL（如需反代可修改）</span>
+        <input id="cfgGeminiBaseUrl" type="text" placeholder="https://generativelanguage.googleapis.com/v1beta" />
+      </label>
+
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:12px;">
+        <button id="btnSaveSettings" class="btn primary">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

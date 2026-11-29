@@ -83,6 +83,15 @@ async function flush() {
   })().finally(() => { flight = null; });
   return flight;
 }
+async function remove(id) {
+  const user = owner();
+  if (!user || !id) throw new Error('未登录');
+  await flush();
+  if (owner() !== user) throw new Error('登录状态已变化');
+  const res = await wx.cloud.callFunction({ name: 'markTimeline', data: { action: 'delete', id } });
+  if (!res.result || !res.result.success) throw new Error('删除失败');
+  write(user, read(user).filter(row => row.id !== id));
+}
 async function list(before) {
   await flush();
   const user = owner();
@@ -195,4 +204,4 @@ function present(rows, themes, now = Date.now()) {
     return result;
   });
 }
-module.exports = { record, flush, list, present };
+module.exports = { record, flush, list, present, remove };

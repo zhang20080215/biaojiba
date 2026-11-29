@@ -886,8 +886,9 @@ Page({
     },
 
     onShareAppMessage() {
+        const n = (this.data.stats && this.data.stats.watched) || 0;
         return {
-            title: '我的豆瓣电影TOP250观影海报',
+            title: n > 0 ? `我看过豆瓣电影 TOP250 里的 ${n} 部，你看过几部？` : '我的豆瓣电影TOP250观影海报',
             path: '/pages/douban/list/list'
         };
     },

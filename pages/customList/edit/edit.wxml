@@ -13,6 +13,14 @@
       <view class="cl-btn {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddFromRanking">从榜单添加</view>
       <view class="cl-btn cl-btn-ghost {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddBySearch">搜索{{meta.verb}}添加</view>
     </view>
+    <view class="ed-share-row">
+      <view class="ed-share-info">
+        <text class="ed-share-title">允许好友查看（只读分享）</text>
+        <text class="ed-share-sub">{{isPublic ? '已开启，好友打开后可照着标记' : '开启后可将这份清单转发给微信好友'}}</text>
+      </view>
+      <switch checked="{{isPublic}}" color="#526631" bindchange="onTogglePublic" />
+    </view>
+    <button wx:if="{{isPublic}}" class="ed-share-btn" open-type="share">分享这份{{meta.noun}}给好友</button>
   </view>
 
   <view class="ed-toolbar" wx:if="{{items.length}}">

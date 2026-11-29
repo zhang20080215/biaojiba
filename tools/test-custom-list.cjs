@@ -171,14 +171,24 @@ test('a custom list is readable only by its creator', async () => {
   anon.docs.set(made.listId, { ...f.docs.get(made.listId) });
   assert.equal((await anon.main({ action: 'get', listId: made.listId })).code, 'PRIVATE');
   assert.equal((await f.main({ action: 'get', listId: 'nope' })).code, 'NOT_FOUND');
+
+  // 开启只读分享后，非创建者可以只读查看（isOwner: false）
+  const pub = await f.main({ action: 'setPublic', listId: made.listId, isPublic: true });
+  assert.equal(pub.success, true);
+  assert.equal(pub.isPublic, true);
+  anon.docs.set(made.listId, { ...f.docs.get(made.listId) });
+  const shared = await anon.main({ action: 'get', listId: made.listId });
+  assert.equal(shared.success, true);
+  assert.equal(shared.list.isOwner, false);
+  assert.equal(shared.list.isPublic, true);
 });
 
-test('list and poster pages never share a custom list link', () => {
+test('list pages gate custom list sharing by isPublic and poster pages stay private', () => {
   for (const page of ['genericList', 'genericBookList']) {
     const list = fs.readFileSync(path.join(root, `pages/${page}/list/list.js`), 'utf8');
     assert.match(list, /if \(cfg\.custom && wx\.hideShareMenu\) wx\.hideShareMenu/);
-    assert.match(list, /if \(this\.data\.cfg\.custom\) return \{ title: '标记吧', path: '\/pages\/category\/category' \}/);
-    assert.match(list, /if \(this\.data\.cfg\.custom\) return \{ title: '标记吧', query: '' \}/);
+    assert.match(list, /if \(this\.data\.cfg\.custom && !this\.data\.isPublic\) return \{ title: '标记吧', path: '\/pages\/category\/category' \}/);
+    assert.match(list, /if \(this\.data\.cfg\.custom && !this\.data\.isPublic\) return \{ title: '标记吧', query: '' \}/);
     const share = fs.readFileSync(path.join(root, `pages/${page}/share/share.js`), 'utf8');
     assert.match(share, /if \(listId && wx\.hideShareMenu\) wx\.hideShareMenu/);
     assert.match(share, /path: this\._listId \? '\/pages\/category\/category'/);

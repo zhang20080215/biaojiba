@@ -1,0 +1,136 @@
+<view class="page-root ar-root {{themeClass}}">
+  <!-- 沉浸式主题头图 -->
+  <view class="ar-hero" style="padding-top: {{headerPadTop}}px;">
+    <view class="ar-nav" style="height: {{menuBtnHeight}}px;">
+      <view class="ar-back" bindtap="onBack" hover-class="ar-pressed" style="width: {{menuBtnHeight}}px; height: {{menuBtnHeight}}px;" aria-label="返回">
+        <view class="ar-back-arrow"></view>
+      </view>
+      <text class="ar-nav-title">{{year}} 年度报告</text>
+    </view>
+    <view class="ar-hero-copy">
+      <text class="ar-hero-eyebrow">MARKBAR · {{year}} ANNUAL ARCHIVE</text>
+      <text class="ar-hero-sub">把这一年看过的光影与翻过的书页，装订成专属记忆</text>
+    </view>
+  </view>
+
+  <view class="ar-body">
+    <view wx:if="{{loading}}" class="ar-card ar-state">
+      <view class="ar-spinner"></view>
+      <text class="ar-state-text">正在整理你的 {{year}} 年度足迹…</text>
+    </view>
+
+    <view wx:elif="{{error}}" class="ar-card ar-state">
+      <text class="ar-state-title">{{error}}</text>
+      <button class="ar-btn-primary" bindtap="loadReport">重新加载</button>
+    </view>
+
+    <view wx:elif="{{!report.hasData}}" class="ar-card ar-empty">
+      <text class="ar-serial">{{year}} ANNUAL REPORT</text>
+      <text class="ar-empty-title">还没有 {{year}} 年的观影或读书记录</text>
+      <text class="ar-empty-sub">在「每日电影」或「每日读书」记下第一条记录，就能立刻生成专属年度报告与 3:4 票夹长图</text>
+      <view class="ar-empty-actions">
+        <button class="ar-btn-primary" bindtap="onGoDailyMovie">去记今年第一部电影</button>
+        <button class="ar-btn-ghost" bindtap="onGoDailyRead">去记今年第一本书</button>
+      </view>
+    </view>
+
+    <block wx:else>
+      <view class="ar-ticket">
+        <view class="ar-ticket-top">
+          <view class="ar-card-head">
+            <text class="ar-serial">NO. {{year}} · ANNUAL ISSUE</text>
+            <text wx:if="{{report.topMoodLabel}}" class="ar-mood-pill">{{report.topMoodLabel}}</text>
+          </view>
+          <text class="ar-headline">{{report.headline}}</text>
+
+          <!-- 核心三格指标 -->
+          <view class="ar-kpi-grid">
+            <view class="ar-kpi">
+              <text class="ar-kpi-num">{{report.movieCount}}</text>
+              <text class="ar-kpi-label">观影（部）</text>
+            </view>
+            <view class="ar-kpi">
+              <text class="ar-kpi-num">{{report.bookCount}}</text>
+              <text class="ar-kpi-label">阅读（本）</text>
+            </view>
+            <view class="ar-kpi">
+              <text class="ar-kpi-num">{{report.activeDays}}</text>
+              <text class="ar-kpi-label">记录天数</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 票根打孔撕口 -->
+        <view class="ar-perf"><view class="ar-perf-line"></view></view>
+
+        <view class="ar-ticket-bottom">
+          <!-- 年度高分封面墙（视觉锚点） -->
+          <view wx:if="{{report.highlightCovers.length}}" class="ar-covers-block">
+            <text class="ar-section-title">年度高光封面</text>
+            <view class="ar-covers-grid">
+              <view wx:for="{{report.highlightCovers}}" wx:key="title" class="ar-cover-item">
+                <image class="ar-cover-img" src="{{item.poster}}" mode="aspectFill" lazy-load />
+                <text class="ar-cover-name">{{item.title}}</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 12 个月观影节奏柱图 -->
+          <view wx:if="{{report.movieCount > 0}}" class="ar-section">
+            <view class="ar-section-head">
+              <text class="ar-section-title">全年观影节奏</text>
+              <text wx:if="{{report.busiestMonth}}" class="ar-section-sub">{{report.busiestMonth}} 月最热（{{report.busiestMonthCount}} 部）</text>
+            </view>
+            <view class="ar-bars">
+              <view wx:for="{{report.monthlyMovieBars}}" wx:key="month" class="ar-bar-col">
+                <view class="ar-bar-track">
+                  <view class="ar-bar-fill {{item.month === report.busiestMonth ? 'is-peak' : ''}}" style="height: {{item.heightPct}}%;"></view>
+                </view>
+                <text class="ar-bar-label">{{item.month}}</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 年度高分佳作 -->
+          <view wx:if="{{report.topMovies.length}}" class="ar-section">
+            <text class="ar-section-title">年度挚爱电影</text>
+            <view class="ar-chips">
+              <text wx:for="{{report.topMovies}}" wx:key="title" class="ar-chip">《{{item.title}}》</text>
+            </view>
+          </view>
+
+          <view wx:if="{{report.topBooks.length}}" class="ar-section">
+            <text class="ar-section-title">年度挚爱书籍</text>
+            <view class="ar-chips">
+              <text wx:for="{{report.topBooks}}" wx:key="title" class="ar-chip">《{{item.title}}》</text>
+            </view>
+          </view>
+
+          <!-- 联动观影人格 -->
+          <view class="ar-persona-strip" bindtap="onGoPersona" hover-class="ar-pressed">
+            <view class="ar-persona-left">
+              <text class="ar-persona-kicker">年度观影人格</text>
+              <text class="ar-persona-title">{{report.personaTitle || '测测你的观影人格 &amp; 好友合拍度'}}</text>
+            </view>
+            <text class="ar-persona-arrow">›</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 底部操作区 -->
+      <view class="ar-actions">
+        <button class="ar-btn-primary" open-type="share">分享我的 {{report.year}} 年度报告</button>
+        <view class="ar-action-row">
+          <button class="ar-btn-ghost" bindtap="onSavePoster" disabled="{{savingPoster}}">
+            {{savingPoster ? '生成中…' : (needRewardedAd ? '保存年度海报（看广告）' : '保存年度海报')}}
+          </button>
+          <button wx:if="{{report.movieCount > 0}}" class="ar-btn-ghost" bindtap="onGoMoviePoster">年度电影票夹 ›</button>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view style="position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none;">
+    <canvas type="2d" id="annualCanvas" style="width: 1080px; height: 1440px;"></canvas>
+  </view>
+</view>

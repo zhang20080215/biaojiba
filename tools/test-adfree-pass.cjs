@@ -61,7 +61,7 @@ test('an active pass closes page ads only: rewarded slots and the poster save ga
   const adConfig = s.load('utils/adConfig.js');
   const gate = s.load('utils/rewardedSaveGate.js');
   const forced = 'ozCMC7vB3JQinqbeqyXzY_7TwSMo'; // 本地默认配置里的保存闸门灰度白名单
-  assert.ok(adConfig.getAdUnitId('discover_tab_native'));
+  assert.ok(adConfig.getAdUnitId('home_top_native'));
   assert.ok(adConfig.getAdUnitId('adfree_pass_rewarded'));
   assert.equal(gate.isGated(forced), true);
   adConfig.grantAdFreePass();

@@ -58,3 +58,9 @@ tools/wx-analytics/out/
 tools/douban-import-probe/out/
 tools/douban-region-movie-seed/.cache/
 tools/douban-genre-seed/.cache/
+
+# 本地推广内容生产平台（密钥与生成的大体积图文/视频产物）
+promo-studio/.env.local
+promo-studio/data/
+promo-studio/output/
+

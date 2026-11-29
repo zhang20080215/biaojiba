@@ -691,5 +691,33 @@ Page({
     } finally {
       this.safeSetData({ isGenerating: false });
     }
+  },
+
+  onShareAppMessage() {
+    const movies = (this.posterData && this.posterData.movies) || [];
+    let title = '我的每日观影海报，来标记吧做同款';
+    if (this._isSingle && movies[0] && movies[0].title) {
+      title = `刚看完《${movies[0].title}》，分享我的电影票根`;
+    } else if (movies.length > 0) {
+      const period = this.data.rangeMode === 'year'
+        ? `${this.data.rangeYear} 年`
+        : `${this.data.rangeMonth} 月`;
+      title = `我 ${period}看了 ${movies.length} 部电影，这是我的观影海报`;
+    }
+    return {
+      title,
+      path: '/pages/daily/movie/index',
+      imageUrl: this._previewTemp || ''
+    };
+  },
+
+  onShareTimeline() {
+    const movies = (this.posterData && this.posterData.movies) || [];
+    const title = this._isSingle && movies[0] && movies[0].title
+      ? `刚看完《${movies[0].title}》，分享我的电影票根`
+      : movies.length > 0
+        ? `我记录了 ${movies.length} 部电影，来看看我的观影海报`
+        : '用标记吧记录每日观影，生成专属电影票根';
+    return { title, query: '' };
   }
 });

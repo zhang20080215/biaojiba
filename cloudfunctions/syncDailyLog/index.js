@@ -42,6 +42,9 @@ const _ = db.command;
 //   ⇒ 为了不发版（小程序审核耗时）就修好，这里把镜像文件夹命名为 daily_boxoffice_covers，
 //      其路径含线上白名单子串 "boxoffice_covers"，线上前端便会原样渲染该 fileID。
 //      ⚠️ 此命名纯为匹配线上白名单、规避发版，并非票房主题封面。正式发版前端后可回归 daily_covers。
+// 仅替换已核实失效的这一张时光网封面，不改变其它影片来源。
+const BROKEN_MTIME_POSTER = 'https://img31.mtime.cn/mt/2014/02/22/231009.69409770_o.jpg';
+const SPRING_POSTER = 'https://www.bjiff.com/da/dag_dsyjbjgjdyj/bjzy/zyypjs/dyws/202111/W020211105428910657576.png';
 const MIRROR_DIR = 'daily_boxoffice_covers';
 // 线上前端 getThumbnailUrl 已认得的 cloud:// 白名单 token：命中则无需重新镜像。
 const SAFE_CLOUD_TOKENS = ['imdb_covers', 'oscar_covers', 'boxoffice_covers'];
@@ -54,6 +57,7 @@ const SAFE_CLOUD_TOKENS = ['imdb_covers', 'oscar_covers', 'boxoffice_covers'];
 async function mirrorCover(url, openid) {
     if (!url || typeof url !== 'string') return url;
     try {
+        if (url === BROKEN_MTIME_POSTER) url = SPRING_POSTER;
         let buffer = null;
 
         if (/^cloud:\/\//i.test(url)) {
@@ -94,7 +98,7 @@ async function mirrorCover(url, openid) {
                 headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.imdb.com/' }
             });
             buffer = Buffer.from(resp.data);
-        } else if (/^https?:\/\/[^/]*\bmtime\.cn/i.test(url)) {
+        } else if (url === SPRING_POSTER || /^https?:\/\/[^/]*\bmtime\.cn/i.test(url)) {
             // 时光网封面（豆瓣搜不到的正片走时光网兜底）：带 Referer 下载后同样镜像到云存储，
             // 否则停留在 http 直链 → canvas 分享绘制器只认 cloud://，会画不出海报背景。
             const resp = await axios.get(url, {

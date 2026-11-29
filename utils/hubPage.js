@@ -53,7 +53,7 @@ var SEARCH_QUICK_WORDS = [
   '豆瓣', 'IMDB', 'Letterboxd', '动漫', '微信读书',
   '奥斯卡', '金棕榈', '视与听', '茅盾', '纽伯瑞', '诺贝尔',
   '东野圭吾', '阿加莎', '漫威', '迪士尼', '皮克斯', '梦工厂',
-  '景区', '博物馆', '省份', '城市', '育儿'
+  '景区', '博物馆', '省份', '城市'
 ];
 var SEARCH_ALIASES = {
   douban_movies: ['豆瓣250', '豆瓣电影250', '电影TOP250'],
@@ -73,14 +73,15 @@ function normalizeSearch(value) {
 }
 
 // 每日主题横排块的图标/底色/文字色（按主题 id）—— 暖调协调配色
+// 首页「每日标记」只保留高留存核心项，其余（运动/喝水/步数/早睡）收进「分类 → 每日标记」
+var HOME_DAILY_IDS = ['daily_movie', 'daily_read'];
 var DAILY_BLOCK_META = {
-  daily_movie: { emoji: '🎬', color: '#F6DED5', label: '#B05B43' }, // 暖陶土
-  daily_read:  { emoji: '📖', color: '#E5EAD2', label: '#6E7B45' }, // 橄榄绿（呼应主题色）
+  daily_movie: { emoji: '🎬', color: '#F6DED5', label: '#B05B43', sub: '观影日记 · 票根海报' }, // 暖陶土
+  daily_read:  { emoji: '📖', color: '#E5EAD2', label: '#6E7B45', sub: '阅读记录 · 豆瓣/晋江' }, // 橄榄绿（呼应主题色）
   daily_sport: { emoji: '🏋️', color: '#DEE7FF', label: '#3F6AD6' }, // 清新蓝（呼应每日运动页风格）
   daily_water: { emoji: '💧', color: '#D8E7EC', label: '#3F7E93' }, // 雾蓝
-  // isNew：首页块图标右上角挂「NEW」角标（2026-10-29 随步数 / 早睡上线加的，过一两个版本删掉这两个字段即可）
-  daily_steps: { emoji: '👟', color: '#E8E3F3', label: '#6A5A9C', isNew: true }, // 淡紫
-  daily_sleep: { emoji: '🌙', color: '#DFE3F0', label: '#4A5785', isNew: true }  // 夜蓝
+  daily_steps: { emoji: '👟', color: '#E8E3F3', label: '#6A5A9C' }, // 淡紫
+  daily_sleep: { emoji: '🌙', color: '#DFE3F0', label: '#4A5785' }  // 夜蓝
 };
 var DAILY_BLOCK_SOON = { emoji: '✨', color: '#EFE9DD', label: '#A89B85' };
 
@@ -112,6 +113,7 @@ function pickCardView() {
 var NEW_TAB_KEY = 'hubNewTab';
 
 var GAME_BLOCKS = [
+  { key: 'guess_poster', title: '探照灯猜片', sub: '拖动光圈，看海报局部猜片名', emoji: '🔦', color: '#E7EBD5', label: '#5E7238', url: '/pages/guess/poster/index' },
   { key: 'guess_cross', mode: 'cross', title: '每日电影填词', sub: '八部电影横竖交叉，每天一局', emoji: '🔤', color: '#DEE6EF', label: '#46617F', url: '/pages/guess/cross/index' },
   { key: 'daily_pick', title: '每日选片', sub: '从电影榜单里转一部今天看', emoji: '🎡', color: '#F3E6DA', label: '#8A5A33', url: '/pages/pick/index' },
   { key: 'guess_grid',  mode: 'grid',  title: '交叉填格', emoji: '🎬', color: '#E7EBD5', label: '#5E7238', url: '/pages/guess/grid/index', hidden: true },
@@ -185,6 +187,9 @@ module.exports = function createHubPage(pageKind) {
     personalTabs: [{id:'common',label:'我的收藏'},{id:'recent',label:'最近使用'},{id:'marked',label:'标记进度'}],
     timelineRows: [], timelineLoading: false, timelineOffline: false, timelineHasMore: false,
     sortMode: 'popular',
+    flagshipTheme: null,
+    showFlagship: false,
+    showAnnualBanner: false,
     hotThemes: [], pendingClassicThemes: [], fallbackThemes: [], newThemes: [], commonThemes: [], recentThemes: [], markedThemes: [],
     // 首页「最近热门 / 最新上线」两个 tab（最近热门在前、默认选它），各显示前 6 个；选哪个本地记住。
     // newTabShown 是实际显示的那个：最近热门还没有人数数据（离线 / 统计没回来）时先显示最新上线，不留空格子
@@ -630,7 +635,7 @@ module.exports = function createHubPage(pageKind) {
     this._syncTabBar();
     this.initAds();
     const intent = hubStore.takeIntent(pageKind);
-    if (intent) this.setData({ discoverSection: 'lists', activeTab: intent.category || 'all', searchQuery: intent.query || '', sortMode: intent.sort || 'popular' });
+    if (intent) this.setData({ discoverSection: intent.section || 'lists', activeTab: intent.category || 'all', searchQuery: intent.query || '', sortMode: intent.sort || 'popular' });
     if (intent && pageKind === 'profile') this.setData({ personalTab: intent.personalTab || 'common', personalExpanded: false });
     this.filterThemes(this.data.activeTab);
     if (pageKind === 'profile') this.setData({ isAdFree: adConfig.isAdFree(), vipExpireText: this.buildExpireText() });
@@ -795,14 +800,12 @@ module.exports = function createHubPage(pageKind) {
 
   // 每日主题独立成顶部横排块（一行 4 个，最多 6 个：第二行是每日步数、每日早睡；不足 4 个时补「敬请期待」），不进下方卡片网格
   buildDailyBlocks() {
-    const daily = (this.data.themes || []).filter(t => t.category === 'daily').slice(0, 6);
+    const byId = new Map((this.data.themes || []).filter(t => t.category === 'daily' && !t.hidden).map(t => [t.id, t]));
+    const daily = HOME_DAILY_IDS.map(id => byId.get(id)).filter(Boolean);
     const blocks = daily.map(t => {
       const meta = DAILY_BLOCK_META[t.id] || DAILY_BLOCK_SOON;
-      return { key: t.id, id: t.id, title: t.title, isNew: !!meta.isNew, url: t.url, iconKey: hubIcons.keyFor(t), emoji: meta.emoji, color: meta.color, label: meta.label, userCountText: t.userCountText || '', placeholder: false };
+      return { key: t.id, id: t.id, title: t.title, sub: meta.sub || t.description || '', isNew: !!meta.isNew, url: t.url, iconKey: hubIcons.keyFor(t), emoji: meta.emoji, color: meta.color, label: meta.label, userCountText: t.userCountText || '', placeholder: false };
     });
-    if (blocks.length < 4) {
-      blocks.push({ key: 'soon', title: '敬请期待', iconKey: 'sparkle', emoji: DAILY_BLOCK_SOON.emoji, color: DAILY_BLOCK_SOON.color, label: DAILY_BLOCK_SOON.label, placeholder: true });
-    }
     this.setData({ dailyBlocks: blocks });
   },
 
@@ -821,6 +824,8 @@ module.exports = function createHubPage(pageKind) {
     const withProgress = t => hubModel.withProgress(t, summaryRows[t.id]);
     const markedThemes = themes.filter(t => summaryRows[t.id] && (summaryRows[t.id].done || summaryRows[t.id].wish)).map(withProgress);
     const catalog = themes.filter(t => hubModel.isList(t));
+    const flagshipTheme = byId.get('douban_movies') || null;
+    const showFlagship = !!flagshipTheme && history.length === 0 && pinnedIds.length === 0 && !this.data.userInfo;
     const hotThemes = hubModel.selectHot(catalog);
     const pendingClassicThemes = ['douban_movies', 'imdb_movies'].map(id => catalog.find(t => t.id === id))
       .filter(t => t && !t.countKnown);
@@ -833,7 +838,7 @@ module.exports = function createHubPage(pageKind) {
       .map(t => pinnedSet.has(t.id) ? { ...t, favorited: true } : t);
     const searchKeywords = SEARCH_QUICK_WORDS.filter(word => themes.some(t => this._themeKeywords(t).some(v => normalizeSearch(v).includes(normalizeSearch(word)))));
     this.setData({ themes, pinnedIds, commonThemes: commonThemes.map(t => summaryRows[t.id] ? withProgress(t) : { ...t, progressText: '已收藏 · 点击打开' }), recentThemes: recentThemes.map(withProgress), markedThemes,
-      hotThemes, pendingClassicThemes, fallbackThemes, newThemes, recentHotThemes, filteredThemes,
+      flagshipTheme, showFlagship, hotThemes, pendingClassicThemes, fallbackThemes, newThemes, recentHotThemes, filteredThemes,
       newTabShown: this.data.newTab === 'hot' && recentHotThemes.length ? 'hot' : 'new', searchKeywords, dailyThemes: themes.filter(t => t.category === 'daily' && !t.hidden),
       popularityReady: catalog.some(t => t.countKnown && t.userCount > 0) });
     this.buildDailyBlocks();
@@ -1179,7 +1184,7 @@ module.exports = function createHubPage(pageKind) {
   },
   onGoDiscover(e) {
     const data = (e && e.currentTarget && e.currentTarget.dataset) || {};
-    hubStore.switchTo('discover', { category: data.category || 'all', sort: data.sort || 'popular', query: data.query || '' });
+    hubStore.switchTo('discover', { section: data.section || 'lists', category: data.category || 'all', sort: data.sort || 'popular', query: data.query || '' });
   },
   onHomeSearch(e) { hubStore.switchTo('discover', { query: (e.detail && e.detail.value) || this.data.searchQuery || '' }); },
   onDiscoverSection(e) {
@@ -1226,6 +1231,25 @@ module.exports = function createHubPage(pageKind) {
       this.setData({ timelineRows: this._presentTimeline(this._timelineRaw, this.data.themes), timelineHasMore: !!result.hasMore, timelineOffline: !!result.offline });
     } catch (e) { if (!this._pageUnloaded) this.setData({ timelineOffline: true }); }
     finally { if (!this._pageUnloaded) this.setData({ timelineLoading: false }); }
+  },
+  onTimelineMenu(e) {
+    if (this.data.recordsLocked || this._timelineDeleting) return;
+    const id = e.currentTarget.dataset.id;
+    if (!(this._timelineRaw || []).some(row => row.id === id)) return;
+    wx.showActionSheet({ itemList: ['删除记录'], itemColor: '#D14343', success: result => {
+      if (result.tapIndex !== 0) return;
+      wx.showModal({ title: '删除这条记录？', content: '仅删除这条动态，原有标记和打卡数据仍会保留。删除后无法恢复。', confirmText: '删除', confirmColor: '#D14343', success: async result => {
+        if (!result.confirm || this._timelineDeleting) return;
+        this._timelineDeleting = true;
+        try {
+          await timeline.remove(id);
+          this._timelineRaw = (this._timelineRaw || []).filter(row => row.id !== id);
+          if (!this._pageUnloaded) this.setData({ timelineRows: this._presentTimeline(this._timelineRaw, this.data.themes) });
+          wx.showToast({ title: '已删除', icon: 'success' });
+        } catch (error) { wx.showToast({ title: '删除失败，请重试', icon: 'none' }); }
+        finally { this._timelineDeleting = false; }
+      } });
+    } });
   },
   onExpandTimeline(e) {
     const id = e.currentTarget.dataset.id;
@@ -1292,6 +1316,8 @@ module.exports = function createHubPage(pageKind) {
   },
   onSortChange(e) { this.setData({ sortMode: e.currentTarget.dataset.sort }); this.filterThemes(this.data.activeTab); },
   onEditProfile() { this.onGetUserProfile(); },
+  onOpenAnnualReport() { wx.navigateTo({ url: '/pages/annualReport/index?year=2026' }); },
+  onOpenPersona() { wx.navigateTo({ url: '/pages/persona/index' }); },
   onSubscriptions() { wx.openSetting({ withSubscriptions: true }); },
   onAbout() { wx.showModal({ title: '关于标记吧', content: '用清单发现好内容，用标记留下生活。记录电影、阅读与旅行，回顾并分享你的专属记录。', showCancel: false }); },
   async loadPersonalSummary() {

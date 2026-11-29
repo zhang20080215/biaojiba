@@ -1,0 +1,23 @@
+{
+  "_id": "stephenKing",
+  "theme": "stephenKing",
+  "type": "book",
+  "enabled": true,
+  "order": 140,
+  "cardId": "stephenKing_books",
+  "title": "斯蒂芬·金作品集",
+  "description": "已出版简体中文版作品，按原著年份记录阅读足迹",
+  "tag": "读书",
+  "category": "reading",
+  "newBadge": true,
+  "wishFrom": "",
+  "placeholderEmoji": "📚",
+  "slogan": "走进斯蒂芬·金的故事，标记你的阅读足迹",
+  "brandPrimary": "#6B3440",
+  "brandSoft": "#AA737C",
+  "shadowRgb": "107, 52, 64",
+  "showEdition": false,
+  "showYear": true,
+  "orderDirection": "asc",
+  "source": "stephenKing"
+}

@@ -97,3 +97,18 @@ test('保留时光网新封面，不将修正套到其它版本或其它影片',
     assert.equal(candidates[0].posterUrl, movie.img);
   }
 });
+
+ test('每日电影补回金基德坏小子，保留同名作品且不伪造评分', async () => {
+   for (const keyword of ['坏小子', '坏小子 2001', '金基德 坏小子', 'Bad Guy', '烂泥情人']) {
+     const { candidates } = await search([db('1234567', 1980, '坏小子')], [], keyword);
+     assert.equal(candidates[0].doubanId, '1305677');
+     assert.equal(candidates[0].director, '金基德');
+     assert.equal(candidates[0].year, '2001');
+     assert.equal(candidates[0].rating, null);
+     assert.equal(candidates.length, 2);
+   }
+   assert.equal((await search([], [], '坏小子', false)).candidates.length, 0);
+   assert.equal((await search([], [], '坏小子特攻')).candidates.length, 0);
+   assert.equal((await search([db('1305677', 2001, '坏小子')], [], '坏小子')).candidates.length, 1);
+ });
+

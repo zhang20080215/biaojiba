@@ -38,6 +38,9 @@ Page({
         showAuthModal: false,
         customToast: '',
         customToastVisible: false,
+        firstGuideDismissed: false,
+        diaryTipVisible: false,
+        diaryTipTitle: '',
         markSheetVisible: false,
         markSheetId: '',
         markSheetStatus: '',
@@ -144,6 +147,7 @@ Page({
 
     onUnload() {
         if (this._toastTimer) clearTimeout(this._toastTimer);
+        if (this._diaryTipTimer) clearTimeout(this._diaryTipTimer);
         if (this._onGrayConfig) adConfig.offRemoteApplied(this._onGrayConfig);
     },
 
@@ -684,9 +688,13 @@ Page({
             return;
         }
 
+        const prevWatchedCount = this.data.watchedCount || 0;
         const now = new Date().toISOString();
         this.applySingleMarkLocally(movieId, targetStatus, now, existingRecordId);
         this.showCustomToast(targetStatus === 'watched' ? '✓ 已标记为已看' : '✓ 已标记为想看');
+        if (targetStatus === 'watched') {
+            this._afterSingleWatched(movieId, prevWatchedCount);
+        }
 
         // 改已有标记走云函数：这条可能是云函数写的，小程序端改不动（见 utils/markSync.js）
         const persist = existingRecordId
@@ -873,17 +881,76 @@ Page({
         if (Object.keys(updates).length) this.setData(updates);
     },
 
+    onDismissFirstGuide() {
+        this.setData({ firstGuideDismissed: true });
+    },
+
+    _afterSingleWatched(movieId, prevWatchedCount) {
+        const movie = (this.data.allMovies || []).find(m => String(m._id) === String(movieId));
+        const nextWatched = prevWatchedCount + 1;
+        // 新客首次标满 5 部：给一次轻量成就弹窗，引导生成第一张海报
+        if (prevWatchedCount < 5 && nextWatched >= 5) {
+            let done = false;
+            try { done = !!wx.getStorageSync('doubanFirst5Done'); } catch (e) {}
+            if (!done) {
+                try { wx.setStorageSync('doubanFirst5Done', 1); } catch (e) {}
+                setTimeout(() => {
+                    wx.showModal({
+                        title: '🎉 已标记 5 部经典电影',
+                        content: '已经可以生成你的第一张豆瓣 TOP250 观影海报啦，去看看效果吧？',
+                        confirmText: '生成海报',
+                        cancelText: '继续标记',
+                        success: (res) => { if (res.confirm) this.onShareTap(); }
+                    });
+                }, 400);
+                return;
+            }
+        }
+        // 榜单联动每日电影：底部轻量条引导顺手记入今日观影日记（5 秒自动收起，不阻挡滚动）
+        if (movie && movie.title) {
+            this._diaryTipMovie = movie;
+            if (this._diaryTipTimer) clearTimeout(this._diaryTipTimer);
+            this.setData({ diaryTipVisible: true, diaryTipTitle: movie.title });
+            this._diaryTipTimer = setTimeout(() => {
+                this.setData({ diaryTipVisible: false });
+            }, 5000);
+        }
+    },
+
+    onCloseDiaryTip() {
+        if (this._diaryTipTimer) clearTimeout(this._diaryTipTimer);
+        this.setData({ diaryTipVisible: false });
+    },
+
+    onGoDailyMovieAdd() {
+        const movie = this._diaryTipMovie;
+        this.onCloseDiaryTip();
+        if (!movie) return;
+        const app = getApp();
+        app.globalData.dailyMoviePrefill = {
+            doubanId: String(movie.doubanId || movie._id || '').replace(/\D/g, ''),
+            title: movie.title || '',
+            year: movie.year || '',
+            director: movie.director || '',
+            posterUrl: movie.cover || movie.originalCover || '',
+            rating: movie.rating || 0
+        };
+        wx.navigateTo({ url: '/pages/daily/movie/add' });
+    },
+
     onShareAppMessage() {
         trackShare('douban', 'appmsg', this.route);
+        const n = this.data.watchedCount || 0;
         return {
-            title: '豆瓣电影TOP250 - 记录你的观影旅程',
+            title: n > 0 ? `我看过豆瓣电影 TOP250 里的 ${n} 部，你看过几部？` : '豆瓣电影TOP250 - 记录你的观影旅程',
             path: '/pages/douban/list/list'
         };
     },
 
     onShareTimeline() {
         trackShare('douban', 'timeline', this.route);
-        return { title: '豆瓣电影TOP250 - 记录你的观影旅程', query: '' };
+        const n = this.data.watchedCount || 0;
+        return { title: n > 0 ? `我看过豆瓣电影 TOP250 里的 ${n} 部，你看过几部？` : '豆瓣电影TOP250 - 记录你的观影旅程', query: '' };
     },
 
     // ========== 广告 ==========

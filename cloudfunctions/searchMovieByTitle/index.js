@@ -233,6 +233,12 @@ const MTIME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (
 // 已人工核验的占位图替代（2026-09-30）：Paprika (1991)，Tinto Brass，IMDb tt0098063。
 // 时光网 img 非空也可能是“暂无图片”。只替换已确认的占位图/空值，日后真实新封面仍优先。
 const MTIME_POSTER_FALLBACKS = {
+  // 时光网旧图床已返回 404；替代图来自北京国际电影节本片介绍页。
+  '12717': {
+    titleEn: 'Spring, Summer, Fall, Winter... and Spring', year: 2003,
+    placeholderPath: '/mt/2014/02/22/231009.69409770_o.jpg',
+    posterUrl: 'https://www.bjiff.com/da/dag_dsyjbjgjdyj/bjzy/zyypjs/dyws/202111/W020211105428910657576.png'
+  },
   '23693': {
     titleEn: 'Paprika', year: 1991,
     placeholderPath: '/mt/2014/02/23/012437.96096376_o.jpg',
@@ -424,6 +430,21 @@ exports.main = async (event, context) => {
       seenId.add(c.doubanId);
       candidates.push({ ...c, source: 'douban', key: `db${c.doubanId}` });
     });
+
+    // 人工核验的漏搜条目：豆瓣影人获奖页仍链接此 subject，但匿名搜索不返回。
+    // 仅每日电影补候选，不伪造评分；详情失败时客户端仍可直接记录。
+    const missingAliases = ['坏小子', '壞小子', '坏男人', '坏胚子', '烂泥情人', 'Bad Guy', '나쁜남자'];
+    const query = normalizeForMatch(keyword);
+    const knownMatch = missingAliases.some(alias => {
+      const name = normalizeForMatch(alias);
+      return query === name || query === name + '2001' || query === '金基德' + name || query === name + '金基德';
+    });
+    if (includeMtime && knownMatch && !seenId.has('1305677')) {
+      candidates.unshift({ source: 'douban', key: 'db1305677', doubanId: '1305677',
+        title: '坏小子', originalTitle: '나쁜남자', year: '2001', director: '金基德',
+        posterUrl: '', subtype: 'movie', rating: null, ratingCount: null,
+        url: 'https://movie.douban.com/subject/1305677/' });
+    }
 
     // 时光网候选：先过相关性闸门，再跳过豆瓣已有的，最多补 MTIME_MAX 条（都无评分）。
     // 优先按来源 ID 去重，再比较片名/年份/原名，避免误删不同年份的同名电影。

@@ -15,7 +15,16 @@ exports.main = async event => {
     const result = await db.collection(COLLECTION).where(where).orderBy('at', 'desc').orderBy('id', 'desc').limit(21).get();
     const rows = result.data.slice(0, 20);
     const last = rows[rows.length - 1];
-    return { success: true, rows, hasMore: result.data.length > 20, cursor: last ? { at: last.at, id: last.id } : null };
+    return { success: true, rows: rows.filter(row => !row.deleted), hasMore: result.data.length > 20, cursor: last ? { at: last.at, id: last.id } : null };
+  }
+  if (event.action === 'delete') {
+    if (typeof event.id !== 'string' || !/^[a-z0-9_]{8,80}$/.test(event.id)) return { success: false };
+    const id = crypto.createHash('sha256').update(OPENID + ':' + event.id).digest('hex');
+    // Tombstones prevent delayed saves from restoring deleted events.
+    await db.runTransaction(async transaction => {
+      await transaction.collection(COLLECTION).doc(id).set({ data: { openid: OPENID, id: event.id, deleted: true, at: 0 } });
+    });
+    return { success: true };
   }
   const row = event.row;
   if (event.action !== 'save' || !row || row.owner !== OPENID || !/^[a-z0-9_]{8,80}$/.test(row.id) ||
@@ -36,7 +45,7 @@ exports.main = async event => {
     let previous;
     try { const result = await transaction.collection(COLLECTION).doc(id).get(); previous = result.data; }
     catch (error) { if (!/not exist|not found|DOCUMENT_NOT_EXIST/i.test(String(error.errMsg || error.message))) throw error; }
-    if (!previous || previous.revision < row.revision) await transaction.collection(COLLECTION).doc(id).set({ data });
+    if (!previous || (!previous.deleted && previous.revision < row.revision)) await transaction.collection(COLLECTION).doc(id).set({ data });
   });
   return { success: true };
 };

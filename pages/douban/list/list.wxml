@@ -70,6 +70,18 @@
     </view>
   </view>
 
+  <!-- 新客首访轻量引导：已看不足 5 部时引导完成首个成就 -->
+  <view class="first-guide" wx:if="{{!loading && !firstGuideDismissed && allCount > 0 && watchedCount < 5}}">
+    <view class="first-guide-main">
+      <text class="first-guide-title">标满 5 部看过的电影，生成你的第一张观影海报</text>
+      <view class="first-guide-bar-row">
+        <view class="first-guide-bar"><view class="first-guide-fill" style="width: {{watchedCount * 20}}%;"></view></view>
+        <text class="first-guide-count">{{watchedCount}}/5</text>
+      </view>
+    </view>
+    <view class="first-guide-close" bindtap="onDismissFirstGuide" aria-label="关闭引导">×</view>
+  </view>
+
   <!-- 电影列表区 -->
   <view class="movie-list">
     <block wx:for="{{movies}}" wx:key="_id">
@@ -112,6 +124,13 @@
 
   <view class="custom-toast {{customToastVisible ? 'show' : ''}}">
     <text class="custom-toast-text">{{customToast}}</text>
+  </view>
+
+  <!-- 榜单联动每日电影：底部轻量条 -->
+  <view class="diary-tip {{diaryTipVisible ? 'show' : ''}}">
+    <text class="diary-tip-text">已标《{{diaryTipTitle}}》，记入今日观影日记？</text>
+    <view class="diary-tip-btn" bindtap="onGoDailyMovieAdd">记一笔 ›</view>
+    <view class="diary-tip-close" bindtap="onCloseDiaryTip">×</view>
   </view>
 
   <!-- 标记纠正弹窗（已看/想看/没看过） -->
