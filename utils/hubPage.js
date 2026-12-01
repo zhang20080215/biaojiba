@@ -12,12 +12,20 @@ var { awaitOpenid, getCurrentOpenid } = require('./openidWaiter.js')
 var userStore = require('./userStore.js')
 var themeRegistry = require('./themeRegistry.js')
 var customList = require('../pages/customList/common.js')
+var recordsHero = require('./recordsHero.js')
+
+// 「记录」页每日推荐大海报的本地存储适配（recordsHero 依赖注入用）
+var heroStorage = {
+  get: function (k) { return wx.getStorageSync(k); },
+  set: function (k, v) { wx.setStorageSync(k, v); }
+};
 
 // 用户对分类页的本地偏好（跨会话保留）：置顶主题 id 列表 + 卡片展示模式
 // 「我的 → 我的收藏」直接沿用旧首页置顶数据及顺序，不新建存储键或覆盖迁移；分类页卡片右上角的星标读写的也是这份数据。
 var PIN_STORAGE_KEY = 'categoryPinnedIds';
 var VIEW_MODE_STORAGE_KEY = 'categoryViewMode';
 var DYN_COVER_STORAGE_KEY = 'categoryDynCovers';  // 动态封面 URL 本地缓存 { [themeId]: coverUrl }
+var TIMELINE_CACHE_KEY = 'markTimelineCacheV1:';  // 时间轴首屏本地缓存（按 openid 隔离），二次进入秒显、后台静默更新
 
 // 「记录」未开放时蒙版下面展示的雏形：示例时间轴，不拉任何用户数据。
 // 海报来自 loadRecordsDemoCovers 读到的真实封面（按片名/书名查，存本地 RECORDS_DEMO_COVERS_KEY，读到过就不再查），
@@ -73,11 +81,9 @@ function normalizeSearch(value) {
 }
 
 // 每日主题横排块的图标/底色/文字色（按主题 id）—— 暖调协调配色
-// 首页「每日标记」只保留高留存核心项，其余（运动/喝水/步数/早睡）收进「分类 → 每日标记」
-var HOME_DAILY_IDS = ['daily_movie', 'daily_read'];
 var DAILY_BLOCK_META = {
-  daily_movie: { emoji: '🎬', color: '#F6DED5', label: '#B05B43', sub: '观影日记 · 票根海报' }, // 暖陶土
-  daily_read:  { emoji: '📖', color: '#E5EAD2', label: '#6E7B45', sub: '阅读记录 · 豆瓣/晋江' }, // 橄榄绿（呼应主题色）
+  daily_movie: { emoji: '🎬', color: '#F6DED5', label: '#B05B43' }, // 暖陶土
+  daily_read:  { emoji: '📖', color: '#E5EAD2', label: '#6E7B45' }, // 橄榄绿（呼应主题色）
   daily_sport: { emoji: '🏋️', color: '#DEE7FF', label: '#3F6AD6' }, // 清新蓝（呼应每日运动页风格）
   daily_water: { emoji: '💧', color: '#D8E7EC', label: '#3F7E93' }, // 雾蓝
   daily_steps: { emoji: '👟', color: '#E8E3F3', label: '#6A5A9C' }, // 淡紫
@@ -173,19 +179,21 @@ module.exports = function createHubPage(pageKind) {
   // 任一为开即放开；云端配置或 openid 晚到时由 _refreshRecordsLock 重算并就地切换。
   const syncOpenid = (getApp() && getApp().globalData && getApp().globalData.openid) || '';
   const recordsLockedAtStart = pageKind === 'records' && !hubFlags.recordsOpen && !adConfig.isRecordsOpenFor(syncOpenid);
-  return {
+  const page = {
   _pageKind: pageKind,
   data: {
     pageKind,
     recordsLocked: recordsLockedAtStart,
     wishLikes: 0, wishTotalText: '100+', likePop: '', likeBursts: [],
-    pageTitle: { home: '标记吧', discover: '分类', records: '记录', profile: '我的' }[pageKind],
+    pageTitle: { home: '标记吧', discover: '分类', records: '标记吧', profile: '我的' }[pageKind],
     discoverSection: 'lists', dailyThemes: [],
     // 分类页「自定义」分区：用户自建影单/书单，切到该分区才读（customList mine）
     customCards: customList.buildCards([], null), customState: 'idle', customError: '', customMaxItems: customList.MAX_ITEMS,
     personalTab: 'common', personalExpanded: false, personalThemes: [], personalTotal: 0,
     personalTabs: [{id:'common',label:'我的收藏'},{id:'recent',label:'最近使用'},{id:'marked',label:'标记进度'}],
     timelineRows: [], timelineLoading: false, timelineOffline: false, timelineHasMore: false,
+    // 「记录」页顶部每日推荐大海报：heroState loading | ready | empty；heroPull 下拉展开增量(rpx)；recordsBarSolid 悬停标题栏是否切浅色磨砂底
+    heroMovie: null, heroState: 'loading', heroSwitching: false, heroPull: 0, heroPulling: false, recordsBarSolid: false, heroDate: recordsHero.dateParts(recordsHero.cnToday()),
     sortMode: 'popular',
     flagshipTheme: null,
     showFlagship: false,
@@ -236,15 +244,26 @@ module.exports = function createHubPage(pageKind) {
     // 「我的」头像卡下的原生位，同样等渲染出来才占位、描边
     showProfileAd: false,
     profileAdReady: false,
+    // 「记录」页时间轴第 5 条原生位（第 4 条记录之后），等渲染出来才占位、描边
+    showRecordsAd: false,
+    recordsAdReady: false,
     // 首页搜索下方 tips 条：看一段视频换 30 分钟不展示页面广告（adConfig.grantAdFreePass）。
     // 会员不出；激励位被云端关掉也不出；生效期间换成「HH:MM 前不展示广告」
     showAdFreeTip: false,
     adFreePassUntilText: '',
+    adFreeTips: [
+      '喜欢标记吧？看一次广告支持开发者',
+      '看一次广告，30 分钟无页面广告',
+      '个人用心维护，看广告享 30 分钟免打扰',
+      '看一小段广告，换 30 分钟清爽标记',
+      '小小支持，让标记吧继续免费好用',
+    ],
     adUnitIds: {
       category_native: adConfig.getAdUnitId('category_native') || '',
       home_top_native: '',
       discover_tab_native: '',
       profile_top_native: '',
+      records_infeed_native: '',
     },
     themes: require('./themeCatalog').map(t => ({ ...t })).concat(GAME_BLOCKS.filter(g => !g.hidden).map(g => ({ ...g, id: g.key, category: 'game', tag: '玩法', description: g.sub, placeholderEmoji: g.emoji }))),
     filteredThemes: [],
@@ -294,6 +313,11 @@ module.exports = function createHubPage(pageKind) {
       this._onRecordsConfig = () => this._refreshRecordsLock();
       adConfig.onRemoteApplied(this._onRecordsConfig);
       this._refreshRecordsLock();
+      // 每日推荐海报：先用最近一次缓存顶上（首屏不空），再按今天取
+      const stale = recordsHero.readStale(heroStorage);
+      if (stale) this.setData({ heroMovie: stale, heroState: 'ready' });
+      // 时间轴首屏缓存：已有缓存直接秒显，后续 loadTimeline 后台静默刷新，不再反复闪「正在读取标记…」
+      if (!this.data.recordsLocked) this._seedTimelineFromCache();
     }
 
     this.checkLoginStatus();
@@ -307,6 +331,7 @@ module.exports = function createHubPage(pageKind) {
       if (pageKind === 'home' || pageKind === 'discover') this.loadUserCounts();
       if (pageKind === 'profile') this.loadPersonalSummary();
       if (pageKind === 'records') this.loadTimeline();
+      if (pageKind === 'records') this.loadRecordsHero();
       if (pageKind !== 'profile' && !this.data.recordsLocked) this.loadDynamicCovers();
       if (this.data.recordsLocked) this.loadRecordsDemoCovers();
       this.initAds();
@@ -345,8 +370,11 @@ module.exports = function createHubPage(pageKind) {
     this._timelineRaw = [];
     this._timelineCursor = null;
     this.setData({ recordsLocked: false, timelineRows: [] });
+    this._heroStatusLight = null;
+    this._syncRecordsStatusBar(this._recordsScrollTop || 0);
     this.loadTimeline();
     this.loadDynamicCovers();
+    this.initAds();
   },
 
   _recordsDemo() {
@@ -621,10 +649,143 @@ module.exports = function createHubPage(pageKind) {
   },
 
   onShareAppMessage() {
+    // 记录页：用今天的推荐海报做分享卡（封面只有 http(s) 地址时才能当分享图，云存储 fileID 用默认截图）
+    const hero = pageKind === 'records' && this.data.heroMovie;
+    if (hero) {
+      const share = {
+        title: `今日一片《${hero.title}》${hero.ratingLabel} ${hero.rating} · 来标记吧写下你的观影手账`,
+        path: '/pages/records/index'
+      };
+      if (/^https?:\/\//.test(hero.cover)) share.imageUrl = hero.cover;
+      return share;
+    }
     return {
       title: '标记吧，标记生活的仪式感，分享专属记录',
       path: '/pages/category/category'
     };
+  },
+
+  // ── 「记录」页每日推荐大海报 ──
+  // 本地缓存是今天的就不请求；没取到（离线 / 榜单都空）且手上也没有旧图时进 empty（无图版头图）
+  async loadRecordsHero() {
+    if (pageKind !== 'records' || this._heroLoading) return;
+    this._heroLoading = true;
+    const today = recordsHero.cnToday();
+    if (this.data.heroDate.label !== recordsHero.dateParts(today).label) this.setData({ heroDate: recordsHero.dateParts(today) });
+    try {
+      const byId = new Map((this.data.themes || []).map(t => [t.id, t]));
+      const result = await recordsHero.load({
+        db: wx.cloud.database(),
+        storage: heroStorage,
+        titleOf: id => (byId.get(id) && byId.get(id).title) || ''
+      });
+      if (this._pageUnloaded) return;
+      if (result.movie) {
+        const cur = this.data.heroMovie;
+        if (!cur || cur.id !== result.movie.id || cur.date !== result.movie.date) this.setData({ heroMovie: result.movie, heroState: 'ready' });
+        else if (this.data.heroState !== 'ready') this.setData({ heroState: 'ready' });
+      } else if (!this.data.heroMovie) {
+        this.setData({ heroState: 'empty' });
+      }
+    } catch (e) {
+      if (!this._pageUnloaded && !this.data.heroMovie) this.setData({ heroState: 'empty' });
+    } finally { this._heroLoading = false; }
+  },
+  // 手动换一部 ≥8.5 分的榜单电影海报
+  async onSwitchHero() {
+    if (pageKind !== 'records' || this._heroLoading || this.data.heroSwitching) return;
+    this._heroLoading = true;
+    this._pullStart = null;
+    if ((this._recordsScrollTop || 0) <= 30) this._recordsScrollTop = 0;
+    this.setData({ heroSwitching: true, heroPull: 0, heroPulling: false });
+    const prev = this.data.heroMovie;
+    this._heroStep = (this._heroStep || 0) + 1;
+    const seed = recordsHero.cnDayIndex() * 997 + this._heroStep * 131 + (Date.now() % 97);
+    try {
+      const byId = new Map((this.data.themes || []).map(t => [t.id, t]));
+      const result = await recordsHero.load({
+        db: wx.cloud.database(),
+        storage: heroStorage,
+        force: true,
+        seed,
+        excludeId: prev && prev.id,
+        titleOf: id => (byId.get(id) && byId.get(id).title) || ''
+      });
+      if (this._pageUnloaded) return;
+      if (result.movie) this.setData({ heroMovie: result.movie, heroState: 'ready' });
+      else wx.showToast({ title: '暂时没有可切换的海报', icon: 'none' });
+    } catch (e) {
+      if (!this._pageUnloaded) wx.showToast({ title: '切换失败，请稍后重试', icon: 'none' });
+    } finally {
+      this._heroLoading = false;
+      if (!this._pageUnloaded) this.setData({ heroSwitching: false });
+    }
+  },
+  onRecordsScroll(e) {
+    this._recordsScrollTop = Math.max(0, (e && e.detail && e.detail.scrollTop) || 0);
+    this._syncRecordsStatusBar(this._recordsScrollTop);
+  },
+  onRecordsScrollTop() {
+    this._recordsScrollTop = 0;
+    this._syncRecordsStatusBar(0);
+  },
+  onRecordsReachBottom() {
+    if (this.data.timelineHasMore) this.loadTimeline(true);
+  },
+  // 记录页顶部下拉：在页面顶部（scrollTop <= 20）向下拉时平滑拉高海报区展示更多画面，松手回弹（拉够 180rpx 顺带刷新时间轴）
+  onRecordsTouchStart(e) {
+    if (pageKind !== 'records' || this.data.recordsLocked || (this._recordsScrollTop || 0) > 20) {
+      this._pullStart = null;
+      return;
+    }
+    const t = e && e.touches && e.touches[0];
+    this._pullStart = t ? { x: t.clientX, y: t.clientY } : null;
+    this._pullTick = 0;
+  },
+  onRecordsTouchMove(e) {
+    if (!this._pullStart || (this._recordsScrollTop || 0) > 20) return;
+    const t = e && e.touches && e.touches[0];
+    if (!t) return;
+    const dy = t.clientY - this._pullStart.y;
+    const dx = Math.abs(t.clientX - this._pullStart.x);
+    if (dy <= 6 || (dx > dy && !this.data.heroPulling)) {
+      if (this.data.heroPulling) this.setData({ heroPull: 0, heroPulling: false });
+      return;
+    }
+    const now = Date.now();
+    if (now - this._pullTick < 16) return;
+    this._pullTick = now;
+    // 阻尼拉伸：最多额外展开 460rpx（总高 1000rpx），几乎呈现完整竖版海报
+    const pull = Math.min(460, Math.round(dy * 1.45));
+    if (pull !== this.data.heroPull || !this.data.heroPulling) {
+      this.setData({ heroPull: pull, heroPulling: true });
+    }
+  },
+  onRecordsTouchEnd() {
+    this._pullStart = null;
+    const pulled = this.data.heroPull;
+    if (pulled || this.data.heroPulling) this.setData({ heroPull: 0, heroPulling: false });
+    if (pulled >= 180) this.loadTimeline();
+  },
+  onHeroPreview() {
+    const hero = this.data.heroMovie;
+    if (!hero || !hero.cover) return;
+    track('hub_click', { page: pageKind, theme: hero.themeId, module: 'records_hero', version: 'v1' });
+    wx.previewImage({ current: hero.cover, urls: [hero.cover] });
+  },
+  // 海报裂图（缓存地址过期等）：丢掉这张，清缓存，退回无图版头图
+  onHeroCoverError() {
+    this.setData({ heroMovie: null, heroState: 'empty' });
+    try { wx.removeStorageSync(recordsHero.STORAGE_KEY); } catch (e) { /* ignore */ }
+  },
+  // 头图压在状态栏下面：海报还在视野里时状态栏与悬停标题用白字，滑过海报后换浅色磨砂底 + 深字（只在跨过阈值时调一次）
+  _syncRecordsStatusBar(scrollTop) {
+    const light = this.data.recordsLocked || !(scrollTop > 200);
+    if (this._heroStatusLight === light) return;
+    this._heroStatusLight = light;
+    const solid = !light && !this.data.recordsLocked;
+    if (this.data.recordsBarSolid !== solid) this.setData({ recordsBarSolid: solid });
+    if (wx.setNavigationBarColor) wx.setNavigationBarColor({ frontColor: light ? '#ffffff' : '#000000', backgroundColor: '#ffffff', fail() {} });
   },
 
   onShow() {
@@ -642,6 +803,8 @@ module.exports = function createHubPage(pageKind) {
     if (!this._firstShow && (pageKind === 'home' || pageKind === 'discover')) this.loadUserCounts();
     if (!this._firstShow && pageKind === 'profile') this.loadPersonalSummary();
     if (!this._firstShow && pageKind === 'records') this.loadTimeline();
+    if (!this._firstShow && pageKind === 'records') this.loadRecordsHero();
+    if (pageKind === 'records') { this._heroStatusLight = null; this._syncRecordsStatusBar(this._recordsScrollTop || 0); }
     if (!this._firstShow && pageKind === 'discover' && this.data.discoverSection === 'custom') this.loadCustomLists();
     // 填词卡每次回到首页都刷新一下（做完题回来要看到「完美通关 · 第 3 名」），30 秒内不重复请求
     if (pageKind === 'home') this.loadGuessCard();
@@ -800,12 +963,14 @@ module.exports = function createHubPage(pageKind) {
 
   // 每日主题独立成顶部横排块（一行 4 个，最多 6 个：第二行是每日步数、每日早睡；不足 4 个时补「敬请期待」），不进下方卡片网格
   buildDailyBlocks() {
-    const byId = new Map((this.data.themes || []).filter(t => t.category === 'daily' && !t.hidden).map(t => [t.id, t]));
-    const daily = HOME_DAILY_IDS.map(id => byId.get(id)).filter(Boolean);
+    const daily = (this.data.themes || []).filter(t => t.category === 'daily' && !t.hidden).slice(0, 6);
     const blocks = daily.map(t => {
       const meta = DAILY_BLOCK_META[t.id] || DAILY_BLOCK_SOON;
-      return { key: t.id, id: t.id, title: t.title, sub: meta.sub || t.description || '', isNew: !!meta.isNew, url: t.url, iconKey: hubIcons.keyFor(t), emoji: meta.emoji, color: meta.color, label: meta.label, userCountText: t.userCountText || '', placeholder: false };
+      return { key: t.id, id: t.id, title: t.title, isNew: !!meta.isNew, url: t.url, iconKey: hubIcons.keyFor(t), emoji: meta.emoji, color: meta.color, label: meta.label, userCountText: t.userCountText || '', placeholder: false };
     });
+    if (blocks.length < 4) {
+      blocks.push({ key: 'soon', title: '敬请期待', iconKey: 'sparkle', emoji: DAILY_BLOCK_SOON.emoji, color: DAILY_BLOCK_SOON.color, label: DAILY_BLOCK_SOON.label, placeholder: true });
+    }
     this.setData({ dailyBlocks: blocks });
   },
 
@@ -1108,6 +1273,7 @@ module.exports = function createHubPage(pageKind) {
     const topUnitId = pageKind === 'home' ? (adConfig.getAdUnitId('home_top_native') || '') : '';
     const discoverUnitId = pageKind === 'discover' ? (adConfig.getAdUnitId('discover_tab_native') || '') : '';
     const profileUnitId = pageKind === 'profile' ? (adConfig.getAdUnitId('profile_top_native') || '') : '';
+    const recordsUnitId = pageKind === 'records' && !this.data.recordsLocked ? (adConfig.getAdUnitId('records_infeed_native') || '') : '';
     this.setData({
       'adUnitIds.category_native': unitId,
       showNativeAd: !!unitId,
@@ -1117,6 +1283,9 @@ module.exports = function createHubPage(pageKind) {
       showDiscoverAd: !!discoverUnitId,
       'adUnitIds.profile_top_native': profileUnitId,
       showProfileAd: !!profileUnitId,
+      'adUnitIds.records_infeed_native': recordsUnitId,
+      showRecordsAd: !!recordsUnitId,
+      recordsAdReady: recordsUnitId ? this.data.recordsAdReady : false,
     });
     this.syncAdFreePass();
   },
@@ -1217,9 +1386,27 @@ module.exports = function createHubPage(pageKind) {
     const rows = { common: this.data.commonThemes, recent: this.data.recentThemes, marked: this.data.markedThemes }[this.data.personalTab] || [];
     this.setData({ personalTotal: rows.length, personalThemes: this.data.personalExpanded ? rows : rows.slice(0, 3) });
   },
+  _seedTimelineFromCache() {
+    const uid = getCurrentOpenid(this);
+    if (!uid) return;
+    try {
+      const cached = wx.getStorageSync(TIMELINE_CACHE_KEY + uid);
+      if (!Array.isArray(cached) || !cached.length) return;
+      this._timelineRaw = cached;
+      this.setData({ timelineRows: this._presentTimeline(cached, this.data.themes) });
+    } catch (e) { /* 读不到缓存就走正常拉取 */ }
+  },
+  _writeTimelineCache(rows) {
+    const uid = getCurrentOpenid(this);
+    if (!uid || !Array.isArray(rows)) return;
+    try { wx.setStorageSync(TIMELINE_CACHE_KEY + uid, rows.slice(0, 30)); } catch (e) { /* 缓存失败不影响展示 */ }
+  },
   async loadTimeline(more = false) {
-    if (this.data.recordsLocked || this.data.timelineLoading) return;
-    this.setData({ timelineLoading: true });
+    if (this.data.recordsLocked || this._timelineFetching) return;
+    this._timelineFetching = true;
+    // 已有记录在屏上时静默刷新，不反复显示「正在读取标记…」；仅首次空屏加载或加载更早页时显示提示
+    const showLoading = more || !this.data.timelineRows.length;
+    if (showLoading) this.setData({ timelineLoading: true });
     try {
       await awaitOpenid();
       const result = await timeline.list(more ? this._timelineCursor : null);
@@ -1227,10 +1414,16 @@ module.exports = function createHubPage(pageKind) {
       const rows = new Map((more ? this._timelineRaw || [] : []).map(r => [r.id, r]));
       result.rows.forEach(r => rows.set(r.id, r));
       this._timelineRaw = Array.from(rows.values()).sort((a, b) => b.at - a.at);
-      if (!result.offline) this._timelineCursor = result.cursor;
+      if (!result.offline) {
+        this._timelineCursor = result.cursor;
+        if (!more) this._writeTimelineCache(this._timelineRaw);
+      }
       this.setData({ timelineRows: this._presentTimeline(this._timelineRaw, this.data.themes), timelineHasMore: !!result.hasMore, timelineOffline: !!result.offline });
     } catch (e) { if (!this._pageUnloaded) this.setData({ timelineOffline: true }); }
-    finally { if (!this._pageUnloaded) this.setData({ timelineLoading: false }); }
+    finally {
+      this._timelineFetching = false;
+      if (!this._pageUnloaded && this.data.timelineLoading) this.setData({ timelineLoading: false });
+    }
   },
   onTimelineMenu(e) {
     if (this.data.recordsLocked || this._timelineDeleting) return;
@@ -1244,6 +1437,7 @@ module.exports = function createHubPage(pageKind) {
         try {
           await timeline.remove(id);
           this._timelineRaw = (this._timelineRaw || []).filter(row => row.id !== id);
+          this._writeTimelineCache(this._timelineRaw);
           if (!this._pageUnloaded) this.setData({ timelineRows: this._presentTimeline(this._timelineRaw, this.data.themes) });
           wx.showToast({ title: '已删除', icon: 'success' });
         } catch (error) { wx.showToast({ title: '删除失败，请重试', icon: 'none' }); }
@@ -1339,7 +1533,7 @@ module.exports = function createHubPage(pageKind) {
       if (pageKind === 'home' || pageKind === 'discover') work.push(this.loadUserCounts(true));
       if (pageKind === 'home') work.push(this.loadGuessCard(true));
       if (pageKind === 'profile') work.push(this.loadPersonalSummary());
-      if (pageKind === 'records') work.push(this.loadTimeline());
+      if (pageKind === 'records') work.push(this.loadTimeline(), this.loadRecordsHero());
       await Promise.allSettled(work);
       if (!this._pageUnloaded) this.filterThemes(this.data.activeTab);
     } finally { wx.stopPullDownRefresh(); }
@@ -1374,7 +1568,18 @@ module.exports = function createHubPage(pageKind) {
   onDiscoverAdLoad() { this.setData({ discoverAdReady: true }); },
   onProfileAdLoad() { this.setData({ profileAdReady: true }); },
   onProfileAdError() { this.setData({ showProfileAd: false, profileAdReady: false }); },
+  onRecordsAdLoad() { this.setData({ recordsAdReady: true }); },
+  onRecordsAdError() { this.setData({ showRecordsAd: false, recordsAdReady: false }); },
   onDiscoverAdError() {
     this.setData({ showDiscoverAd: false, discoverAdReady: false });
   },
-}; };
+  };
+  // 只有记录页需要监听滚动（状态栏随头图换色），其他三页不挂 onPageScroll，免得白白往逻辑层派发滚动事件
+  if (pageKind === 'records') {
+    page.onPageScroll = function (e) {
+      this._recordsScrollTop = (e && e.scrollTop) || 0;
+      this._syncRecordsStatusBar(this._recordsScrollTop);
+    };
+  }
+  return page;
+};

@@ -95,7 +95,7 @@ test('personal progress deduplicates entries, respects latest state/source and i
 test('tab pages, icons and visible catalog routes all exist and old home path remains first', () => {
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')));
   assert.equal(app.pages[0], 'pages/category/category');
-  assert.deepEqual(app.tabBar.list.map(t => t.text), ['首页','分类','记录','我的']);
+  assert.deepEqual(app.tabBar.list.map(t => t.text), ['首页','分类','心流','我的']);
   for (const t of app.tabBar.list) {
     for (const ext of ['js','json','wxml','wxss']) assert.ok(fs.existsSync(path.join(root, t.pagePath + '.' + ext)));
     assert.ok(app.pages.includes(t.pagePath));
@@ -239,8 +239,8 @@ test('root page lifecycles preserve pins and profile avoids statistics/content r
   for (const kind of ['home','discover','records','profile']) {
     const f = fixture(kind); f.page.onLoad(); f.page.onShow();
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(f.page.data.dailyBlocks.length, 2);
-    assert.deepEqual(Array.from(f.page.data.dailyBlocks, b => b.title), ['每日电影', '每日读书']);
+    assert.equal(f.page.data.dailyBlocks.length, 6);
+    assert.deepEqual(f.page.data.dailyBlocks.slice(4).map(b => b.title), ['每日步数', '每日早睡']);
     assert.equal(f.page.data.dailyThemes.length, 6);
     assert.ok(!f.page.data.filteredThemes.some(t => t.id === 'child_growth'), 'child_growth is hidden from catalog');
     assert.deepEqual(Array.from(f.page.data.commonThemes, t => t.id), ['douban_movies','daily_read']);

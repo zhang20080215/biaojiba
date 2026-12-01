@@ -171,17 +171,25 @@ function legacyProgress(text) {
     .replace(/读到第 (\d+) \/ (\d+) ([页章])/g, '已读 $1/$2 $3')
     .replace(/读到第 (\d+) ([页章])/g, '已读 $1 $2');
 }
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function present(rows, themes, now = Date.now()) {
   const model = require('./hubModel');
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
-  let lastDay = '';
-  return rows.map(row => {
+  let lastDay = '', lastMonth = '';
+  return rows.map((row, rowIndex) => {
     const t = themes.find(t => model.routeKey(t) === row.theme || t.id === row.theme);
     const date = new Date(row.at);
     const day = `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+    const monthKey = `${date.getFullYear()}-${date.getMonth()}`;
+    const dayNum = String(date.getDate()).padStart(2, '0');
+    const monthLabel = `${date.getMonth() + 1}月`;
+    const monthShort = MONTHS_SHORT[date.getMonth()];
+    const weekday = WEEKDAYS[date.getDay()];
+    const yearLabel = String(date.getFullYear());
     const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
     const elapsed = Math.max(0, now - row.at);
     const timeLabel = elapsed < 60000 ? '刚刚'
@@ -192,7 +200,7 @@ function present(rows, themes, now = Date.now()) {
     const v = vocabFor(row.theme, t);
     const all = row.items || [];
     const single = all.length === 1 ? all[0] : null;
-    const result = { ...row, day, showDay: day !== lastDay, time, timeLabel,
+    const result = { ...row, day, dayNum, monthLabel, monthShort, weekday, yearLabel, showDay: day !== lastDay, showMonth: monthKey !== lastMonth, isFirst: rowIndex === 0, time, timeLabel,
       themeId: t && t.id || '', themeIcon: t && t.placeholderEmoji || '✦', themeTitle: t && t.title || row.title || '每日标记',
       summary: summarize(v, all),
       // 只有一条时把星级/心情/短评/进度/评分摊开展示；多条时只在小图上标状态
@@ -201,6 +209,7 @@ function present(rows, themes, now = Date.now()) {
         mood: single.mood || '', note: single.note || '', progress: legacyProgress(single.progress), extra: single.extra || '' } : null,
       items: all.slice(0, row.expanded ? undefined : 9).map((item, index) => ({ ...item, key: index, statusText: statusText(v, item.status, item) })) };
     lastDay = day;
+    lastMonth = monthKey;
     return result;
   });
 }

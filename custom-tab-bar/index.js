@@ -8,7 +8,7 @@ const adConfig = require('../utils/adConfig');
 const TABS = [
   { kind: 'home', text: '首页', path: '/pages/category/category' },
   { kind: 'discover', text: '分类', path: '/pages/discover/index' },
-  { kind: 'records', text: '记录', path: '/pages/records/index' },
+  { kind: 'records', text: '心流', path: '/pages/records/index' },
   { kind: 'profile', text: '我的', path: '/pages/profile/index' }
 ];
 const SELECTED_COLOR = { 'theme-green': '#526631', 'theme-gold': '#856216', 'theme-sand': '#756448', '': '#9F4865' };

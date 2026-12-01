@@ -44,7 +44,7 @@
   </view>
   <view wx:if="{{pageKind === 'home' && showAdFreeTip}}" class="hub-adfree-tip {{adFreePassUntilText ? 'hub-adfree-tip-on' : ''}}">
     <text wx:if="{{adFreePassUntilText}}" class="hub-adfree-text">页面广告已关闭至 {{adFreePassUntilText}}</text><button wx:if="{{adFreePassUntilText}}" class="hub-adfree-help" bindtap="onAdFreeHelp" aria-label="哪些广告不在 30 分钟范围内">?</button>
-    <block wx:else><text class="hub-adfree-text">看段视频，30 分钟无页面广告</text><button class="hub-adfree-help" bindtap="onAdFreeHelp" aria-label="哪些广告不在 30 分钟范围内">?</button><button class="hub-adfree-btn" bindtap="onWatchAdFreeVideo" aria-label="观看视频，30 分钟内不展示页面广告">看视频</button></block>
+    <block wx:else><swiper class="hub-adfree-swiper" vertical autoplay circular interval="4000" duration="450" bindtap="onWatchAdFreeVideo"><swiper-item wx:for="{{adFreeTips}}" wx:key="*this" class="hub-adfree-swiper-item"><text class="hub-adfree-text">{{item}}</text></swiper-item></swiper><button class="hub-adfree-help" bindtap="onAdFreeHelp" aria-label="哪些广告不在 30 分钟范围内">?</button><button class="hub-adfree-btn" bindtap="onWatchAdFreeVideo" aria-label="观看广告，30 分钟内不展示页面广告">看广告</button></block>
   </view>
 
   <block wx:if="{{pageKind === 'home'}}">
@@ -62,14 +62,9 @@
     </view>
     <!-- 12 月年度报告限定入口（11 月底至次年 1 月中露出，不挤占 TOP250 首屏位置） -->
     <view wx:if="{{showAnnualBanner}}" class="hub-annual-banner" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="查看 2026 年度报告"><text class="hub-annual-badge">2026</text><text class="hub-annual-text">年度观影 &amp; 阅读报告已开启，一键生成年度海报</text><text class="hub-annual-arrow">›</text></view>
-    <!-- 黄金位 2：每日标记（首页只保留高频核心：每日电影 / 每日读书；运动/喝水/步数/早睡收进「分类 → 每日标记」） -->
+    <!-- 黄金位 2：每日标记（一行 4 个图标，展示全部每日打卡入口） -->
     <view class="hub-section-top hub-section"><text class="hub-section-title">每日标记</text><button class="hub-link" bindtap="onGoDiscover" data-section="daily">全部打卡 ›</button></view>
-    <view class="hub-daily-duo">
-      <view wx:for="{{dailyBlocks}}" wx:key="key" class="hub-daily-duo-item" hover-class="hub-pressed" data-id="{{item.id}}" bindtap="onOpenTheme" role="button" aria-label="{{item.title}}">
-        <view class="hub-daily-icon"><view class="hub-glyph icon-{{item.iconKey}}" aria-hidden="true"></view></view>
-        <view class="hub-daily-duo-body"><text class="hub-row-title">{{item.title}}</text><text class="hub-muted hub-daily-duo-sub">{{item.sub}}</text></view>
-      </view>
-    </view>
+    <view class="hub-daily"><view wx:for="{{dailyBlocks}}" wx:key="key" class="hub-daily-item" hover-class="hub-pressed" data-id="{{item.id}}" bindtap="onOpenTheme" role="button" aria-label="{{item.title}}"><view class="hub-daily-icon"><view class="hub-glyph icon-{{item.iconKey}}" aria-hidden="true"></view><text wx:if="{{item.isNew}}" class="hub-daily-new" aria-label="新上线">NEW</text></view><text>{{item.title}}</text></view></view>
     <!-- 影迷玩法紧凑三格：把三张整宽卡折成一行，释放首屏空间给主力榜单 -->
     <view class="hub-games-strip">
       <view class="hub-game-pill" hover-class="hub-pressed" data-id="guess_cross" bindtap="onOpenTheme" role="button" aria-label="每日电影填词">
@@ -90,8 +85,8 @@
       </view>
     </view>
     <view wx:if="{{showTopAd}}" class="ad-zone hub-ad-top"><ad-custom unit-id="{{adUnitIds.home_top_native}}" bindload="onTopAdLoad" binderror="onTopAdError" /></view>
-    <!-- 黄金位 3：最受欢迎（提到「最近热门 / 最新上线」上方，首屏即可看到头部榜单） -->
-    <view class="hub-section-top hub-section"><text class="hub-section-title">{{hotThemes.length ? '最受欢迎' : '精选榜单'}}</text><button class="hub-link" bindtap="onGoDiscover" data-sort="popular">更多榜单 ›</button></view>
+    <!-- 黄金位 3：榜单标记TOP（提到「最近热门 / 最新上线」上方，首屏即可看到头部榜单） -->
+    <view class="hub-section-top hub-section"><text class="hub-section-title">{{hotThemes.length ? '榜单标记TOP' : '精选榜单'}}</text><button class="hub-link" bindtap="onGoDiscover" data-sort="popular">更多榜单 ›</button></view>
     <view wx:if="{{hotThemes.length}}" class="hub-popular-list"><block wx:for="{{hotThemes}}" wx:key="id"><template is="popular-row" data="{{item}}" /></block></view>
     <view wx:elif="{{statsState === 'loading'}}" class="hub-empty hub-empty-small"><text class="hub-muted">正在读取榜单人气…</text></view>
     <view wx:else class="hub-empty hub-empty-small"><text class="hub-muted">榜单人气统计暂不可用</text><view class="hub-sort"><button class="hub-link" bindtap="onRetryUserCounts">重新加载</button><button class="hub-link" bindtap="onGoDiscover">浏览全部榜单 ›</button></view></view>
@@ -146,45 +141,107 @@
   </block>
 
   <block wx:elif="{{pageKind === 'records'}}">
-    <view class="moments-cover">
-      <view class="moments-navigation" style="padding-top:{{headerPadTop}}px"><text class="hub-brand">{{pageTitle}}</text></view>
-      <view class="moments-profile" bindtap="onGoProfile" role="button" aria-label="查看我的资料"><text class="moments-profile-name">{{userInfo.nickName || '我的标记生活'}}</text><image class="moments-profile-avatar" src="{{userInfo.avatarUrl || '/images/default-avatar.svg'}}" mode="aspectFill" /></view>
+    <!-- 固定视口氛围光晕层：下滑任意长度都保持柔和主题底色 -->
+    <view class="rx-ambient" aria-hidden="true"></view>
+    <!-- 左上角「记录」悬停标题栏：固定不动，滑过海报后自动切浅色磨砂底与深字 -->
+    <view class="rx-hero-bar {{recordsBarSolid ? 'is-solid' : ''}}" style="padding-top:{{headerPadTop}}px"><text class="rx-hero-brand">{{pageTitle}}</text></view>
+    <!-- 页面 disableScroll + scroll-view 关闭顶部回弹：下拉时紧贴屏顶自然拉高海报，不出现顶部空白 -->
+    <scroll-view class="rx-scroll" scroll-y enhanced="{{true}}" bounces="{{false}}" show-scrollbar="{{false}}" upper-threshold="20" bindscroll="onRecordsScroll" bindscrolltoupper="onRecordsScrollTop" bindscrolltolower="onRecordsReachBottom" bindtouchstart="onRecordsTouchStart" bindtouchmove="onRecordsTouchMove" bindtouchend="onRecordsTouchEnd" bindtouchcancel="onRecordsTouchEnd">
+    <view class="rx-wrap">
+    <!-- 顶部沉浸式电影海报（下拉可展开更多画面）+ 底部电影名/导演 + 换一部图标 + 朋友圈式重叠圆形头像与左对齐昵称 -->
+    <view class="rx-hero rx-hero-{{heroMovie ? 'ready' : heroState}} {{heroPulling ? 'is-pulling' : ''}}" style="height:{{540 + heroPull}}rpx">
+      <image wx:if="{{heroMovie}}" class="rx-hero-bg" src="{{heroMovie.cover}}" mode="widthFix" bindtap="onHeroPreview" binderror="onHeroCoverError" />
+      <view wx:else class="rx-hero-bg rx-hero-bg-placeholder" aria-hidden="true"></view>
+      <view class="rx-hero-mask" aria-hidden="true"></view>
+      <view wx:if="{{heroMovie}}" class="rx-hero-film" data-id="{{heroMovie.themeId}}" data-module="records_hero" catchtap="onOpenTheme" aria-label="{{heroMovie.title}}">
+        <text class="rx-hero-film-title">{{heroMovie.title}}</text>
+        <text wx:if="{{heroMovie.director}}" class="rx-hero-film-dir"> / {{heroMovie.director}}</text>
+      </view>
+      <button class="rx-hero-shuffle {{heroSwitching ? 'is-spinning' : ''}}" catchtap="onSwitchHero" hover-class="rx-hero-shuffle-pressed" aria-label="换一部电影海报"><view class="rx-hero-shuffle-icon" aria-hidden="true"></view></button>
     </view>
-    <text wx:if="{{timelineOffline}}" class="hub-caption moments-notice">暂时无法同步，已保留本机待同步记录</text>
-    <view class="moments-feed">
-      <view wx:for="{{timelineRows}}" wx:key="id" class="moments-entry">
-        <image class="moments-avatar" src="{{userInfo.avatarUrl || '/images/default-avatar.svg'}}" mode="aspectFill" />
-        <view class="moments-body">
-          <view class="moments-heading"><text class="moments-name">{{userInfo.nickName || '我'}}</text><button wx:if="{{!recordsLocked}}" class="moments-more" data-id="{{item.id}}" catchtap="onTimelineMenu" aria-label="记录操作">•••</button></view>
-          <text class="moments-summary">{{item.summary}}</text>
-          <view wx:if="{{item.detail}}" class="moments-detail">
-            <view wx:if="{{item.detail.starsText || item.detail.mood}}" class="moments-detail-row"><text wx:if="{{item.detail.starsText}}" class="moments-stars">{{item.detail.starsText}}</text><text wx:if="{{item.detail.mood}}" class="moments-mood">{{item.detail.mood}}</text></view>
-            <text wx:if="{{item.detail.note}}" class="moments-note">{{item.detail.note}}</text>
-            <text wx:if="{{item.detail.progress}}" class="moments-meta">{{item.detail.progress}}</text>
-            <text wx:if="{{item.detail.extra}}" class="moments-meta">{{item.detail.extra}}</text>
-          </view>
-          <view class="moments-media {{item.items.length === 1 ? 'moments-media-single' : item.items.length === 4 ? 'moments-media-four' : ''}}">
-            <view wx:for="{{item.items}}" wx:for-item="mark" wx:key="key" class="moments-tile {{mark.cover ? 'moments-tile-photo' : ''}}" data-id="{{item.id}}" data-key="{{mark.key}}" bindtap="onPreviewTimelineImage" role="{{mark.cover ? 'button' : ''}}" aria-label="{{mark.title}} {{mark.statusText}}">
-              <image wx:if="{{mark.cover}}" src="{{mark.cover}}" mode="aspectFill" lazy-load />
-              <view wx:else class="moments-tile-glyph hub-glyph hub-glyph-muted icon-{{item.themeIconKey}}" aria-hidden="true"></view>
-              <view class="moments-tile-caption"><text class="moments-tile-title">{{mark.title}}</text><text class="moments-tile-status">{{mark.statusText}}</text></view>
+
+    <view class="rx-profile" bindtap="onGoProfile" role="button" aria-label="查看我的资料与标记进度">
+      <image class="rx-profile-avatar" src="{{userInfo.avatarUrl || '/images/default-avatar.svg'}}" mode="aspectFill" />
+      <text class="rx-profile-name">{{userInfo.nickName || '我的标记手账'}}</text>
+    </view>
+
+    <text wx:if="{{timelineOffline}}" class="hub-caption journal-notice">暂时无法同步，已保留本机待同步记录</text>
+    <view class="journal-timeline {{timelineRows.length ? 'has-rows' : ''}}">
+      <block wx:for="{{timelineRows}}" wx:key="id">
+        <view class="journal-entry {{item.showDay && !item.isFirst ? 'is-new-day' : ''}}">
+          <view class="journal-axis" aria-hidden="true">
+            <view class="journal-axis-node {{item.isFirst ? 'is-active' : item.showDay ? 'is-day' : 'is-sub'}}"></view>
+            <view wx:if="{{item.showDay}}" class="journal-axis-date">
+              <text wx:if="{{item.showMonth}}" class="journal-axis-month">{{item.monthShort}}</text>
+              <text class="journal-axis-day">{{item.dayNum}}</text>
             </view>
           </view>
-          <button wx:if="{{item.count > 9}}" class="moments-expand" data-id="{{item.id}}" bindtap="onExpandTimeline">{{item.expanded ? '收起' : '展开全部 ' + item.count + ' 项'}}</button>
-          <button wx:if="{{item.themeId}}" class="moments-source" data-id="{{item.themeId}}" bindtap="onOpenTheme">{{item.themeTitle}}</button><text wx:else class="moments-source-label">{{item.themeTitle}}</text>
-          <view class="moments-footer"><text class="moments-time">{{item.timeLabel}}</text></view>
+          <view class="journal-card">
+          <block wx:if="{{item.items.length === 1}}">
+            <view class="journal-feature">
+              <view wx:if="{{item.items[0].cover}}" class="journal-feature-poster" data-id="{{item.id}}" data-key="{{item.items[0].key}}" bindtap="onPreviewTimelineImage" role="button" aria-label="{{item.items[0].title}} {{item.items[0].statusText}}">
+                <image src="{{item.items[0].cover}}" mode="aspectFill" lazy-load />
+              </view>
+              <view wx:else class="journal-feature-icon" aria-hidden="true">
+                <view class="journal-feature-glyph hub-glyph hub-glyph-accent icon-{{item.themeIconKey}}"></view>
+              </view>
+              <view class="journal-feature-body">
+                <text class="journal-feature-title">{{item.items[0].cover ? item.items[0].title : item.summary}}</text>
+                <view class="journal-feature-inline">
+                  <text class="journal-status">{{item.items[0].statusText}}</text>
+                  <text wx:if="{{item.detail && item.detail.starsText}}" class="journal-stars">{{item.detail.starsText}}</text>
+                  <text wx:if="{{item.detail && item.detail.mood}}" class="journal-mood">{{item.detail.mood}}</text>
+                </view>
+                <text wx:if="{{item.detail && item.detail.progress}}" class="journal-progress">{{item.detail.progress}}</text>
+                <text wx:if="{{item.detail && item.detail.extra}}" class="journal-meta">{{item.detail.extra}}</text>
+              </view>
+            </view>
+            <view wx:if="{{item.detail && item.detail.note}}" class="journal-quote">
+              <text class="journal-quote-text">{{item.detail.note}}</text>
+            </view>
+          </block>
+          <block wx:else>
+            <text class="journal-summary">{{item.summary}}</text>
+            <view wx:if="{{item.items.length}}" class="journal-shelf">
+              <view wx:for="{{item.items}}" wx:for-item="mark" wx:key="key" class="journal-shelf-item" data-id="{{item.id}}" data-key="{{mark.key}}" bindtap="onPreviewTimelineImage" role="{{mark.cover ? 'button' : ''}}" aria-label="{{mark.title}} {{mark.statusText}}">
+                <view class="journal-shelf-poster">
+                  <image wx:if="{{mark.cover}}" src="{{mark.cover}}" mode="aspectFill" lazy-load />
+                  <view wx:else class="journal-poster-glyph hub-glyph hub-glyph-accent icon-{{item.themeIconKey}}" aria-hidden="true"></view>
+                  <text class="journal-shelf-badge">{{mark.statusText}}</text>
+                </view>
+                <text class="journal-shelf-title">{{mark.title}}</text>
+              </view>
+            </view>
+            <button wx:if="{{item.count > 9}}" class="journal-expand" data-id="{{item.id}}" bindtap="onExpandTimeline">{{item.expanded ? '收起' : '展开全部 ' + item.count + ' 项'}}</button>
+          </block>
+          <view class="journal-card-foot">
+            <button wx:if="{{item.themeId}}" class="journal-source" data-id="{{item.themeId}}" bindtap="onOpenTheme"><view class="journal-source-icon hub-glyph hub-glyph-accent icon-{{item.themeIconKey}}" aria-hidden="true"></view><text class="journal-source-text">{{item.themeTitle}}</text><text class="journal-source-arrow">›</text></button>
+            <view wx:else class="journal-source-static"><view class="journal-source-icon hub-glyph hub-glyph-accent icon-{{item.themeIconKey}}" aria-hidden="true"></view><text class="journal-source-text">{{item.themeTitle}}</text></view>
+            <view class="journal-card-actions">
+              <text class="journal-reltime">{{item.time}}</text>
+              <button wx:if="{{!recordsLocked}}" class="journal-more" data-id="{{item.id}}" catchtap="onTimelineMenu" aria-label="记录操作">•••</button>
+            </view>
+          </view>
         </view>
-      </view>
+        </view>
+        <!-- 时间轴第 5 条（第 4 条记录之后）插入原生广告；渲染完成才占位描边，失败自动隐藏 -->
+        <view wx:if="{{index === 3 && showRecordsAd && !recordsLocked}}" class="journal-entry journal-ad-entry {{recordsAdReady ? 'is-ready' : ''}}">
+          <view class="journal-axis" aria-hidden="true"><view wx:if="{{recordsAdReady}}" class="journal-axis-node is-sub"></view></view>
+          <view class="journal-ad-card"><ad-custom unit-id="{{adUnitIds.records_infeed_native}}" bindload="onRecordsAdLoad" binderror="onRecordsAdError" /></view>
+        </view>
+      </block>
     </view>
     <view wx:if="{{timelineLoading}}" class="hub-empty hub-empty-small"><text class="hub-muted">正在读取标记…</text></view>
     <view wx:elif="{{timelineOffline}}" class="hub-empty hub-empty-small"><button class="hub-link" bindtap="onRetryTimeline">重新加载</button></view>
-    <view wx:elif="{{!timelineRows.length}}" class="hub-empty"><view class="hub-empty-symbol" aria-hidden="true">✓</view><text class="hub-row-title">从今天开始，留下标记的足迹</text><text class="hub-muted">每次标记都会出现，连续和批量标记合并展示</text><button class="hub-primary" bindtap="onGoDiscover">去标记</button></view>
+    <view wx:elif="{{!timelineRows.length}}" class="rx-empty"><view class="rx-empty-art" aria-hidden="true"><view class="rx-empty-dot"></view><view class="rx-empty-line"></view><view class="rx-empty-dot rx-empty-dot-soft"></view></view><text class="rx-empty-title">时光轴还空着</text><text class="rx-empty-sub">看过的电影、读过的书、去过的地方，每一次标记都会按时间留在这里</text><button class="rx-empty-btn" bindtap="onGoDiscover">去标记第一部</button></view>
+    <view wx:if="{{timelineRows.length && !timelineHasMore && !timelineLoading}}" class="rx-timeline-end" aria-hidden="true"><text>· 故事从这里开始 ·</text></view>
     <button wx:if="{{timelineHasMore && !timelineLoading}}" class="hub-link timeline-more" bindtap="onLoadMoreTimeline">加载更早记录</button>
-    <button class="hub-link timeline-history" bindtap="onGoProfile">查看我的标记进度 ›</button>
+    </view>
+    </scroll-view>
     <view wx:if="{{recordsLocked}}" class="records-mask">
       <view class="records-mask-content">
-        <text class="records-mask-slogan">像刷朋友圈一样</text>
-        <text class="records-mask-slogan">查看自己的每日标记</text>
+        <text class="records-mask-slogan">按时间轴翻阅</text>
+        <text class="records-mask-slogan">属于你的标记手账</text>
         <text class="records-mask-sub">记录功能正在打磨，敬请期待</text>
         <view class="records-like" bindtap="onWishLike" hover-class="records-like-pressed" role="button" aria-label="期待上线，点赞">
           <view class="records-like-heart-wrap">

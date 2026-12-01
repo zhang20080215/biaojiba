@@ -85,7 +85,7 @@
       },
       {
         "pagePath": "pages/records/index",
-        "text": "记录",
+        "text": "心流",
         "iconPath": "images/tabs/records.png",
         "selectedIconPath": "images/tabs/records-active.png"
       },

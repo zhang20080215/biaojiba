@@ -22,7 +22,8 @@ async function main() {
       const render = sandbox.$gwx('pages/' + routes[index] + '.wxml');
       const tree = render(f.page.data);
       const all = nodes(tree);
-      assert.ok(all.some(n => n.attr && n.attr.class === 'hub-brand'), kind + ' title');
+      // 记录页左上角标题压在沉浸式海报上（rx-hero-brand），其余三页是普通标题栏（hub-brand）
+      assert.ok(all.some(n => n.attr && n.attr.class === (kind === 'records' ? 'rx-hero-brand' : 'hub-brand')), kind + ' title');
       if (kind === 'home') {
         assert.equal(all.filter(n => n.attr && n.attr.class === 'hub-card exposure-card').length,options.offline ? 16 : 6, 'latest (6) plus offline fallback cards');
         const popular = all.filter(n => n.attr && n.attr.class === 'hub-popular-row exposure-card');
@@ -40,7 +41,7 @@ async function main() {
         assert.ok(searchIdx >= 0 && tipIdx > searchIdx, 'tip sits right under the search row');
         assert.ok(tn.slice(searchIdx + 1, tipIdx).every(n => searchIdx < tipIdx && !(n.attr && (n.attr.class || '').startsWith('hub-section'))));
         let tipText = JSON.stringify(tn[tipIdx]);
-        assert.ok(tipText.includes('看段视频，30 分钟无页面广告') && tipText.includes('onWatchAdFreeVideo'));
+        assert.ok(tipText.includes('看一次广告，30 分钟无页面广告') && tipText.includes('onWatchAdFreeVideo'));
         const helpOf = node => (node.children || []).filter(c => c.attr && c.attr.class === 'hub-adfree-help');
         assert.equal(helpOf(tn[tipIdx]).length, 1, 'question mark in the offer state');
         assert.equal(helpOf(tn[tipIdx])[0].attr.bindtap, 'onAdFreeHelp');
@@ -59,9 +60,10 @@ async function main() {
         assert.ok(newUserRendered.includes('hub-flagship') && newUserRendered.includes('影迷必标'), 'new users see Douban TOP250 flagship card at top');
         assert.ok(newUserRendered.indexOf('hub-flagship') < newUserRendered.indexOf('每日标记'));
         f.page.setData({ showFlagship: false });
-        assert.ok(rendered.indexOf('每日标记') < rendered.indexOf(options.offline ? '精选榜单' : '最受欢迎'));
-        assert.ok(rendered.indexOf(options.offline ? '精选榜单' : '最受欢迎') < rendered.indexOf('最新上线'));
+        assert.ok(rendered.indexOf('每日标记') < rendered.indexOf(options.offline ? '精选榜单' : '榜单标记TOP'));
+        assert.ok(rendered.indexOf(options.offline ? '精选榜单' : '榜单标记TOP') < rendered.indexOf('最新上线'));
         assert.ok(rendered.includes('hub-games-strip'), 'games are collapsed into a compact 3-col strip');
+        assert.ok(rendered.includes('hub-daily') && !rendered.includes('hub-daily-duo') && !rendered.includes('hub-daily-pills') && rendered.includes('每日电影') && rendered.includes('每日读书') && rendered.includes('每日运动') && rendered.includes('每日喝水') && rendered.includes('每日步数') && rendered.includes('每日早睡'), 'daily check-ins render in the 4-col icon grid without subtitles');
         assert.ok(rendered.includes('全部打卡'), 'daily section links to full daily check-in list in discover');
         assert.ok(!rendered.includes('儿童生长发育评估'), 'child growth is hidden');
         assert.ok(rendered.includes('许愿来自'));
@@ -80,13 +82,33 @@ async function main() {
       if (kind === 'profile' && !options.offline) assert.ok(JSON.stringify(tree).includes('已看 32 / 250'));
       if (kind === 'records' && !options.empty) assert.ok(JSON.stringify(tree).includes('看过《肖申克的救赎》，想看《霸王别姬》'));
       if (kind === 'records') {
+        const openTree = JSON.stringify(render(f.page.data));
+        assert.ok(openTree.includes('rx-hero-bg') && openTree.includes('rx-hero-shuffle') && openTree.includes('rx-profile-avatar') && !openTree.includes('rx-hero-date') && !openTree.includes('rx-me') && openTree.includes('journal-timeline') && (options.empty || (openTree.includes('journal-axis-node') && openTree.includes('journal-card-foot'))) && !openTree.includes('journal-summary-card') && !openTree.includes('moments-cover') && !openTree.includes('朋友圈'), 'open records: poster hero with shuffle + left-aligned circular avatar + side-rail timeline');
         const locked = fixture('records', { ...options, recordsLocked: true }); locked.page.onLoad(); locked.page.onShow(); await new Promise(resolve => setImmediate(resolve));
         const lockedTree = JSON.stringify(render(locked.page.data));
         assert.ok(lockedTree.includes('records-mask'), 'locked records shows the gray mask');
-        assert.ok(lockedTree.includes('像刷朋友圈一样') && lockedTree.includes('查看自己的每日标记'), 'locked records shows the slogan');
+        assert.ok(lockedTree.includes('按时间轴翻阅') && lockedTree.includes('属于你的标记手账'), 'locked records shows the slogan');
+        assert.ok(!lockedTree.includes('朋友圈'), 'locked records never mentions Moments');
         assert.ok(lockedTree.includes('期待上线'), 'locked records shows the wish-like button');
         assert.ok(lockedTree.includes('肖申克的救赎'), 'locked records keeps the demo feed underneath');
-        assert.ok(!JSON.stringify(render(f.page.data)).includes('records-mask'), 'open records has no mask');
+        assert.ok(!openTree.includes('records-mask'), 'open records has no mask');
+        // 第 5 条广告位：不足 4 条不挂，满 4 条后挂在第 4 条记录之后（第 5 槽位），加载完成加 is-ready，失败隐藏
+        if (!options.empty && !options.offline) {
+          const origRows = f.page.data.timelineRows;
+          f.page.setData({ showRecordsAd: true, recordsAdReady: false, 'adUnitIds.records_infeed_native': 'adunit-records' });
+          assert.equal(nodes(render(f.page.data)).filter(n => n.tag === 'wx-ad-custom').length, 0, 'under 4 rows: no records ad');
+          const fiveRows = [0, 1, 2, 3, 4].map(i => ({ ...origRows[0], id: 'r_' + i }));
+          f.page.setData({ timelineRows: fiveRows });
+          let entries = nodes(render(f.page.data)).filter(n => n.attr && (n.attr.class || '').includes('journal-entry'));
+          assert.equal(entries.length, 6, '5 records + 1 ad entry');
+          assert.ok((entries[4].attr.class || '').includes('journal-ad-entry'), 'ad sits at the 5th slot (after 4th record)');
+          assert.equal(nodes(entries[4]).find(n => n.tag === 'wx-ad-custom').attr.unitId, 'adunit-records');
+          f.page.onRecordsAdLoad();
+          assert.ok(nodes(render(f.page.data)).some(n => n.attr && (n.attr.class || '').includes('journal-ad-entry is-ready')));
+          f.page.onRecordsAdError();
+          assert.equal(nodes(render(f.page.data)).filter(n => n.tag === 'wx-ad-custom').length, 0, 'error hides records ad');
+          f.page.setData({ timelineRows: origRows });
+        }
         if (process.env.HUB_PREVIEW_DIR && !options.offline) {
           // 预览：带一次点赞迸发，页面加载时动画播放一遍
           locked.page.onWishLike(); locked.page.onWishLike(); locked.page.onWishLike();

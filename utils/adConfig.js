@@ -54,6 +54,8 @@ const adConfig = {
     // 已关闭：分类页与「我的」页暂不展示原生广告，减少打扰；如需恢复可在云端 app_config 打开
     discover_tab_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: false },
     profile_top_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: false },
+    // 「记录」页时间轴第 5 条（第 4 条记录之后）的原生模板广告位，云端 app_config 可单独关停
+    records_infeed_native: { unitId: 'adunit-0210c68397d60f88', type: 'native', enabled: true },
     // 已下线：40天数据 eCPM 仅 1.27、CTR 0.1%（占 52% 曝光却是垃圾流量），砍掉后整体 eCPM 显著上抬且改善体验
     movielist_infeed: { unitId: 'adunit-72684185bc7251e5', type: 'native', enabled: false },
     // 已下线：10月数据 Banner + 插屏合计仅 17 次曝光、收入 0，清理无效广告位减少打扰
