@@ -52,17 +52,18 @@ function harness() {
   const store = new Map();
   const ref = (collection, id) => ({ get: async () => ({ data: store.has(collection + '/' + id) ? { ...store.get(collection + '/' + id) } : null }),
     set: async ({ data }) => { store.set(collection + '/' + id, JSON.parse(JSON.stringify(data))); } });
-  const db = { collection: name => ({ doc: id => ref(name, id), field: () => ({ skip: () => ({ limit: () => ({ get: async () => ({ data: [
+  const db = { command: { in: list => ({ __in: list }) }, collection: name => ({ doc: id => ref(name, id), field: () => ({ skip: () => ({ limit: () => ({ get: async () => ({ data: [
     { _id: 'a', title: '霸王别姬', cover: 'cloud://env/a', ratingCount: 200000, memberOf: ['douban'] },
     { _id: 'b', title: '活着', cover: 'cloud://env/b', ratingCount: 200000, memberOf: ['douban'] }
   ] }) }) }) }), where: filter => {
     let offset = 0, limit = Infinity;
-    const query = { orderBy: () => query, skip: n => { offset = n; return query; }, limit: n => { limit = n; return query; },
-      get: async () => ({ data: [...store.entries()].filter(([key, row]) => key.startsWith(name + '/') && Object.entries(filter).every(([k, v]) => row[k] === v)).map(([, row]) => row).slice(offset, offset + limit) }) };
+    const query = { field: () => query, orderBy: () => query, skip: n => { offset = n; return query; }, limit: n => { limit = n; return query; },
+      get: async () => ({ data: [...store.entries()].filter(([key, row]) => key.startsWith(name + '/') && Object.entries(filter).every(([k, v]) => (v && v.__in ? v.__in.includes(row[k]) : row[k] === v))).map(([, row]) => row).slice(offset, offset + limit) }) };
     return query;
   } }), runTransaction: async fn => fn(db) };
   store.set('guess_puzzles/poster_' + puzzle.date, { ...puzzle, mode: 'poster' });
-  const stub = { init() {}, DYNAMIC_CURRENT_ENV: 'test', database: () => db, getWXContext: () => ({ OPENID: 'test-player' }) };
+  const stub = { init() {}, DYNAMIC_CURRENT_ENV: 'test', database: () => db, getWXContext: () => ({ OPENID: 'test-player' }),
+    getTempFileURL: async ({ fileList }) => ({ fileList: fileList.map(id => ({ fileID: id, tempFileURL: id.replace('cloud://', 'https://temp/') })) }) };
   const filename = path.resolve(__dirname, '../cloudfunctions/guessPoster/index.js');
   delete require.cache[filename];
   const load = Module._load;
@@ -460,4 +461,20 @@ test('cloud allows the prior three dates and rejects earlier puzzles and ranking
   for (const action of ['state', 'rank']) {
     assert.deepEqual(await main({ action, date: tooOld }), { success: false, error: '只能回看前 3 天的题' });
   }
+});
+
+test('leaderboard loads masked nicknames, converts cloud avatar URLs, and returns meAvatar', async () => {
+  const { main, store } = harness();
+  store.set('guess_records/p1_poster_' + puzzle.date, { openid: 'p1', mode: 'poster', date: puzzle.date, finished: true, score: 100, usedSeconds: 12, finishedAt: 1000 });
+  store.set('guess_records/p2_poster_' + puzzle.date, { openid: 'p2', mode: 'poster', date: puzzle.date, finished: true, score: 80, usedSeconds: 20, finishedAt: 2000 });
+  store.set('users/u1', { openid: 'p1', nickname: '牧羊少年', avatarUrl: 'cloud://env/avatars/p1.jpg' });
+  store.set('users/me', { openid: 'test-player', nickname: '小鹿', avatarUrl: 'cloud://env/avatars/me.jpg' });
+  const r = await main({ action: 'rank' });
+  assert.equal(r.success, true);
+  assert.equal(r.rows.length, 2);
+  assert.equal(r.rows[0].name, '牧**年');
+  assert.equal(r.rows[0].avatar, 'https://temp/env/avatars/p1.jpg');
+  assert.match(r.rows[1].name, /^影迷 #\d{4}$/);
+  assert.equal(r.rows[1].avatar, '');
+  assert.equal(r.meAvatar, 'https://temp/env/avatars/me.jpg');
 });

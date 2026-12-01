@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const rules = require('./logic');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
+const _ = db.command;
 const PUZZLES = 'guess_puzzles';
 const RECORDS = 'guess_records';
 const MODE = 'poster';
@@ -60,6 +61,34 @@ async function puzzleFor(date, slot = 1) {
   // Every caller adopts the first committed daily puzzle, even if the pool changed meanwhile.
   return commitPuzzle(puzzleId, buildPuzzle(movie, date, s));
 }
+// 与电影填词（submitGuess）保持一致：昵称脱敏 + 云存储头像转临时链接，未设资料的兜底为「影迷 #四位数」
+function maskNickname(n) {
+  const s = Array.from(String(n || '').trim());
+  if (!s.length) return '';
+  if (s.length <= 2) return s[0] + '*';
+  return s[0] + '*'.repeat(Math.min(s.length - 2, 3)) + s[s.length - 1];
+}
+async function profilesOf(openids) {
+  const out = new Map();
+  const ids = Array.from(new Set(openids.filter(Boolean)));
+  if (!ids.length) return out;
+  try {
+    const res = await db.collection('users').where({ openid: _.in(ids) })
+      .field({ openid: true, nickname: true, avatarUrl: true }).limit(100).get();
+    ((res && res.data) || []).forEach(u => {
+      if (!out.has(u.openid)) out.set(u.openid, { name: maskNickname(u.nickname), avatar: u.avatarUrl || '' });
+    });
+    const fileIds = Array.from(out.values()).map(p => p.avatar).filter(a => /^cloud:\/\//.test(a));
+    if (fileIds.length && typeof cloud.getTempFileURL === 'function') {
+      const t = await cloud.getTempFileURL({ fileList: fileIds });
+      const urlOf = new Map(((t && t.fileList) || []).map(f => [f.fileID, f.tempFileURL || '']));
+      out.forEach(p => { if (/^cloud:\/\//.test(p.avatar)) p.avatar = urlOf.get(p.avatar) || ''; });
+    }
+  } catch (e) {
+    console.warn('[guessPoster] 读排行榜头像昵称失败（照旧显示影迷编号）:', e && (e.errMsg || e.message));
+  }
+  return out;
+}
 async function leaderboard(date, openid) {
   const byUser = new Map();
   for (let offset = 0; ; offset += 100) {
@@ -75,14 +104,21 @@ async function leaderboard(date, openid) {
     if (res.data.length < 100) break;
   }
   const list = [...byUser.values()].sort((a, b) => b.score - a.score || a.seconds - b.seconds || a.finishedAt - b.finishedAt).slice(0, 20);
-  return list.map((r, i) => ({
-    rank: i + 1,
-    name: '影迷 #' + String(rules.hash(r.openid) % 10000).padStart(4, '0'),
-    score: r.score,
-    seconds: r.seconds,
-    solved: r.solved,
-    me: r.openid === openid
-  }));
+  const profiles = await profilesOf(list.map(r => r.openid).concat(openid));
+  const nameOf = id => (profiles.get(id) && profiles.get(id).name) || ('影迷 #' + String(rules.hash(id) % 10000).padStart(4, '0'));
+  const avatarOf = id => (profiles.get(id) && profiles.get(id).avatar) || '';
+  return {
+    rows: list.map((r, i) => ({
+      rank: i + 1,
+      name: nameOf(r.openid),
+      avatar: avatarOf(r.openid),
+      score: r.score,
+      seconds: r.seconds,
+      solved: r.solved,
+      me: r.openid === openid
+    })),
+    meAvatar: avatarOf(openid)
+  };
 }
 async function readDaySummary(openid, date, currentSlot, currentRecord, dailyPuzzles, now) {
   const slots = Array.from({ length: rules.DAILY_SLOTS }, (_, i) => i + 1);
@@ -133,7 +169,10 @@ exports.main = async (event = {}) => {
       }
       date = event.date;
     }
-    if (action === 'rank') return { success: true, date, today: todayStr, rows: await leaderboard(date, openid) };
+    if (action === 'rank') {
+      const board = await leaderboard(date, openid);
+      return { success: true, date, today: todayStr, rows: board.rows, meAvatar: board.meAvatar };
+    }
     if (event.practiceStep != null) throw new Error('测试切题已下线');
     const rawSlot = event.slot == null ? 1 : Number(event.slot);
     if (!Number.isInteger(rawSlot) || rawSlot < 1 || rawSlot > rules.DAILY_SLOTS) throw new Error('无效题号');

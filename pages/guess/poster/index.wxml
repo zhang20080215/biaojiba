@@ -138,7 +138,7 @@
           <text class="c-time">{{item.timeText}}</text><text class="c-score">{{item.score}}</text>
         </view>
       </block>
-      <view wx:if="{{!rankedMe}}" class="rank-row me off"><view class="c-no"><text class="badge">—</text></view><view class="c-player"><image class="rank-avatar" src="/images/default-avatar.svg" mode="aspectFill" /><text class="rank-name">我</text></view><text class="c-off">未上榜</text></view>
+      <view wx:if="{{!rankedMe}}" class="rank-row me off"><view class="c-no"><text class="badge">—</text></view><view class="c-player"><image class="rank-avatar" src="{{meAvatar || '/images/default-avatar.svg'}}" mode="aspectFill" /><text class="rank-name">我</text></view><text class="c-off">未上榜</text></view>
     </view>
 
     <view wx:if="{{preloadCovers && preloadCovers.length}}" class="preload-covers" aria-hidden="true">

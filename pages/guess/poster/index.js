@@ -61,7 +61,7 @@ const buildMockSpots = (seedText, mine) => {
 Page({
   data: { showSpots: false, spotsLoading: false, spotsDemo: false, spotPoints: [], spotTotal: 0, mySpot: null, showSpotGuide: true, spotX: 50, spotY: 45, spotSize: 26, testSwitch: false, slot: 1, dailySlots: 3, slotStatuses: [{ slot: 1, finished: false, score: 0 }, { slot: 2, finished: false, score: 0 }, { slot: 3, finished: false, score: 0 }], nextUnsolvedSlot: 0, allFinished: false, preloadCovers: [], loading: true, error: '', busy: false, date: '', today: '', selectedDate: '', dateShort: '', dayOffset: 0, atOldest: false, maxPastDays: MAX_PAST_DAYS, cover: '', length: 0, score: 100,
     tiles: [], cells: [], hintCells: [], verdict: '', input: '', focus: false, revealed: [], hints: {}, revealCredits: 1, hintCredits: 1, enhanceCredits: 1, enhanceCount: 0,
-    finished: false, wrongCount: 0, elapsed: 0, timeText: '0:00', rows: [], rankedMe: false, imageFailed: false },
+    finished: false, wrongCount: 0, elapsed: 0, timeText: '0:00', rows: [], rankedMe: false, meAvatar: '', imageFailed: false },
   onLoad() {
     // TEMP: only developer/experience builds expose the switch; remove before release.
     try { this.setData({ testSwitch: wx.getAccountInfoSync().miniProgram.envVersion !== 'release' }); } catch (e) {}
@@ -329,7 +329,7 @@ Page({
       preloadCovers: [],
       loading: true, finished: false, input: '', title: '', director: '', year: '',
       showSpots: false, spotsDemo: false, spotPoints: [], spotTotal: 0, mySpot: null,
-      rows: [], rankedMe: false, imageFailed: false, elapsed: 0, timeText: '0:00'
+      rows: [], rankedMe: false, meAvatar: '', imageFailed: false, elapsed: 0, timeText: '0:00'
     });
     await this.load();
   },
@@ -399,7 +399,7 @@ Page({
   async loadRank() {
     try {
       const r = await this._call({ action: 'rank' });
-      if (this._alive) this.setData({ rankedMe: r.rows.some(row => row.me), rows: r.rows.map(row => ({ ...row, timeText: clock(row.seconds) })) });
+      if (this._alive) this.setData({ rankedMe: r.rows.some(row => row.me), meAvatar: r.meAvatar || '', rows: r.rows.map(row => ({ ...row, timeText: clock(row.seconds) })) });
     } catch (e) { wx.showToast({ title: '排行榜加载失败，请重试', icon: 'none' }); }
   },
   onRank() { this.setData({ showRank: !this.data.showRank }); if (this.data.showRank) this.loadRank(); },
