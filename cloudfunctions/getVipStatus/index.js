@@ -95,7 +95,10 @@ exports.main = async (event, context) => {
     const notFound = /not exist|document.*not.*found|-501001|-502005/i.test(msg)
     if (!notFound) {
       console.error('[getVipStatus] 查询失败', msg)
+      // 真正的数据库/网络异常绝不返回 success: true，否则前端 utils/adFree.js 会把
+      // 已开通会员的本地缓存当作「可信的非会员结果」误撤销。
+      return { success: false, openid, isVip: false, serverTime, reason: 'error' }
     }
-    return { success: true, openid, isVip: false, serverTime, reason: notFound ? 'not_found' : 'error' }
+    return { success: true, openid, isVip: false, serverTime, reason: 'not_found' }
   }
 }

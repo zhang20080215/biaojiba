@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
+<title>影评人骂成30分，观众却给80分？</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #FFFFFF;
+    color: #1A1A1A;
+    font-family: system-ui, sans-serif;
+  }
+
+  #root {
+    position: relative;
+    width: 1080px;
+    height: 1920px;
+    background: #FFFFFF;
+    background-image: radial-gradient(#E5E2D9 1.5px, transparent 1.5px);
+    background-size: 36px 36px;
+    overflow: hidden;
+  }
+
+  .clip {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1920px;
+    padding: 130px 76px 280px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Hand-drawn highlighter span */
+  .hl {
+    position: relative;
+    display: inline-block;
+    isolation: isolate;
+    z-index: 1;
+    padding: 0 10px;
+  }
+  .hl-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6px;
+    height: 44%;
+    border-radius: 10px;
+    z-index: -1;
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+  .hl-yellow { background: #F9E79F; }
+  .hl-pink   { background: #FADBD8; }
+  .hl-blue   { background: #A8D4F0; }
+
+  .sketch-card {
+    background: #FFFFFF;
+    border: 5px solid #1A1A1A;
+    border-radius: 34px 28px 36px 30px / 30px 36px 28px 34px;
+    box-shadow: 10px 10px 0 #1A1A1A;
+  }
+
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 32px;
+    border: 4px solid #1A1A1A;
+    border-radius: 999px;
+    background: #FAFAFA;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 2px;
+  }
+
+  .hero-title {
+    font-size: 82px;
+    font-weight: 900;
+    line-height: 1.28;
+    text-align: center;
+    letter-spacing: -1px;
+  }
+
+  .sub-title {
+    font-size: 40px;
+    font-weight: 700;
+    color: #4A4A4A;
+    text-align: center;
+    margin-top: 24px;
+    line-height: 1.45;
+  }
+
+  /* Scene 1: Split VS */
+  .vs-stage {
+    position: relative;
+    width: 100%;
+    height: 620px;
+    margin-top: 66px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .vs-card {
+    width: 410px;
+    padding: 48px 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    text-align: center;
+  }
+  .vs-emoji { font-size: 108px; line-height: 1; }
+  .vs-role { font-size: 34px; font-weight: 800; color: #333; }
+  .vs-score { font-size: 104px; font-weight: 900; line-height: 1; }
+  .vs-score.red { color: #D93829; }
+  .vs-score.amber { color: #D68910; }
+  .vs-verdict {
+    font-size: 28px;
+    font-weight: 800;
+    padding: 10px 24px;
+    border-radius: 999px;
+    border: 3px solid #1A1A1A;
+  }
+  .crack-svg {
+    position: absolute;
+    left: 50%;
+    top: 20px;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 580px;
+    pointer-events: none;
+  }
+  .q-badge {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 128px;
+    height: 128px;
+    border-radius: 50%;
+    background: #F9E79F;
+    border: 6px solid #1A1A1A;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 74px;
+    font-weight: 900;
+    box-shadow: 8px 8px 0 #1A1A1A;
+  }
+
+  /* Scene 2: Two-column breakdown */
+  .col-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    margin-top: 52px;
+  }
+  .col-card {
+    padding: 38px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .col-head { font-size: 40px; font-weight: 900; display: flex; align-items: center; gap: 12px; }
+  .col-line { font-size: 31px; line-height: 1.5; color: #333; font-weight: 600; }
+
+  .example-stack {
+    width: 100%;
+    margin-top: 38px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .ex-row { padding: 26px 34px; display: flex; flex-direction: column; gap: 16px; }
+  .ex-title { font-size: 34px; font-weight: 900; display: flex; justify-content: space-between; }
+  .bar-pair { display: flex; flex-direction: column; gap: 12px; }
+  .bar-item { display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 800; }
+  .bar-track {
+    flex: 1;
+    height: 26px;
+    border: 3px solid #1A1A1A;
+    border-radius: 999px;
+    background: #F4F4F0;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 999px; transform-origin: left center; transform: scaleX(0); }
+
+  /* Scene 3: Concrete Venom 4-platform showcase */
+  .hub-wrap {
+    width: 100%;
+    margin-top: 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 34px;
+  }
+  .search-box {
+    width: 780px;
+    height: 108px;
+    padding: 0 36px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-size: 40px;
+    font-weight: 900;
+    background: #FFFFFF;
+  }
+  .cursor-blink { display: inline-block; width: 5px; height: 44px; background: #1A1A1A; margin-left: 4px; }
+  .score-grid { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .score-tile {
+    padding: 34px 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .score-tile.blue   { background: #EBF5FB; }
+  .score-tile.pink   { background: #FDEDEC; }
+  .score-tile.yellow { background: #FEF9E7; }
+  .st-name { font-size: 33px; font-weight: 800; color: #333; }
+  .st-val  { font-size: 76px; font-weight: 900; color: #1A1A1A; line-height: 1; }
+  .st-val.low  { color: #D93829; }
+  .st-val.high { color: #2E7D32; }
+  .st-note { font-size: 26px; color: #555; font-weight: 700; }
+
+  .conclusion-banner {
+    width: 100%;
+    margin-top: 34px;
+    padding: 28px 34px;
+    background: #F9E79F;
+    border: 5px solid #1A1A1A;
+    border-radius: 26px;
+    box-shadow: 8px 8px 0 #1A1A1A;
+    font-size: 36px;
+    font-weight: 900;
+    text-align: center;
+  }
+
+  /* Scene 4: Ending CTA */
+  .brand-phone {
+    width: 560px;
+    padding: 50px 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    margin-bottom: 54px;
+  }
+  .brand-search {
+    width: 100%;
+    padding: 22px 28px;
+    border: 4px solid #1A1A1A;
+    border-radius: 20px;
+    font-size: 46px;
+    font-weight: 900;
+    text-align: center;
+    background: #FEF9E7;
+  }
+
+  /* Pixel-perfect horizontally centered bottom subtitle dock (NO .clip class!) */
+  .caption-dock {
+    position: absolute;
+    left: 0;
+    bottom: 145px;
+    width: 1080px;
+    padding: 0 72px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: none;
+    z-index: 50;
+  }
+  .caption-pill {
+    background: rgba(24, 24, 24, 0.92);
+    color: #FFFFFF;
+    padding: 18px 36px;
+    border-radius: 20px;
+    font-size: 38px;
+    font-weight: 800;
+    line-height: 1.35;
+    text-align: center;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="root" data-width="1080" data-height="1920">
+
+  <!-- WARM LO-FI BGM BED + 4 SNAPPY VOICEOVER CLIPS + POP SFX -->
+  <audio id="bgm-bed" src="./assets/bgm.wav" data-start="0" data-duration="28.3" data-volume="0.24"></audio>
+
+  <audio id="vo-s1" src="./assets/s1.mp3" data-start="0.12" data-duration="4.59" data-volume="1.05"></audio>
+  <audio id="vo-s2" src="./assets/s2.mp3" data-start="4.85" data-duration="7.24" data-volume="1.05"></audio>
+  <audio id="vo-s3" src="./assets/s3.mp3" data-start="12.23" data-duration="10.55" data-volume="1.05"></audio>
+  <audio id="vo-s4" src="./assets/s4.mp3" data-start="22.92" data-duration="5.3" data-volume="1.05"></audio>
+
+  <audio id="sfx-1" src="./assets/sfx-pop.wav" data-start="0.15" data-duration="0.08" data-volume="0.7"></audio>
+  <audio id="sfx-2" src="./assets/sfx-pop.wav" data-start="4.82" data-duration="0.08" data-volume="0.65"></audio>
+  <audio id="sfx-3" src="./assets/sfx-pop.wav" data-start="12.2" data-duration="0.08" data-volume="0.7"></audio>
+  <audio id="sfx-4" src="./assets/sfx-pop.wav" data-start="22.88" data-duration="0.08" data-volume="0.65"></audio>
+
+  <!-- SCENE 1: 0.00s -> 4.82s (HOOK WITH REAL 30% vs 80% CLASH) -->
+  <section id="scene1" class="clip" data-start="0" data-duration="4.82">
+    <div id="s1-tag" class="pill-tag" style="margin-bottom:40px;">🎬 选片避雷</div>
+    <h1 id="s1-title" class="hero-title">
+      影评人骂成<span class="hl">30分<span id="hl-1" class="hl-bar hl-pink"></span></span>，<br/>
+      观众却打<span class="hl">80分<span id="hl-2" class="hl-bar hl-yellow"></span></span>？
+    </h1>
+    <p id="s1-sub" class="sub-title">同一部电影，俩分能差出 50 分，到底信谁？</p>
+
+    <div class="vs-stage">
+      <div id="vs-left" class="sketch-card vs-card" style="background:#FDEDEC;">
+        <div class="vs-emoji">🍅</div>
+        <div class="vs-role">影评人 · 专业分</div>
+        <div class="vs-score red">30%</div>
+        <div class="vs-verdict" style="background:#FFF;">👎 集体差评</div>
+      </div>
+
+      <svg id="crack-svg" class="crack-svg" viewBox="0 0 120 580" fill="none">
+        <path d="M60 10 L35 120 L85 220 L40 340 L82 450 L55 570" stroke="#1A1A1A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14 10"/>
+      </svg>
+      <div id="vs-q" class="q-badge">？</div>
+
+      <div id="vs-right" class="sketch-card vs-card" style="background:#FEF9E7;">
+        <div class="vs-emoji">🍿</div>
+        <div class="vs-role">普通观众 · 爆米花</div>
+        <div class="vs-score amber">80%</div>
+        <div class="vs-verdict" style="background:#FFF;">👍 看得超爽</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: 4.80s -> 12.20s (TRUTH BREAKDOWN) -->
+  <section id="scene2" class="clip" data-start="4.8" data-duration="7.4">
+    <div class="pill-tag" style="margin-bottom:32px;">💡 一句话看懂</div>
+    <h2 id="s2-title" class="hero-title" style="font-size:68px;">
+      烂番茄<span class="hl">两个分<span id="hl-3" class="hl-bar hl-yellow"></span></span>，不是一回事
+    </h2>
+
+    <div class="col-grid">
+      <div id="col-left" class="sketch-card col-card" style="background:#FDEDEC;">
+        <div class="col-head">🍅 专业分</div>
+        <div class="col-line">• 影评人打分</div>
+        <div class="col-line">• 看导演炫技、叙事表达</div>
+      </div>
+      <div id="col-right" class="sketch-card col-card" style="background:#FEF9E7;">
+        <div class="col-head">🍿 观众分</div>
+        <div class="col-line">• 普通观众打分</div>
+        <div class="col-line">• 只管这俩小时爽不爽</div>
+      </div>
+    </div>
+
+    <div class="example-stack">
+      <div id="ex-1" class="sketch-card ex-row">
+        <div class="ex-title"><span>🎞️ 文艺片</span><span style="color:#666;">适合一个人静静看</span></div>
+        <div class="bar-pair">
+          <div class="bar-item"><span>🍅 专业</span><div class="bar-track"><div id="bar-1a" class="bar-fill" style="width:94%;background:#E04B3E;"></div></div><span>94%</span></div>
+          <div class="bar-item"><span>🍿 观众</span><div class="bar-track"><div id="bar-1b" class="bar-fill" style="width:56%;background:#E6A23C;"></div></div><span>56%</span></div>
+        </div>
+      </div>
+
+      <div id="ex-2" class="sketch-card ex-row">
+        <div class="ex-title"><span>💥 爆米花大片</span><span style="color:#666;">周末解压直接冲</span></div>
+        <div class="bar-pair">
+          <div class="bar-item"><span>🍅 专业</span><div class="bar-track"><div id="bar-2a" class="bar-fill" style="width:30%;background:#E04B3E;"></div></div><span>30%</span></div>
+          <div class="bar-item"><span>🍿 观众</span><div class="bar-track"><div id="bar-2b" class="bar-fill" style="width:80%;background:#E6A23C;"></div></div><span>80%</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 3: 12.18s -> 22.88s (REAL CASE: VENOM 2018) -->
+  <section id="scene3" class="clip" data-start="12.18" data-duration="10.7">
+    <div class="pill-tag" style="margin-bottom:28px;">✅ 真实案例</div>
+    <h2 id="s3-title" class="hero-title" style="font-size:64px;white-space:nowrap;">
+      一个片名，<span class="hl">4 个平台<span id="hl-4" class="hl-bar hl-blue"></span></span>一次看全
+    </h2>
+    <p class="sub-title" style="margin-top:16px;">拿《毒液》一查，专业与观众直接劈叉</p>
+
+    <div class="hub-wrap">
+      <div id="search-bar" class="sketch-card search-box">
+        <span>🔍</span>
+        <span>毒液：致命守护者</span>
+        <span class="cursor-blink"></span>
+      </div>
+
+      <div class="score-grid">
+        <div id="tile-3" class="sketch-card score-tile pink">
+          <div class="st-name">「🍅 烂番茄·专业」</div>
+          <div class="st-val low">30%</div>
+          <div class="st-note">影评人集体吐槽</div>
+        </div>
+        <div id="tile-4" class="sketch-card score-tile yellow">
+          <div class="st-name">「🍿 烂番茄·观众」</div>
+          <div class="st-val high">80%</div>
+          <div class="st-note">普通人看得超爽</div>
+        </div>
+        <div id="tile-1" class="sketch-card score-tile blue">
+          <div class="st-name">「豆瓣」</div>
+          <div class="st-val">7.2</div>
+          <div class="st-note">国内口碑还不错</div>
+        </div>
+        <div id="tile-2" class="sketch-card score-tile" style="background:#F7F7F5;">
+          <div class="st-name">「IMDb」</div>
+          <div class="st-val">6.6</div>
+          <div class="st-note">全球影迷及格线</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="s3-banner" class="conclusion-banner">
+      4 个分一起扫，一眼看懂适不适合你 ✨
+    </div>
+  </section>
+
+  <!-- SCENE 4: 22.85s -> 28.30s (ENDING DISCUSSION) -->
+  <section id="scene4" class="clip" data-start="22.85" data-duration="5.45">
+    <div id="s4-card" class="sketch-card brand-phone">
+      <div style="font-size:32px;font-weight:800;color:#555;">🎬 全平台电影评分查询</div>
+      <div class="brand-search">🔍 标记吧小程序</div>
+      <div style="font-size:28px;font-weight:700;color:#666;">豆瓣 · IMDb · 烂番茄双分 一搜就有</div>
+    </div>
+
+    <h2 id="s4-title" class="hero-title" style="font-size:74px;">
+      俩分打架的时候<br/>
+      你一般<span class="hl">听谁的<span id="hl-5" class="hl-bar hl-yellow"></span></span>？
+    </h2>
+    <p id="s4-sub" class="sub-title" style="margin-top:34px;">评论区聊聊你踩过最离谱的雷 <span id="s4-hand" style="display:inline-block;">👇</span></p>
+  </section>
+
+  <!-- CENTERED SHORT-PHRASE SUBTITLES (NO .clip CLASS!) -->
+  <div id="cap-1a" class="caption-dock" data-start="0.12" data-duration="2.2">
+    <div class="caption-pill">影评人骂成 30 分的大烂片</div>
+  </div>
+  <div id="cap-1b" class="caption-dock" data-start="2.32" data-duration="2.39">
+    <div class="caption-pill">观众却打出 80 分高分，到底信谁？</div>
+  </div>
+  <div id="cap-2a" class="caption-dock" data-start="4.85" data-duration="3.1">
+    <div class="caption-pill">其实烂番茄两个分，压根不是一回事</div>
+  </div>
+  <div id="cap-2b" class="caption-dock" data-start="7.95" data-duration="4.14">
+    <div class="caption-pill">专业分看导演炫技，观众分只管爽不爽</div>
+  </div>
+  <div id="cap-3a" class="caption-dock" data-start="12.23" data-duration="2.6">
+    <div class="caption-pill">就像《毒液》，影评人只给 30%</div>
+  </div>
+  <div id="cap-3b" class="caption-dock" data-start="14.83" data-duration="2.6">
+    <div class="caption-pill">但观众看得超爽，直接给了 80%</div>
+  </div>
+  <div id="cap-3c" class="caption-dock" data-start="17.43" data-duration="5.35">
+    <div class="caption-pill">豆瓣、IMDb、烂番茄一起扫，分差一看就懂</div>
+  </div>
+  <div id="cap-4" class="caption-dock" data-start="22.92" data-duration="5.3">
+    <div class="caption-pill">这对比是在标记吧小程序查的，俩分打架你听谁的？</div>
+  </div>
+
+</div>
+
+<script src="./assets/gsap.min.js"></script>
+<script>
+  const tl = gsap.timeline({ paused: true });
+
+  // Scene 1 (0s - 4.82s)
+  tl.from("#s1-tag", { opacity: 0, y: -24, duration: 0.25, ease: "back.out(1.7)" }, 0.02);
+  tl.from("#s1-title", { opacity: 0, y: 28, scale: 0.94, duration: 0.32, ease: "power3.out" }, 0.08);
+  tl.to("#hl-1", { scaleX: 1, duration: 0.25, ease: "power2.out" }, 0.35);
+  tl.to("#hl-2", { scaleX: 1, duration: 0.25, ease: "power2.out" }, 0.55);
+  tl.from("#s1-sub", { opacity: 0, y: 16, duration: 0.28 }, 0.65);
+  tl.from("#vs-left", { opacity: 0, x: -110, rotation: -5, duration: 0.4, ease: "back.out(1.5)" }, 0.8);
+  tl.from("#vs-right", { opacity: 0, x: 110, rotation: 5, duration: 0.4, ease: "back.out(1.5)" }, 1.1);
+  tl.from("#crack-svg", { opacity: 0, scaleY: 0, transformOrigin: "top center", duration: 0.32, ease: "power2.out" }, 1.35);
+  tl.from("#vs-q", { opacity: 0, scale: 0, rotation: -18, duration: 0.38, ease: "back.out(2)" }, 1.5);
+  tl.to("#vs-q", { scale: 1.12, duration: 0.35, yoyo: true, repeat: 5, ease: "sine.inOut" }, 2.0);
+  tl.to("#scene1", { opacity: 0, scale: 0.96, duration: 0.2, ease: "power2.in" }, 4.6);
+
+  // Scene 2 (4.80s - 12.20s)
+  tl.from("#s2-title", { opacity: 0, y: 28, duration: 0.3, ease: "power3.out" }, 4.85);
+  tl.to("#hl-3", { scaleX: 1, duration: 0.3, ease: "power2.out" }, 5.1);
+  tl.from("#col-left", { opacity: 0, x: -70, duration: 0.36, ease: "back.out(1.4)" }, 5.35);
+  tl.from("#col-right", { opacity: 0, x: 70, duration: 0.36, ease: "back.out(1.4)" }, 5.65);
+  tl.from("#ex-1", { opacity: 0, y: 38, duration: 0.36, ease: "power3.out" }, 7.5);
+  tl.to("#bar-1a", { scaleX: 1, duration: 0.45, ease: "power2.out" }, 7.8);
+  tl.to("#bar-1b", { scaleX: 1, duration: 0.45, ease: "power2.out" }, 8.0);
+  tl.from("#ex-2", { opacity: 0, y: 38, duration: 0.36, ease: "power3.out" }, 9.2);
+  tl.to("#bar-2a", { scaleX: 1, duration: 0.45, ease: "power2.out" }, 9.5);
+  tl.to("#bar-2b", { scaleX: 1, duration: 0.45, ease: "power2.out" }, 9.7);
+  tl.to("#ex-2", { scale: 1.03, duration: 0.3, yoyo: true, repeat: 1, ease: "sine.inOut" }, 10.7);
+  tl.to("#scene2", { opacity: 0, scale: 0.96, duration: 0.2, ease: "power2.in" }, 11.98);
+
+  // Scene 3 (12.18s - 22.88s) — continuous kinetic beats synced to Venom VO!
+  tl.from("#s3-title", { opacity: 0, y: 28, duration: 0.3, ease: "power3.out" }, 12.22);
+  tl.to("#hl-4", { scaleX: 1, duration: 0.3, ease: "power2.out" }, 12.48);
+  tl.from("#search-bar", { opacity: 0, scale: 0.88, duration: 0.35, ease: "back.out(1.6)" }, 12.7);
+  tl.from("#tile-3", { opacity: 0, y: 36, scale: 0.88, duration: 0.38, ease: "back.out(1.7)" }, 13.6);
+  tl.from("#tile-4", { opacity: 0, y: 36, scale: 0.88, duration: 0.38, ease: "back.out(1.7)" }, 15.1);
+  tl.from("#tile-1", { opacity: 0, y: 36, scale: 0.88, duration: 0.35, ease: "back.out(1.6)" }, 17.5);
+  tl.from("#tile-2", { opacity: 0, y: 36, scale: 0.88, duration: 0.35, ease: "back.out(1.6)" }, 18.2);
+  tl.from("#s3-banner", { opacity: 0, y: 30, scale: 0.94, duration: 0.4, ease: "back.out(1.5)" }, 19.6);
+  // Active highlight pulse on the 2 clashing Venom cards so screen stays alive!
+  tl.to("#tile-3", { scale: 1.05, duration: 0.28, yoyo: true, repeat: 1, ease: "sine.inOut" }, 20.5);
+  tl.to("#tile-4", { scale: 1.05, duration: 0.28, yoyo: true, repeat: 1, ease: "sine.inOut" }, 21.1);
+  tl.to("#scene3", { opacity: 0, scale: 0.96, duration: 0.2, ease: "power2.in" }, 22.66);
+
+  // Scene 4 (22.85s - 27.14s)
+  tl.from("#s4-card", { opacity: 0, y: -32, scale: 0.92, duration: 0.4, ease: "back.out(1.6)" }, 22.9);
+  tl.from("#s4-title", { opacity: 0, y: 30, duration: 0.36, ease: "power3.out" }, 23.35);
+  tl.to("#hl-5", { scaleX: 1, duration: 0.35, ease: "power2.out" }, 23.75);
+  tl.from("#s4-sub", { opacity: 0, y: 18, duration: 0.35 }, 24.1);
+  tl.to("#s4-hand", { y: 12, duration: 0.35, yoyo: true, repeat: 5, ease: "sine.inOut" }, 24.4);
+  tl.to("#s4-card", { y: -8, duration: 1.2, yoyo: true, repeat: 1, ease: "sine.inOut" }, 24.0);
+
+  window.__timelines = window.__timelines || {};
+  window.__timelines["root"] = tl;
+</script>
+</body>
+</html>

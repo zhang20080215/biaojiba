@@ -248,9 +248,9 @@ page {
   position: fixed;
   left: 0; right: 0; bottom: 0;
   z-index: 50;
-  padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
-  background: rgba(251, 247, 239, 0.94);
-  box-shadow: 0 -8rpx 24rpx rgba(42, 38, 32, 0.06);
+  padding: 18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 252, 245, 0.96);
+  border-top: 1rpx solid rgba(45, 45, 43, 0.08);
   box-sizing: border-box;
 }
 .action-row {
@@ -258,47 +258,57 @@ page {
   align-items: center;
   gap: 18rpx;
 }
-.action-row .save-btn {
-  flex: 1.35;
-}
 .share-friend-btn {
   flex: 1;
+  width: auto !important;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 92rpx;
+  height: 88rpx;
   border-radius: 999rpx;
   background: #FFFFFF;
-  color: #6B532A;
-  border: 2rpx solid rgba(184, 135, 59, 0.45);
+  color: #4A4942;
+  border: 1.5rpx solid #DDD6C5;
   font-size: 28rpx;
   font-weight: 600;
+  line-height: 1;
   margin: 0;
   padding: 0 20rpx;
+  box-sizing: border-box;
 }
 .share-friend-btn::after { border: none; }
 .share-friend-btn[disabled] { opacity: 0.45; }
 .save-btn {
+  flex: 1.35;
+  width: auto !important;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 92rpx;
+  height: 88rpx;
   line-height: 1;
-  border-radius: 26rpx;
-  background: #1A1A1A;
+  margin: 0;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 999rpx;
+  background: #2D2D2B;
   color: #FFFFFF;
-  font-size: 30rpx;
-  font-weight: 800;
-  box-shadow: 0 14rpx 30rpx rgba(0, 0, 0, 0.2);
+  font-size: 28rpx;
+  font-weight: 600;
+  box-shadow: 0 6rpx 16rpx rgba(45, 45, 43, 0.16);
 }
+.save-btn::after { border: none; }
 .save-btn[disabled] {
-  opacity: 0.55;
+  opacity: 0.35;
   color: #FFFFFF;
-  background: #1A1A1A;
+  background: #2D2D2B;
+  box-shadow: none;
 }
 .save-sub {
   display: block;
-  margin-top: 12rpx;
+  margin-top: 14rpx;
   text-align: center;
   font-size: 22rpx;
   color: #9A9184;

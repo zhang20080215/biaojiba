@@ -21,5 +21,11 @@
       {{isGenerating ? '保存中…' : (ready ? '保存到相册' : '生成中…')}}
     </button>
     <text wx:if="{{needRewardedAd && ready}}" class="save-sub">需观看广告后保存</text>
+    <!-- Pro 会员引导：常驻，不弹窗。样式在 app.wxss，可见性由 rewardedSaveGate 下发 -->
+    <navigator class="vip-inline" wx:if="{{needRewardedAd && ready && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+      <text class="vip-inline-icon">◈</text>
+      <text class="vip-inline-text">开通 Pro 会员，保存不用看视频</text>
+      <text class="vip-inline-arrow">›</text>
+    </navigator>
   </view>
 </view>

@@ -239,6 +239,12 @@ const MTIME_POSTER_FALLBACKS = {
     placeholderPath: '/mt/2014/02/22/231009.69409770_o.jpg',
     posterUrl: 'https://www.bjiff.com/da/dag_dsyjbjgjdyj/bjzy/zyypjs/dyws/202111/W020211105428910657576.png'
   },
+  // 时光网旧图床已返回 403；替代图来自 IMDb tt2852400 官方中文海报。
+  '197840': {
+    titleEn: 'A Touch Of Sin', year: 2013,
+    placeholderPath: '/mt/2013/05/15/112936.46917035_o.jpg',
+    posterUrl: 'https://m.media-amazon.com/images/M/MV5BOTlmMTJjOWUtZmIxNS00ZTJkLWI3NzktODc0NWNmYjNmMzg4XkEyXkFqcGc@._V1_SX600.jpg'
+  },
   '23693': {
     titleEn: 'Paprika', year: 1991,
     placeholderPath: '/mt/2014/02/23/012437.96096376_o.jpg',

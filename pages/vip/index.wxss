@@ -1,0 +1,175 @@
+/* 去广告会员购买页。跟随全局主题色变量（styles/theme.wxss），已开通态保留暖金辨识 */
+
+page { background: #FFFCF5; }
+
+.page { min-height: 100vh; padding: 24rpx 24rpx 200rpx; box-sizing: border-box; background: #FFFCF5; }
+
+/* —— 状态卡 */
+.hero {
+  position: relative;
+  background: linear-gradient(135deg, var(--brand-tint) 0%, var(--brand-hero) 100%);
+  border-radius: 24rpx; padding: 40rpx 32rpx;
+}
+.hero.on { background: linear-gradient(135deg, #FEEFBF 0%, #F8F3E7 100%); }
+.hero-title-row { display: flex; align-items: center; gap: 12rpx; }
+.hero-crown { width: 44rpx; height: 44rpx; }
+.hero-title { display: block; font-size: 40rpx; font-weight: 700; color: var(--hero-ink); }
+.hero.on .hero-title { color: #2D2D2B; }
+.hero-sub { display: block; margin-top: 14rpx; font-size: 26rpx; color: var(--hero-soft); line-height: 1.5; }
+.hero.on .hero-sub { color: #6B6A62; }
+.hero-badge {
+  position: absolute; right: 32rpx; top: 36rpx;
+  padding: 6rpx 20rpx; border-radius: 999rpx;
+  background: var(--brand-accent); color: #fff; font-size: 22rpx;
+}
+.hero-badge.pop { animation: badge-pop 0.6s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes badge-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+/* 开通成功时状态卡轻轻鼓一下，配合横幅把注意力拉到这里 */
+.hero.pulse { animation: hero-pulse 0.9s ease-out; }
+@keyframes hero-pulse { 0% { transform: scale(1); } 30% { transform: scale(1.025); box-shadow: 0 8rpx 32rpx rgba(185,142,86,0.25); } 100% { transform: scale(1); } }
+
+/* —— 到期日翻牌：每个数字是一扇窗，窗后是 0~9 两轮的竖条，靠 translateY 滚到目标 */
+.hero-expire { display: flex; align-items: center; margin-top: 16rpx; }
+.hero-expire-label { font-size: 26rpx; color: #6B6A62; margin-right: 12rpx; }
+.date-roll { display: inline-flex; align-items: center; }
+.roll-cell {
+  width: 30rpx; height: 48rpx; overflow: hidden; position: relative;
+  margin: 0 1rpx;
+}
+.roll-strip {
+  position: absolute; left: 0; top: 0; width: 100%;
+  display: flex; flex-direction: column;
+  will-change: transform;
+}
+/* 只有 rolling 时带过渡：首屏摆好和动画结束后的归位都不能有动画 */
+.roll-strip.anim { transition: transform 1s cubic-bezier(.22,.9,.3,1); }
+.roll-d {
+  display: block; height: 48rpx; line-height: 48rpx; text-align: center;
+  font-size: 36rpx; font-weight: 700; color: #2D2D2B;
+  font-variant-numeric: tabular-nums;
+}
+.roll-sep { font-size: 36rpx; font-weight: 700; color: #A7A498; margin: 0 4rpx; line-height: 48rpx; }
+
+/* —— 成功横幅 */
+.success {
+  display: flex; align-items: center;
+  margin-bottom: 20rpx; padding: 24rpx 28rpx;
+  background: var(--brand-accent); color: #fff; border-radius: 20rpx;
+  box-shadow: 0 8rpx 24rpx rgba(45, 45, 43, 0.16);
+  animation: success-in 0.45s cubic-bezier(.2,.9,.3,1.2) both;
+}
+@keyframes success-in { from { transform: translateY(-24rpx); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.success-icon {
+  width: 56rpx; height: 56rpx; border-radius: 50%; margin-right: 20rpx; flex-shrink: 0;
+  background: rgba(255,255,255,0.22); text-align: center; line-height: 56rpx;
+  font-size: 32rpx; font-weight: 700;
+}
+.success-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.success-title { font-size: 30rpx; font-weight: 700; }
+.success-sub { font-size: 24rpx; opacity: 0.9; margin-top: 4rpx; }
+.success-delta {
+  flex-shrink: 0; margin-left: 16rpx; padding: 6rpx 16rpx; border-radius: 999rpx;
+  background: #FEEFBF; color: #8A6D2F; font-size: 26rpx; font-weight: 700;
+  animation: delta-pop 0.5s 0.25s cubic-bezier(.2,1.4,.4,1) both;
+}
+@keyframes delta-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* —— 通用卡片 */
+.card {
+  margin-top: 24rpx; background: #fff; border-radius: 20rpx; padding: 32rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+}
+.card-title { font-size: 30rpx; font-weight: 700; color: #2D2D2B; margin-bottom: 20rpx; }
+
+.right { display: flex; margin-top: 14rpx; font-size: 26rpx; color: #6B6A62; line-height: 1.6; }
+.right-dot { color: var(--brand-accent); margin-right: 12rpx; font-weight: 700; }
+
+.story {
+  margin-top: 26rpx; padding-top: 22rpx;
+  border-top: 2rpx solid #F2EFE6;
+}
+.story-title { font-size: 24rpx; font-weight: 600; color: var(--brand-accent); margin-bottom: 10rpx; }
+.story-p { font-size: 25rpx; color: #6B6A62; line-height: 1.75; }
+.story-p + .story-p { margin-top: 12rpx; }
+
+/* —— 套餐：横排两张，选中描边加深 */
+.skus { display: flex; }
+/* 三档并排（天卡/年卡/不限期），每张约 210rpx 宽：内边距和价格字号都收一点，¥68.80 才不折行 */
+.sku {
+  position: relative; flex: 1; min-width: 0; margin-right: 14rpx;
+  border: 2rpx solid #E8E5DA; border-radius: 18rpx;
+  padding: 24rpx 12rpx; text-align: center; background: #FFFCF5;
+}
+.sku:last-child { margin-right: 0; }
+.sku.on { border-color: var(--brand-accent); background: var(--brand-tint); }
+.sku-tag {
+  position: absolute; right: -2rpx; top: -2rpx;
+  padding: 4rpx 14rpx; border-radius: 0 18rpx 0 14rpx;
+  background: var(--brand-accent); color: #fff; font-size: 20rpx;
+}
+.sku-title { display: block; font-size: 28rpx; color: #6B6A62; }
+.sku-price { display: block; margin-top: 12rpx; font-size: 40rpx; font-weight: 700; color: #2D2D2B; }
+.sku-original { display: block; margin-top: 2rpx; font-size: 24rpx; color: #A7A498; text-decoration: line-through; }
+.sku-sub { display: block; margin-top: 8rpx; font-size: 24rpx; color: #A7A498; }
+.sku-permonth { display: block; margin-top: 4rpx; font-size: 22rpx; color: var(--brand-accent); }
+
+.note { margin-top: 12rpx; font-size: 24rpx; color: #A7A498; line-height: 1.7; }
+
+/* —— 我的会员码 */
+.member-card { padding: 26rpx 32rpx; }
+.member-card-hover { background: #FAF8F2; }
+.member-top { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.member-info { display: flex; flex-direction: column; min-width: 0; }
+.member-label { font-size: 26rpx; font-weight: 600; color: #2D2D2B; }
+.member-code {
+  margin-top: 6rpx; font-size: 24rpx; color: #6B6A62;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.member-copy-btn {
+  flex-shrink: 0; padding: 10rpx 24rpx; border-radius: 999rpx;
+  background: var(--brand-tint); border: 1.5rpx solid var(--line-subtle);
+  font-size: 24rpx; font-weight: 600; color: var(--brand-accent); line-height: 1.2;
+}
+.member-tip { margin-top: 14rpx; font-size: 22rpx; color: #A7A498; line-height: 1.5; }
+
+/* —— 底部购买条 */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 18rpx 32rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(255,252,245,0.96);
+  border-top: 2rpx solid #F0EEE5;
+  box-sizing: border-box;
+}
+.dock-row {
+  display: flex; align-items: center; gap: 16rpx;
+}
+/* 左侧常驻客服：无框轻量化图标+文字，不抢主按钮重心；显式覆写 v2 button 默认宽与内边距 */
+.contact-btn {
+  flex: 0 0 88rpx; width: 88rpx !important; min-width: 0; height: 84rpx;
+  margin: 0; padding: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx;
+  background: transparent; border: none; border-radius: 16rpx; line-height: 1;
+}
+.contact-btn::after { border: none; }
+.contact-btn-hover { background: var(--brand-tint); }
+.contact-icon {
+  width: 36rpx; height: 36rpx;
+  background-repeat: no-repeat; background-position: center; background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'%235F5E56'%20stroke-width%3D'1.85'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M4%2013v-1a8%208%200%200%201%2016%200v1'%2F%3E%3Crect%20x%3D'2.5'%20y%3D'12.5'%20width%3D'3.5'%20height%3D'5.5'%20rx%3D'1.75'%2F%3E%3Crect%20x%3D'18'%20y%3D'12.5'%20width%3D'3.5'%20height%3D'5.5'%20rx%3D'1.75'%2F%3E%3Cpath%20d%3D'M19.5%2018v.5a2.5%202.5%200%200%201-2.5%202.5h-3'%2F%3E%3C%2Fsvg%3E");
+}
+.contact-text { font-size: 20rpx; line-height: 1; color: #6B6A62; font-weight: 500; }
+/* app.json 启用了 style: "v2"，button 默认带 width:184px 与 padding:8px 24px，必须显式覆写 */
+.buy {
+  flex: 1; width: auto !important; min-width: 0;
+  display: flex; align-items: center; justify-content: center;
+  height: 84rpx; margin: 0; padding: 0; box-sizing: border-box; border: none;
+  background: var(--brand-accent); color: #fff; border-radius: 999rpx;
+  box-shadow: 0 6rpx 16rpx rgba(45, 45, 43, 0.16);
+  font-size: 30rpx; font-weight: 600; letter-spacing: 1rpx; line-height: 1;
+}
+.buy-hover { opacity: 0.88; }
+.buy.disabled { background: var(--brand-accent); opacity: 0.42; box-shadow: none; }
+.buy::after { border: none; }
+/* 不限期会员那颗「返回」：轻暖灰底 + 细描边，清晰但不抢主色 */
+.buy.ghost { background: #F4F1E6; color: #4A4942; border: 2rpx solid #E5E0D0; box-shadow: none; }
+.dock-tip { display: block; margin-top: 12rpx; text-align: center; font-size: 22rpx; color: #C0603F; }

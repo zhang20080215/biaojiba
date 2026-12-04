@@ -126,6 +126,17 @@
         </view>
       </view>
 
+      <!-- Pro 会员入口（灰度开启且未开通时在面板里给一条轻量直达，点击自动收起面板） -->
+      <view wx:if="{{vipEntryVisible && !isAdFree}}" class="member-row member-vip-row" data-from="panel" bindtap="onOpenVip" hover-class="hub-pressed" role="button" aria-label="开通Pro会员">
+        <view class="member-row-left">
+          <view class="member-vip-head"><view class="pro-crown-icon member-vip-crown" aria-hidden="true"></view><text class="member-vip-title">Pro 会员</text></view>
+          <text class="member-vip-sub">去除广告位 · 保存海报免看视频</text>
+        </view>
+        <view class="member-row-right">
+          <text class="member-vip-cta">去开通</text>
+        </view>
+      </view>
+
       <!-- 会员码：加白管理靠它。这里只显示和复制，不放任何联系方式/价格/外链 -->
       <view class="member-row" bindtap="onCopyMemberCode">
         <view class="member-row-left">

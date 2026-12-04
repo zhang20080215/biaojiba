@@ -104,12 +104,20 @@
 </view>
 
 <!-- 保存与分享按钮（固定底部） -->
-<view class="save-btn-container save-btn-row">
-  <button class="share-friend-btn" open-type="share">发给好友比一比</button>
-  <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating}}">
-    <text class="save-btn-main">{{isGenerating ? '生成中...' : '保存到相册'}}</text>
-    <text class="save-btn-sub" wx:if="{{!isGenerating && needRewardedAd}}">需观看广告后保存</text>
-  </button>
+<view class="save-btn-container">
+  <view class="save-btn-row">
+    <button class="share-friend-btn" open-type="share">发给好友比一比</button>
+    <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating}}">
+      {{isGenerating ? '生成中...' : '保存到相册'}}
+    </button>
+  </view>
+  <navigator class="vip-inline" wx:if="{{!isGenerating && needRewardedAd && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+    <text class="vip-inline-muted">保存需看广告 ·</text>
+    <text class="vip-inline-icon">◈</text>
+    <text class="vip-inline-text">Pro 会员免看</text>
+    <text class="vip-inline-arrow">›</text>
+  </navigator>
+  <text class="save-hint-sub" wx:elif="{{!isGenerating && needRewardedAd}}">需观看广告后保存</text>
 </view>
 
 <!-- Canvas 必须在视口内才能保证 Canvas 2D 像素及时提交（-9999px 离屏会导致部分机型导出空白）；

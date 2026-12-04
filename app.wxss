@@ -17,3 +17,53 @@
   letter-spacing: 0;
   white-space: nowrap;
 }
+
+/* ── 会员引导：海报页保存按钮下面那行轻文字提示 ──
+   各海报页共用，样式放全局，各页 wxml 只放一个 <navigator class="vip-inline">。
+   可见性由 rewardedSaveGate.syncHint 统一 setData 的 vipHintVisible 控制。 */
+.vip-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: -webkit-fit-content;
+  width: fit-content;
+  max-width: 96%;
+  margin: 12rpx auto 0;
+  padding: 6rpx 12rpx;
+  border-radius: 12rpx;
+  background: transparent;
+  line-height: 1.3;
+}
+.vip-inline-hover { background: rgba(185, 134, 40, 0.08); }
+.vip-inline-muted { font-size: 22rpx; color: #9A9184; white-space: nowrap; margin-right: 10rpx; }
+/* 全站统一的 Pro 会员暖金渐变皇冠 SVG（零包体积、Retina 锐利） */
+.pro-crown-icon {
+  display: inline-block;
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%3E%3Cdefs%3E%3ClinearGradient%20id%3D'g'%20x1%3D'3'%20y1%3D'4'%20x2%3D'21'%20y2%3D'20'%20gradientUnits%3D'userSpaceOnUse'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23F6CC67'%2F%3E%3Cstop%20offset%3D'0.52'%20stop-color%3D'%23D89A28'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23A86D10'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'h'%20x1%3D'12'%20y1%3D'6'%20x2%3D'12'%20y2%3D'15'%20gradientUnits%3D'userSpaceOnUse'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23FFF6D6'%20stop-opacity%3D'0.82'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23FFF6D6'%20stop-opacity%3D'0'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M3.2%208.9c-.34-.64.38-1.3.98-.88l3.7%202.55c.46.32%201.1.17%201.38-.32L11.2%206c.36-.62%201.24-.62%201.6%200l1.94%204.25c.28.49.92.64%201.38.32l3.7-2.55c.6-.42%201.32.24.98.88l-2.3%208.08c-.22.78-.93%201.32-1.74%201.32H7.24c-.81%200-1.52-.54-1.74-1.32L3.2%208.9z'%20fill%3D'url(%23g)'%2F%3E%3Cpath%20d%3D'M12%206.8l1.65%204-1.65%203-1.65-3L12%206.8z'%20fill%3D'url(%23h)'%2F%3E%3Ccircle%20cx%3D'12'%20cy%3D'4.2'%20r%3D'1.35'%20fill%3D'%23F3BE4B'%2F%3E%3Ccircle%20cx%3D'3.2'%20cy%3D'7.4'%20r%3D'1.1'%20fill%3D'%23E5A833'%2F%3E%3Ccircle%20cx%3D'20.8'%20cy%3D'7.4'%20r%3D'1.1'%20fill%3D'%23C6881C'%2F%3E%3Crect%20x%3D'6.2'%20y%3D'19.5'%20width%3D'11.6'%20height%3D'1.9'%20rx%3D'0.95'%20fill%3D'%23B87C16'%2F%3E%3C%2Fsvg%3E");
+}
+.pro-crown-icon.is-dark {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%3E%3Cdefs%3E%3ClinearGradient%20id%3D'g'%20x1%3D'3'%20y1%3D'4'%20x2%3D'21'%20y2%3D'20'%20gradientUnits%3D'userSpaceOnUse'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%237E5109'%2F%3E%3Cstop%20offset%3D'0.55'%20stop-color%3D'%235E3A05'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%233F2602'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'h'%20x1%3D'12'%20y1%3D'6'%20x2%3D'12'%20y2%3D'15'%20gradientUnits%3D'userSpaceOnUse'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23FDE7AD'%20stop-opacity%3D'0.65'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23FDE7AD'%20stop-opacity%3D'0'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M3.2%208.9c-.34-.64.38-1.3.98-.88l3.7%202.55c.46.32%201.1.17%201.38-.32L11.2%206c.36-.62%201.24-.62%201.6%200l1.94%204.25c.28.49.92.64%201.38.32l3.7-2.55c.6-.42%201.32.24.98.88l-2.3%208.08c-.22.78-.93%201.32-1.74%201.32H7.24c-.81%200-1.52-.54-1.74-1.32L3.2%208.9z'%20fill%3D'url(%23g)'%2F%3E%3Cpath%20d%3D'M12%206.8l1.65%204-1.65%203-1.65-3L12%206.8z'%20fill%3D'url(%23h)'%2F%3E%3Ccircle%20cx%3D'12'%20cy%3D'4.2'%20r%3D'1.35'%20fill%3D'%237A4E08'%2F%3E%3Ccircle%20cx%3D'3.2'%20cy%3D'7.4'%20r%3D'1.1'%20fill%3D'%236A4206'%2F%3E%3Ccircle%20cx%3D'20.8'%20cy%3D'7.4'%20r%3D'1.1'%20fill%3D'%234F3004'%2F%3E%3Crect%20x%3D'6.2'%20y%3D'19.5'%20width%3D'11.6'%20height%3D'1.9'%20rx%3D'0.95'%20fill%3D'%23543404'%2F%3E%3C%2Fsvg%3E");
+}
+.vip-inline-icon {
+  display: inline-block;
+  width: 24rpx;
+  height: 24rpx;
+  margin-right: 6rpx;
+  flex-shrink: 0;
+  font-size: 0;
+  color: transparent;
+  overflow: hidden;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%3E%3Cdefs%3E%3ClinearGradient%20id%3D'g'%20x1%3D'3'%20y1%3D'4'%20x2%3D'21'%20y2%3D'20'%20gradientUnits%3D'userSpaceOnUse'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23F6CC67'%2F%3E%3Cstop%20offset%3D'0.52'%20stop-color%3D'%23D89A28'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23A86D10'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'h'%20x1%3D'12'%20y1%3D'6'%20x2%3D'12'%20y2%3D'15'%20gradientUnits%3D'userSpaceOnUse'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23FFF6D6'%20stop-opacity%3D'0.82'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23FFF6D6'%20stop-opacity%3D'0'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M3.2%208.9c-.34-.64.38-1.3.98-.88l3.7%202.55c.46.32%201.1.17%201.38-.32L11.2%206c.36-.62%201.24-.62%201.6%200l1.94%204.25c.28.49.92.64%201.38.32l3.7-2.55c.6-.42%201.32.24.98.88l-2.3%208.08c-.22.78-.93%201.32-1.74%201.32H7.24c-.81%200-1.52-.54-1.74-1.32L3.2%208.9z'%20fill%3D'url(%23g)'%2F%3E%3Cpath%20d%3D'M12%206.8l1.65%204-1.65%203-1.65-3L12%206.8z'%20fill%3D'url(%23h)'%2F%3E%3Ccircle%20cx%3D'12'%20cy%3D'4.2'%20r%3D'1.35'%20fill%3D'%23F3BE4B'%2F%3E%3Ccircle%20cx%3D'3.2'%20cy%3D'7.4'%20r%3D'1.1'%20fill%3D'%23E5A833'%2F%3E%3Ccircle%20cx%3D'20.8'%20cy%3D'7.4'%20r%3D'1.1'%20fill%3D'%23C6881C'%2F%3E%3Crect%20x%3D'6.2'%20y%3D'19.5'%20width%3D'11.6'%20height%3D'1.9'%20rx%3D'0.95'%20fill%3D'%23B87C16'%2F%3E%3C%2Fsvg%3E");
+}
+.vip-inline-text { font-size: 22rpx; font-weight: 500; color: #8A6D2F; white-space: nowrap; }
+.vip-inline-arrow { font-size: 24rpx; color: #B89A5B; margin-left: 4rpx; }

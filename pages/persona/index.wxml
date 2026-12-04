@@ -148,6 +148,12 @@
           </button>
           <button class="ps-btn-ghost" bindtap="onRecompute">重新计算</button>
         </view>
+        <!-- Pro 会员引导：常驻，不弹窗。样式在 app.wxss，可见性由 rewardedSaveGate 下发 -->
+        <navigator class="vip-inline" wx:if="{{!savingPoster && needRewardedAd && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+          <text class="vip-inline-icon">◈</text>
+          <text class="vip-inline-text">开通 Pro 会员，保存不用看视频</text>
+          <text class="vip-inline-arrow">›</text>
+        </navigator>
       </view>
       <text class="ps-footnote">人格结果保存为快照，多标新片后可点「重新计算」刷新</text>
     </block>

@@ -54,6 +54,7 @@
       { "type": "folder", "value": ".obsidian" },
       { "type": "folder", "value": ".baoyu-skills" },
       { "type": "folder", "value": "promo-studio" },
+      { "type": "folder", "value": "video-studio" },
       { "type": "file", "value": "AGENTS.md" },
       { "type": "file", "value": ".gitignore" },
       { "type": "file", "value": "utils/doubanPosterDrawer.js" },

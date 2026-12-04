@@ -20,6 +20,7 @@
 
 const adConfig = require('./adConfig')
 const grayBucket = require('./grayBucket')
+const vipEntryGate = require('./vipEntryGate')
 const rewardedAdManager = require('./rewardedAdManager')
 const { track } = require('./track')
 // openid 等待逻辑抽到了 openidWaiter：展示类广告位的灰度要用同一套，
@@ -81,9 +82,11 @@ function syncHint(page, openid) {
   // （insertTextView:fail parent not found）。未定义该字段的页面不受影响。
   if (!page || page._destroyed || typeof page.setData !== 'function') return
   const needRewardedAd = isGated(openid)
-  if (page.data.needRewardedAd !== needRewardedAd) {
-    page.setData({ needRewardedAd })
-  }
+  const vipHintVisible = needRewardedAd && vipEntryGate.isVisible(openid)
+  const patch = {}
+  if (page.data.needRewardedAd !== needRewardedAd) patch.needRewardedAd = needRewardedAd
+  if (page.data.vipHintVisible !== vipHintVisible) patch.vipHintVisible = vipHintVisible
+  if (Object.keys(patch).length) page.setData(patch)
 }
 
 /**

@@ -7,6 +7,7 @@ const hubIcons = require('./hubIcons');
 const wishLike = require('./wishLike');
 const { track } = require('./track');
 var adConfig = require('./adConfig')
+var vipEntryGate = require('./vipEntryGate')
 var rewardedAdManager = require('./rewardedAdManager')
 var { awaitOpenid, getCurrentOpenid } = require('./openidWaiter.js')
 var userStore = require('./userStore.js')
@@ -226,6 +227,7 @@ module.exports = function createHubPage(pageKind) {
     memberCodeShort: '',
     isAdFree: adConfig.isAdFree(),
     vipExpireText: '',
+    vipEntryVisible: false,
     // 卡片展示模式：'cover'（封面网格，默认）| 'list'（列表）——用户上次选择本地保留
     viewMode: 'cover',
     // 置顶主题 id（按展示先后排序）——用户上次选择本地保留
@@ -320,6 +322,11 @@ module.exports = function createHubPage(pageKind) {
       if (!this.data.recordsLocked) this._seedTimelineFromCache();
     }
 
+    if (pageKind === 'home' || pageKind === 'profile') {
+      this._onVipConfig = () => this.syncVipEntry();
+      adConfig.onRemoteApplied(this._onVipConfig);
+    }
+
     this.checkLoginStatus();
     this.buildDailyBlocks();
     this.filterThemes('all');
@@ -335,6 +342,7 @@ module.exports = function createHubPage(pageKind) {
       if (pageKind !== 'profile' && !this.data.recordsLocked) this.loadDynamicCovers();
       if (this.data.recordsLocked) this.loadRecordsDemoCovers();
       this.initAds();
+      if (pageKind === 'home' || pageKind === 'profile') this.syncVipEntry();
     });
   },
 
@@ -799,7 +807,7 @@ module.exports = function createHubPage(pageKind) {
     if (intent) this.setData({ discoverSection: intent.section || 'lists', activeTab: intent.category || 'all', searchQuery: intent.query || '', sortMode: intent.sort || 'popular' });
     if (intent && pageKind === 'profile') this.setData({ personalTab: intent.personalTab || 'common', personalExpanded: false });
     this.filterThemes(this.data.activeTab);
-    if (pageKind === 'profile') this.setData({ isAdFree: adConfig.isAdFree(), vipExpireText: this.buildExpireText() });
+    if (pageKind === 'home' || pageKind === 'profile') this.syncVipEntry();
     if (!this._firstShow && (pageKind === 'home' || pageKind === 'discover')) this.loadUserCounts();
     if (!this._firstShow && pageKind === 'profile') this.loadPersonalSummary();
     if (!this._firstShow && pageKind === 'records') this.loadTimeline();
@@ -839,6 +847,7 @@ module.exports = function createHubPage(pageKind) {
   onUnload() {
     if (this.data.recordsLocked) this._flushWishLikes();
     if (this._onRecordsConfig) adConfig.offRemoteApplied(this._onRecordsConfig);
+    if (this._onVipConfig) adConfig.offRemoteApplied(this._onVipConfig);
     if (this._adFreePassTimer) { clearTimeout(this._adFreePassTimer); this._adFreePassTimer = null; }
     // syncMemberCode 的 openid 等待可能晚于页面销毁返回，落 setData 会往已销毁的
     // 父节点插节点（insertTextView:fail parent not found）
@@ -885,6 +894,40 @@ module.exports = function createHubPage(pageKind) {
         memberCodeShort: openid.slice(0, 6) + '…' + openid.slice(-6),
       });
     });
+  },
+
+  /** 同步会员态与购买入口可见性（受云端 grayRollout.vip_purchase 灰度开关控制） */
+  syncVipEntry() {
+    const isAdFree = adConfig.isAdFree();
+    const vipExpireText = this.buildExpireText();
+    const apply = (openid) => {
+      if (this._pageUnloaded) return;
+      const vipEntryVisible = vipEntryGate.isVisible(openid);
+      const patch = {};
+      if (this.data.isAdFree !== isAdFree) patch.isAdFree = isAdFree;
+      if (this.data.vipExpireText !== vipExpireText) patch.vipExpireText = vipExpireText;
+      if (this.data.vipEntryVisible !== vipEntryVisible) patch.vipEntryVisible = vipEntryVisible;
+      if (Object.keys(patch).length) this.setData(patch);
+    };
+    const syncOpenid = getCurrentOpenid(this);
+    if (syncOpenid) {
+      apply(syncOpenid);
+      return;
+    }
+    if (this.data.isAdFree !== isAdFree || this.data.vipExpireText !== vipExpireText) {
+      this.setData({ isAdFree, vipExpireText });
+    }
+    awaitOpenid(this, 3000).then((openid) => apply(openid));
+  },
+
+  /** 打开 Pro 会员页（若主题弹窗开着先收起，避免回来时遮挡 tabBar） */
+  onOpenVip(e) {
+    const from = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.from) || 'direct';
+    if (this.data.showThemePicker) {
+      this.setData({ showThemePicker: false });
+      this._syncTabBar();
+    }
+    wx.navigateTo({ url: '/pages/vip/index?from=' + encodeURIComponent(from) });
   },
 
   /** 会员到期文案：永久卡不显示日期，年卡显示到期日 */

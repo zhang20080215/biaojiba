@@ -1,4 +1,5 @@
 const ads = require('../../../utils/rewardedAdManager');
+const adConfig = require('../../../utils/adConfig');
 const SLOT = 'guess_extra_rewarded';
 const MAX_PAST_DAYS = 3;
 const chars = text => Array.from(String(text || '').normalize('NFKC').toUpperCase()).filter(ch => /[\p{L}\p{N}]/u.test(ch));
@@ -259,18 +260,30 @@ Page({
   onSpotEnd() { this._drag = null; },
   onTextHelp() {
     if (this.data.hintCredits) return this.onHint();
-    wx.showModal({ title: '增加文字提示', content: '看完视频可获得1次文字提示，使用仍扣10分。', confirmText: '看视频', success: r => {
-      if (r.confirm) this.onReward({ currentTarget: { dataset: { kind: 'hint' } } });
-    } });
+    const vip = adConfig.isAdFree();
+    wx.showModal({
+      title: '增加文字提示',
+      content: vip ? 'Pro 会员免看视频，可直接领取 1 次文字提示，使用仍扣 10 分。' : '看完视频可获得1次文字提示，使用仍扣10分。',
+      confirmText: vip ? '直接领取' : '看视频',
+      success: r => {
+        if (r.confirm) this.onReward({ currentTarget: { dataset: { kind: 'hint' } } });
+      }
+    });
   },
   async onEnhance() {
     if (this.data.enhanceCredits) return this._mutate('enhance');
-    wx.showModal({ title: '增加增大光圈机会', content: '看完视频可获得1次增大光圈机会，每次扩大探照圆圈的直径，使用仍扣10分。', confirmText: '看视频', success: r => {
-      if (r.confirm) this.onReward({ currentTarget: { dataset: { kind: 'enhance' } } });
-    } });
+    const vip = adConfig.isAdFree();
+    wx.showModal({
+      title: '增加增大光圈机会',
+      content: vip ? 'Pro 会员免看视频，可直接领取 1 次增大光圈机会，每次扩大探照圆圈的直径，使用仍扣 10 分。' : '看完视频可获得1次增大光圈机会，每次扩大探照圆圈的直径，使用仍扣10分。',
+      confirmText: vip ? '直接领取' : '看视频',
+      success: r => {
+        if (r.confirm) this.onReward({ currentTarget: { dataset: { kind: 'enhance' } } });
+      }
+    });
   },
   async onHint() {
-    if (!this.data.hintCredits) { wx.showToast({ title: '先看视频领取提示次数', icon: 'none' }); return; }
+    if (!this.data.hintCredits) { wx.showToast({ title: adConfig.isAdFree() ? '请先领取提示次数' : '先看视频领取提示次数', icon: 'none' }); return; }
     await this._mutate('hint');
   },
   async onReward(e) {
@@ -284,17 +297,20 @@ Page({
       }
       const r = await this._mutate('rewardStart', { kind: e.currentTarget.dataset.kind });
       if (!r || !r.ticket) return;
-      this.setData({ busy: true, focus: false });
-      // show() also resolves on ad failure. Only showForReward's watched earns credit.
-      this._pauseDayClock();
-      this._pauseClock();
-      const outcome = await ads.showForReward(SLOT, this);
-      this.setData({ busy: false });
-      if (outcome !== 'watched') { wx.showToast({ title: outcome === 'abandoned' ? '看完视频才可领取' : '暂无视频，请稍后再试', icon: 'none' }); return; }
+      // Pro 会员免看激励视频：直接凭票据领取。不能落到 showForReward，否则 getPlacement 返回 null 会被判成 failed
+      if (!adConfig.isAdFree()) {
+        this.setData({ busy: true, focus: false });
+        // show() also resolves on ad failure. Only showForReward's watched earns credit.
+        this._pauseDayClock();
+        this._pauseClock();
+        const outcome = await ads.showForReward(SLOT, this);
+        this.setData({ busy: false });
+        if (outcome !== 'watched') { wx.showToast({ title: outcome === 'abandoned' ? '看完视频才可领取' : '暂无视频，请稍后再试', icon: 'none' }); return; }
+      }
       this._earnedTicket = r.ticket;
       const claimed = await this._mutate('rewardClaim', { ticket: r.ticket });
       if (claimed) { this._earnedTicket = null; wx.showToast({ title: '已获得1次机会', icon: 'success' }); }
-    } catch (e) { wx.showToast({ title: '视频领取失败，请重试', icon: 'none' });
+    } catch (e) { wx.showToast({ title: adConfig.isAdFree() ? '领取失败，请重试' : '视频领取失败，请重试', icon: 'none' });
     } finally { this._adBusy = false; this._startClock(); this._resumeDayClock(); if (this._alive) this.setData({ busy: false }); }
   },
   onPrevDay() { this._shiftDay(-1); },

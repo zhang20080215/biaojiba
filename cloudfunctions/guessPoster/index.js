@@ -91,9 +91,14 @@ async function profilesOf(openids) {
 }
 async function leaderboard(date, openid) {
   const byUser = new Map();
+  const seenIds = new Set();
   for (let offset = 0; ; offset += 100) {
-    const res = await db.collection(RECORDS).where({ mode: MODE, date, finished: true }).skip(offset).limit(100).get();
+    const res = await db.collection(RECORDS).where({ mode: MODE, date, finished: true }).orderBy('_id', 'asc').skip(offset).limit(100).get();
     for (const r of res.data) {
+      if (r._id) {
+        if (seenIds.has(r._id)) continue;
+        seenIds.add(r._id);
+      }
       const cur = byUser.get(r.openid) || { openid: r.openid, score: 0, seconds: 0, solved: 0, finishedAt: 0 };
       cur.score += Number(r.score) || 0;
       cur.seconds += Number(r.usedSeconds) || 0;
@@ -103,7 +108,10 @@ async function leaderboard(date, openid) {
     }
     if (res.data.length < 100) break;
   }
-  const list = [...byUser.values()].sort((a, b) => b.score - a.score || a.seconds - b.seconds || a.finishedAt - b.finishedAt).slice(0, 20);
+  const list = [...byUser.values()]
+    .filter(r => r.solved >= rules.DAILY_SLOTS)
+    .sort((a, b) => b.score - a.score || a.seconds - b.seconds || a.finishedAt - b.finishedAt)
+    .slice(0, 20);
   const profiles = await profilesOf(list.map(r => r.openid).concat(openid));
   const nameOf = id => (profiles.get(id) && profiles.get(id).name) || ('影迷 #' + String(rules.hash(id) % 10000).padStart(4, '0'));
   const avatarOf = id => (profiles.get(id) && profiles.get(id).avatar) || '';
