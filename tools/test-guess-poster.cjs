@@ -117,6 +117,8 @@ test('frontend does not grant reward for failed or abandoned video', async () =>
 
 test('shared collections isolate poster progress and rankings from other modes', async () => {
   const { main, store } = harness();
+  store.set('guess_puzzles/poster_' + puzzle.date + '_2', { ...puzzle, slot: 2, word: '活着', title: '活着' });
+  store.set('guess_puzzles/poster_' + puzzle.date + '_3', { ...puzzle, slot: 3, word: '花样年华', title: '花样年华' });
   const crossKey = 'guess_records/test-player_cross_' + puzzle.date;
   const cross = { mode: 'cross', date: puzzle.date, openid: 'test-player', finished: true, score: 999 };
   store.set(crossKey, cross);
@@ -125,10 +127,12 @@ test('shared collections isolate poster progress and rankings from other modes',
   assert.equal(record.mode, 'poster');
   assert.deepEqual(store.get(crossKey), cross);
   assert.equal((await main({ action: 'rank' })).rows.length, 0);
-  await main({ action: 'answer', answer: puzzle.title, requestId: 'win' });
+  await main({ action: 'answer', slot: 1, answer: puzzle.title, requestId: 'win-1' });
+  await main({ action: 'answer', slot: 2, answer: '活着', requestId: 'win-2' });
+  await main({ action: 'answer', slot: 3, answer: '花样年华', requestId: 'win-3' });
   const rank = await main({ action: 'rank' });
   assert.equal(rank.rows.length, 1);
-  assert.equal(rank.rows[0].score, 100);
+  assert.equal(rank.rows[0].score, 300);
   assert.ok([...store.keys()].every(key => !key.startsWith('guess_poster_')));
 });
 
@@ -391,10 +395,19 @@ test('daily mode supports 3 distinct puzzles per day with independent progress a
   assert.equal(initialBundle.slotStates.length, 3, 'state call pre-bundles all 3 daily slots for instant switching');
   assert.equal(initialBundle.dayElapsed, 25);
 
+  const partialRank = await main({ action: 'rank' });
+  assert.equal(partialRank.rows.length, 0, 'players must solve all 3 daily puzzles before appearing on the leaderboard');
+
+  const s3 = await main({ action: 'answer', slot: 3, answer: '花样年华', requestId: 'win-3', timing: { session: 's3', milliseconds: 20000 } });
+  assert.equal(s3.finished, true);
+  assert.equal(s3.dayElapsed, 45);
+  assert.deepEqual(s3.slotStatuses.map(x => x.finished), [true, true, true]);
+
   const rank = await main({ action: 'rank' });
   assert.equal(rank.rows.length, 1);
-  assert.equal(rank.rows[0].score, 200);
-  assert.equal(rank.rows[0].solved, 2);
+  assert.equal(rank.rows[0].score, 300);
+  assert.equal(rank.rows[0].seconds, 45);
+  assert.equal(rank.rows[0].solved, 3);
 });
 
 test('the page allows the prior three dates even when the cloud reports a longer window', async () => {
@@ -433,6 +446,8 @@ test('cloud allows the prior three dates and rejects earlier puzzles and ranking
   const tomorrow = dateAtOffset(1);
 
   store.set('guess_puzzles/poster_' + yesterday, { ...puzzle, date: yesterday, word: '活着', title: '活着', director: '张艺谋', year: 1994 });
+  store.set('guess_puzzles/poster_' + yesterday + '_2', { ...puzzle, date: yesterday, slot: 2, word: '霸王别姬', title: '霸王别姬', director: '陈凯歌', year: 1993 });
+  store.set('guess_puzzles/poster_' + yesterday + '_3', { ...puzzle, date: yesterday, slot: 3, word: '花样年华', title: '花样年华', director: '王家卫', year: 2000 });
 
   const yState = await main({ action: 'state', date: yesterday });
   assert.equal(yState.success, true);
@@ -440,9 +455,11 @@ test('cloud allows the prior three dates and rejects earlier puzzles and ranking
   assert.equal(yState.today, puzzle.date);
   assert.equal(yState.finished, false);
 
-  const yWin = await main({ action: 'answer', date: yesterday, answer: '活着', requestId: 'win-y' });
+  const yWin = await main({ action: 'answer', date: yesterday, slot: 1, answer: '活着', requestId: 'win-y-1' });
   assert.equal(yWin.finished, true);
   assert.equal(yWin.title, '活着');
+  await main({ action: 'answer', date: yesterday, slot: 2, answer: '霸王别姬', requestId: 'win-y-2' });
+  await main({ action: 'answer', date: yesterday, slot: 3, answer: '花样年华', requestId: 'win-y-3' });
 
   // Today stays untouched
   const tState = await main({ action: 'state' });
@@ -463,18 +480,25 @@ test('cloud allows the prior three dates and rejects earlier puzzles and ranking
   }
 });
 
-test('leaderboard loads masked nicknames, converts cloud avatar URLs, and returns meAvatar', async () => {
+test('leaderboard loads masked nicknames, converts cloud avatar URLs, excludes incomplete players, and returns meAvatar', async () => {
   const { main, store } = harness();
-  store.set('guess_records/p1_poster_' + puzzle.date, { openid: 'p1', mode: 'poster', date: puzzle.date, finished: true, score: 100, usedSeconds: 12, finishedAt: 1000 });
-  store.set('guess_records/p2_poster_' + puzzle.date, { openid: 'p2', mode: 'poster', date: puzzle.date, finished: true, score: 80, usedSeconds: 20, finishedAt: 2000 });
+  for (const suffix of ['', '_2', '_3']) {
+    store.set('guess_records/p1_poster_' + puzzle.date + suffix, { _id: 'p1_poster_' + puzzle.date + suffix, openid: 'p1', mode: 'poster', date: puzzle.date, finished: true, score: 100, usedSeconds: 12, finishedAt: 1000 });
+    store.set('guess_records/p2_poster_' + puzzle.date + suffix, { _id: 'p2_poster_' + puzzle.date + suffix, openid: 'p2', mode: 'poster', date: puzzle.date, finished: true, score: 80, usedSeconds: 20, finishedAt: 2000 });
+  }
+  for (const suffix of ['', '_2']) {
+    store.set('guess_records/p3_poster_' + puzzle.date + suffix, { _id: 'p3_poster_' + puzzle.date + suffix, openid: 'p3', mode: 'poster', date: puzzle.date, finished: true, score: 100, usedSeconds: 5, finishedAt: 500 });
+  }
   store.set('users/u1', { openid: 'p1', nickname: '牧羊少年', avatarUrl: 'cloud://env/avatars/p1.jpg' });
   store.set('users/me', { openid: 'test-player', nickname: '小鹿', avatarUrl: 'cloud://env/avatars/me.jpg' });
   const r = await main({ action: 'rank' });
   assert.equal(r.success, true);
   assert.equal(r.rows.length, 2);
   assert.equal(r.rows[0].name, '牧**年');
+  assert.equal(r.rows[0].score, 300);
   assert.equal(r.rows[0].avatar, 'https://temp/env/avatars/p1.jpg');
   assert.match(r.rows[1].name, /^影迷 #\d{4}$/);
+  assert.equal(r.rows[1].score, 240);
   assert.equal(r.rows[1].avatar, '');
   assert.equal(r.meAvatar, 'https://temp/env/avatars/me.jpg');
 });
