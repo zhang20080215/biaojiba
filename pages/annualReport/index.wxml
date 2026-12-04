@@ -126,6 +126,12 @@
           </button>
           <button wx:if="{{report.movieCount > 0}}" class="ar-btn-ghost" bindtap="onGoMoviePoster">年度电影票夹 ›</button>
         </view>
+        <!-- Pro 会员引导：常驻，不弹窗。样式在 app.wxss，可见性由 rewardedSaveGate 下发 -->
+        <navigator class="vip-inline" wx:if="{{!savingPoster && needRewardedAd && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+          <text class="vip-inline-icon">◈</text>
+          <text class="vip-inline-text">开通 Pro 会员，保存不用看视频</text>
+          <text class="vip-inline-arrow">›</text>
+        </navigator>
       </view>
     </block>
   </view>

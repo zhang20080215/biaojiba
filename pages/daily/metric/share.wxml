@@ -18,5 +18,11 @@
     <!-- 文字紧贴标签写：换行缩进会变成按钮里的空白，把文字往右挤 -->
     <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating || !ready || empty}}" loading="{{isGenerating}}">{{isGenerating ? '保存中…' : '保存到相册'}}</button>
     <text wx:if="{{needRewardedAd && ready && !empty}}" class="save-sub">需观看广告后保存</text>
+    <!-- Pro 会员引导：常驻，不弹窗。样式在 app.wxss，可见性由 rewardedSaveGate 下发 -->
+    <navigator class="vip-inline" wx:if="{{needRewardedAd && ready && !empty && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+      <text class="vip-inline-icon">◈</text>
+      <text class="vip-inline-text">开通 Pro 会员，保存不用看视频</text>
+      <text class="vip-inline-arrow">›</text>
+    </navigator>
   </view>
 </view>

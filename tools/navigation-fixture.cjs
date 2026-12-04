@@ -51,6 +51,7 @@ module.exports = function createFixture(kind, options = {}) {
     './wishLike': loadWishLike(),
     './hubModel': model, './hubStore': store, './themeCatalog': catalog, './hubStats': require('../utils/hubStats'),
     './track': { track: (name, data) => tracked.push({ name, data }) }, './adConfig': adConfig,
+    './vipEntryGate': { isVisible: (openid) => !!options.vipEntryVisible && !!openid },
     './rewardedAdManager': { showForReward: async (placement, pg, toast) => { rewards.push({ placement, toast }); return typeof options.rewardOutcome === 'function' ? options.rewardOutcome() : (options.rewardOutcome || 'failed'); }, preload() {} },
     './openidWaiter.js': { awaitOpenid: async () => options.openid || 'fixture', getCurrentOpenid: () => options.openid || '' }, './userStore.js': { getUserInfo: () => null }, './themeRegistry.js': { readAll: () => options.cloudThemes || [], writeAll() {} },
     '../pages/customList/common.js': loadCustomListCommon(),

@@ -137,7 +137,13 @@
         {{isGenerating ? '保存中...' : '保存到相册'}}
       </button>
     </view>
-    <text wx:if="{{needRewardedAd && ready}}" class="save-sub">需观看广告后保存</text>
+    <navigator class="vip-inline" wx:if="{{needRewardedAd && ready && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+      <text class="vip-inline-muted">保存需看广告 ·</text>
+      <text class="vip-inline-icon">◈</text>
+      <text class="vip-inline-text">Pro 会员免看</text>
+      <text class="vip-inline-arrow">›</text>
+    </navigator>
+    <text wx:elif="{{needRewardedAd && ready}}" class="save-sub">需观看广告后保存</text>
   </view>
 
   <!-- 页面级忙碌提示：固定在导航栏下方，切范围/版式时不用滚到底部也看得见。

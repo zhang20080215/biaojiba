@@ -52,6 +52,11 @@
  *                 step ∈ open|preview|start|page|done|undo；
  *                 result = ok / 云函数返回的 code（PAUSED、DAILY_LIMIT、BUSY、USER_NOT_FOUND…）；
  *                 count：preview=豆瓣看过总数，done=新导入部数，undo=撤销条数
+ *   ── 第七版（会员付费漏斗）──
+ *   vip          { step:字符串, from:字符串, sku:字符串, result:字符串 } —— Pro 会员（虚拟支付）
+ *                 step ∈ upsell_show|upsell_click|open|pay_start|order_fail|pay_result|delivered
+ *                 from ∈ header|profile|panel|poster|upsell|share|direct
+ *                 sku ∈ vip_day|vip_year|vip_forever
  *
  * 参数值只支持 number / string。
  */
@@ -90,4 +95,13 @@ function trackDaily(theme, route) {
   track('daily_checkin', { theme: theme || '', route: route || '' })
 }
 
-module.exports = { track, trackThemeOpen, trackMark, trackShare, trackGrowth, trackDaily }
+function trackVip(step, extra) {
+  var e = extra || {}
+  track('vip', { step: step || '', from: e.from || '', sku: e.sku || '', result: e.result || '' })
+}
+function msgTag(msg, max) {
+  var s = String(msg || '').toLowerCase().replace(/[^a-z0-9一-龥]+/g, '_').replace(/^_+|_+$/g, '')
+  return s.slice(0, max || 48) || 'unknown'
+}
+
+module.exports = { track, trackThemeOpen, trackMark, trackShare, trackGrowth, trackDaily, trackVip, msgTag }

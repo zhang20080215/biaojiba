@@ -6,7 +6,7 @@
 .hub-root { --hub-gutter: 32rpx; --hub-accent: var(--brand-accent); --hub-soft: var(--brand-tint); --hub-tabbar-h: 48px; min-height: 100vh; box-sizing: border-box; padding: 0 var(--hub-gutter) calc(48rpx + var(--hub-tabbar-h) + env(safe-area-inset-bottom)); color: var(--text-primary); }
 .hub-header { padding-bottom: 20rpx; }
 .hub-brand-row { display: flex; align-items: center; gap: 16rpx; padding-right: 200rpx; }
-.hub-brand { display: block; font-size: 42rpx; line-height: 72rpx; font-weight: 700; letter-spacing: 1rpx; color: var(--category-hero-title); }
+.hub-brand { display: block; font-size: 42rpx; line-height: 72rpx; font-weight: 700; letter-spacing: 1rpx; color: var(--category-hero-title); white-space: nowrap; flex-shrink: 0; }
 .hub-eyebrow { display: block; font-size: 24rpx; line-height: 1.6; color: var(--text-secondary); margin-top: 4rpx; }
 /* 首页头图用线上主题色本身（与豆瓣 TOP250 页头图同色），标题用同色相深色 hero-ink，从首页点进内容页颜色连贯 */
 /* 头图底部留出搜索行的一半高度（96rpx 行高的一半 + 紧凑余量）；自上而下轻微提亮，过渡到下方浅灰白正文 */
@@ -507,3 +507,62 @@
 @keyframes records-spark-6 { 0% { transform: translate(0,0) scale(.4); opacity: 1; } 100% { transform: translate(-56rpx,-32rpx) scale(1); opacity: 0; } }
 .records-like-plus { position: absolute; left: 10rpx; top: -40rpx; font-size: 26rpx; font-weight: 700; color: #FF2442; opacity: 0; white-space: nowrap; animation: records-like-plus .8s ease-out; }
 @keyframes records-like-plus { 0% { transform: translateY(0) scale(.6); opacity: 0; } 25% { opacity: 1; transform: translateY(-10rpx) scale(1.1); } 100% { transform: translateY(-56rpx) scale(1); opacity: 0; } }
+
+/* ── Pro 会员入口：首页顶部涂色板旁 / 「我的」标题旁胶囊 / 主题弹窗行 ── */
+.hub-root .hub-pro-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  width: auto;
+  min-width: 0;
+  height: 48rpx;
+  padding: 0 18rpx;
+  margin-left: 2rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 248, 234, 0.94);
+  border: 1.5rpx solid rgba(201, 162, 77, 0.52);
+  box-shadow: 0 2rpx 8rpx rgba(138, 109, 47, 0.1);
+  color: #7A5618;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.hub-root .hub-pro-pill.is-on {
+  background: linear-gradient(135deg, #F5DA9A 0%, #E7BE66 100%);
+  border-color: rgba(168, 121, 32, 0.45);
+  color: #4D3306;
+}
+.hub-root .hub-pro-pill-hover {
+  transform: scale(0.95);
+  opacity: 0.85;
+}
+.hub-pro-crown { width: 26rpx; height: 26rpx; }
+.hub-pro-text { letter-spacing: 0.5rpx; }
+.member-vip-row {
+  margin-top: 28rpx;
+  margin-bottom: 0;
+  padding: 22rpx 24rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #FFFBF1 0%, #FAF0D7 100%);
+  border: 1.5rpx solid rgba(201, 162, 77, 0.34);
+  box-sizing: border-box;
+}
+.member-vip-head { display: flex; align-items: center; gap: 8rpx; }
+.member-vip-crown { width: 28rpx; height: 28rpx; }
+.member-vip-title { font-size: 28rpx; font-weight: 700; color: #4A340E; line-height: 1.3; }
+.member-vip-sub { margin-top: 6rpx; font-size: 22rpx; color: #8A6D2F; line-height: 1.4; }
+.member-vip-cta {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C9963A 0%, #A9771F 100%);
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}

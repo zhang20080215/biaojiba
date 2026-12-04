@@ -1,0 +1,118 @@
+<view class="page-root page {{themeClass}}">
+  <!-- 开通/续费成功横幅：从顶部滑入，3.6s 自动收起，点一下也能收 -->
+  <view wx:if="{{success}}" class="success" bindtap="onDismissSuccess">
+    <view class="success-icon">✓</view>
+    <view class="success-body">
+      <text class="success-title">{{success.title}}</text>
+      <text class="success-sub">{{success.sub}}</text>
+    </view>
+    <text wx:if="{{success.delta}}" class="success-delta">{{success.delta}}</text>
+  </view>
+
+  <!-- 状态卡 -->
+  <view class="hero {{isVip ? 'on' : ''}} {{success ? 'pulse' : ''}}">
+    <view class="hero-title-row">
+      <view class="pro-crown-icon hero-crown" aria-hidden="true"></view>
+      <text class="hero-title">Pro 会员</text>
+    </view>
+    <block wx:if="{{isVip}}">
+      <!-- 不限期：一句话；时长会员：「有效期至」+ 翻牌日期 -->
+      <text class="hero-sub" wx:if="{{isLifetime}}">{{expireText}}</text>
+      <view class="hero-expire" wx:else>
+        <text class="hero-expire-label">有效期至</text>
+        <view class="date-roll">
+          <block wx:for="{{dateCells}}" wx:key="index">
+            <view wx:if="{{item.digit}}" class="roll-cell">
+              <view class="roll-strip {{rolling ? 'anim' : ''}}" style="transform: translateY(-{{item.pos * 5}}%); transition-delay: {{rolling ? index * 40 : 0}}ms;">
+                <text class="roll-d">0</text><text class="roll-d">1</text><text class="roll-d">2</text><text class="roll-d">3</text><text class="roll-d">4</text>
+                <text class="roll-d">5</text><text class="roll-d">6</text><text class="roll-d">7</text><text class="roll-d">8</text><text class="roll-d">9</text>
+                <text class="roll-d">0</text><text class="roll-d">1</text><text class="roll-d">2</text><text class="roll-d">3</text><text class="roll-d">4</text>
+                <text class="roll-d">5</text><text class="roll-d">6</text><text class="roll-d">7</text><text class="roll-d">8</text><text class="roll-d">9</text>
+              </view>
+            </view>
+            <text wx:else class="roll-sep">{{item.ch}}</text>
+          </block>
+        </view>
+      </view>
+    </block>
+    <text class="hero-sub" wx:else>开通后小程序内不再展示广告位，保存海报也不用看视频</text>
+    <view wx:if="{{isVip}}" class="hero-badge {{success ? 'pop' : ''}}">已开通</view>
+  </view>
+
+  <!-- 不限期会员：没有可买的东西，套餐区整个换成说明。
+       留着套餐卡的话按钮点下去只会拿到 xpayCreateOrder 的「你已开通不限期会员」 -->
+  <view wx:if="{{isLifetime}}" class="card">
+    <view class="card-title">已是不限期会员</view>
+    <view class="note">你的会员不设到期日，无需再次购买，也不用续费。</view>
+    <view class="note">本小程序持续提供服务期间，权益一直有效。</view>
+  </view>
+
+  <!-- 套餐 -->
+  <view wx:else class="card">
+    <view class="card-title">{{isVip ? '续费或升级' : '选择套餐'}}</view>
+    <view class="skus">
+      <view
+        wx:for="{{skus}}" wx:key="sku"
+        class="sku {{selected === item.sku ? 'on' : ''}}"
+        data-sku="{{item.sku}}" bindtap="onPickSku"
+      >
+        <text wx:if="{{item.tagText}}" class="sku-tag">{{item.tagText}}</text>
+        <text class="sku-title">{{item.title}}</text>
+        <text class="sku-price">{{item.priceText}}</text>
+        <text wx:if="{{item.originalPriceText}}" class="sku-original">{{item.originalPriceText}}</text>
+        <text class="sku-sub">{{item.subtitle}}</text>
+        <text wx:if="{{item.perMonthText}}" class="sku-permonth">约 {{item.perMonthText}}</text>
+      </view>
+    </view>
+    <view wx:if="{{soldOut}}" class="note">{{soldOutText}}</view>
+  </view>
+
+  <!-- 权益 -->
+  <view class="card">
+    <view class="card-title">会员权益</view>
+    <view class="right"><text class="right-dot">·</text><text>去除小程序内所有广告位，保存海报、每日猜电影也不用再看视频（微信启动时的封面广告由平台展示，不在此列）</text></view>
+    <view class="right"><text class="right-dot">·</text><text>后续推出的进阶会员功能、更多平台接入与标记能力也会陆续包含</text></view>
+    <view class="right"><text class="right-dot">·</text><text>续费按原到期日往后顺延，不浪费</text></view>
+
+    <view class="story">
+      <view class="story-title">写在后面</view>
+      <view class="story-p">我自己也是电影和读书爱好者。标记吧最早只是做给自己用——用来标记榜单电影、生成观影海报。发到小红书后，没想到有很多朋友也喜欢，就顺势做成了小程序。这一年多来，照着大家的建议陆续加上了更多榜单、每日电影和每日读书，前前后后更了近 60 个版本。</view>
+      <view class="story-p">为了不打扰使用，广告一直加得很克制。如果你想要一个更安静的记录空间，或者愿意支持标记吧继续做下去，按需开通就好。希望它能一直安静好用，感谢每一位支持的朋友。</view>
+    </view>
+  </view>
+
+  <!-- 购买须知：虚拟商品的告知义务，别删 -->
+  <view class="card">
+    <view class="card-title">购买须知</view>
+    <view class="note">本服务去除的是小程序内由我们投放的广告位。微信平台在小程序启动时自行展示的广告由平台控制，不在本服务范围内。</view>
+    <view class="note">本页商品为虚拟服务，购买后立即生效，按所购套餐的时长计算，不支持转让。</view>
+    <view class="note">不限期套餐指本小程序持续提供服务期间不再另行收费、不设到期日；如服务终止将提前公告。</view>
+    <view class="note">安卓等终端如需退款，可在小程序内联系我们处理；iOS 端由 Apple 代收代付，退款需向 App Store 申请，我们无法主动为你退款。</view>
+  </view>
+
+  <!-- 会员码：售后与排查凭据，紧邻底部客服入口 -->
+  <view class="card member-card" bindtap="onCopyMemberCode" hover-class="member-card-hover" role="button" aria-label="复制我的会员码">
+    <view class="member-top">
+      <view class="member-info">
+        <text class="member-label">我的会员码</text>
+        <text class="member-code">{{memberCodeShort || '获取中…'}}</text>
+      </view>
+      <text class="member-copy-btn">复制</text>
+    </view>
+    <view class="member-tip">有任何问题，请复制该会员码，联系客服。</view>
+  </view>
+
+  <view class="dock">
+    <view class="dock-row">
+      <button class="contact-btn" open-type="contact" session-from="vip_page" hover-class="contact-btn-hover" aria-label="联系客服">
+        <view class="contact-icon" aria-hidden="true"></view>
+        <text class="contact-text">客服</text>
+      </button>
+      <button wx:if="{{isLifetime}}" class="buy ghost" hover-class="buy-hover" bindtap="onBack">返回</button>
+      <button wx:else class="buy {{(paying || soldOut) ? 'disabled' : ''}}" hover-class="buy-hover" bindtap="onBuy" disabled="{{paying || soldOut}}">
+        {{step === 'order' ? '正在创建订单…' : (step === 'pay' ? '等待支付…' : (step === 'confirm' ? '正在开通…' : (isVip ? '立即续费' : '立即开通')))}}
+      </button>
+    </view>
+    <text class="dock-tip" wx:if="{{!supported && !isLifetime}}">当前微信版本暂不支持，请更新后再试</text>
+  </view>
+</view>

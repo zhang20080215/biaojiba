@@ -81,6 +81,10 @@ const adConfig = {
 
   grayRollout: {
     save_image_rewarded: 100,
+    // 会员购买入口的可见性开关。**不是广告位**，借这套灰度机制做总开关而已
+    // （收口在 utils/vipEntryGate.js）。本地默认 0 = 线上先静默，
+    // 放量改云端 app_config.grayRollout.vip_purchase（存**数值**），不用发版。
+    vip_purchase: 0,
     // 每日电影底部 banner：本地默认 0 = 谁都不投。发版后线上先静默，
     // 放量完全走云端 app_config.grayRollout.daily_movie_banner（存**数值**），
     // 改完用户下次冷启动生效，不用发版。
@@ -96,6 +100,8 @@ const adConfig = {
 
   grayForceIn: {
     save_image_rewarded: ['ozCMC7vB3JQinqbeqyXzY_7TwSMo'],
+    // 灰度 0 时也能真机自测会员购买流程
+    vip_purchase: ['ozCMC7vB3JQinqbeqyXzY_7TwSMo'],
     // 灰度还是 0 的时候也能真机自测：白名单命中直接放行，绕过百分比
     daily_movie_banner: ['ozCMC7vB3JQinqbeqyXzY_7TwSMo'],
     douban_import: ['ozCMC7vB3JQinqbeqyXzY_7TwSMo'],

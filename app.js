@@ -7,8 +7,8 @@ var AD_FREE_NOTIFIED_KEY = 'ad_free_notified'
 
 // 各页面渲染广告用的显隐布尔字段。全项目的广告都是 <ad>/<ad-custom> 绑 adUnitIds.xxx，
 // 把 adUnitIds 清空即可移除；这两个 flag 是外层容器，一并收掉免得留下空白占位。
-// 首页 / 分类 / 我的 三个 tab 另有自己的原生位开关（hubPage），一并撤
-var AD_VISIBILITY_FLAGS = ['showNativeAd', 'showBannerAd', 'showTopAd', 'showDiscoverAd', 'showProfileAd']
+// 首页 / 分类 / 心流 / 我的 tab 另有自己的原生位与免打扰提示开关（hubPage），一并撤
+var AD_VISIBILITY_FLAGS = ['showNativeAd', 'showBannerAd', 'showTopAd', 'showDiscoverAd', 'showProfileAd', 'showRecordsAd', 'showAdFreeTip']
 
 App({
   onShow(options) {
@@ -231,11 +231,17 @@ App({
       if (wx.getStorageSync(AD_FREE_NOTIFIED_KEY) === openid) return
       wx.setStorageSync(AD_FREE_NOTIFIED_KEY, openid)
     } catch (e) { /* ignore */ }
+    // 在购买页上开通的：页面自己有横幅 + 到期日翻牌，这个通用弹窗只会盖住它
+    try {
+      var pages = getCurrentPages()
+      var top = pages && pages[pages.length - 1]
+      if (top && top.route === 'pages/vip/index') return
+    } catch (e) { /* ignore */ }
 
     setTimeout(function () {
       wx.showModal({
-        title: '会员已开通',
-        content: '小程序内的广告已经关闭，保存图片也不用再看视频了。感谢支持！',
+        title: 'Pro 会员已开通',
+        content: '小程序内的广告位已经关闭，保存图片也不用再看视频了。感谢支持！',
         showCancel: false,
         confirmText: '知道了',
       })

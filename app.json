@@ -51,7 +51,8 @@
     "pages/customList/index/index",
     "pages/customList/edit/edit",
     "pages/customList/add/add",
-    "pages/customList/info/info"
+    "pages/customList/info/info",
+    "pages/vip/index"
   ],
   "window": {
     "navigationBarTitleText": "标记吧",

@@ -15,6 +15,7 @@
 // 不含 entries[].word。进度存 guess_records（openid+mode+date），切后台/换设备能续上。
 
 const rewardedAdManager = require('../../../utils/rewardedAdManager');
+const adConfig = require('../../../utils/adConfig');
 const subscribeConfig = require('../../../utils/subscribeConfig');
 
 const MODE = 'cross';
@@ -811,7 +812,11 @@ Page({
         if (!cur || cur.solved) return;
 
         if (this.data.hintsLeft <= 0) {
-            const ok = await this._confirm('提示用完了', '看一段视频可以再得一次提示，可以反复看。每用一次提示扣 5 分。');
+            const vip = adConfig.isAdFree();
+            const ok = await this._confirm(
+                '提示用完了',
+                vip ? 'Pro 会员免看视频，可直接再得一次提示。每用一次提示扣 5 分。' : '看一段视频可以再得一次提示，可以反复看。每用一次提示扣 5 分。'
+            );
             if (!ok) return;
             const watched = await this._watchAd();
             if (!watched) return;
@@ -900,7 +905,11 @@ Page({
             wx.showToast({ title: '爱心已经是满的', icon: 'none' });
             return;
         }
-        const ok = await this._confirm('爱心用完了', '看一段视频可以补回一颗心，接着答。答错照样扣 10 分。');
+        const vip = adConfig.isAdFree();
+        const ok = await this._confirm(
+            '爱心用完了',
+            vip ? 'Pro 会员免看视频，可直接补回一颗心，接着答。答错照样扣 10 分。' : '看一段视频可以补回一颗心，接着答。答错照样扣 10 分。'
+        );
         if (!ok) return;
         const watched = await this._watchAd();
         if (!watched) return;
@@ -917,8 +926,9 @@ Page({
     /** 结束面板上的复活按钮 */
     onRevive() { this._offerRevive(); },
 
-    /** 看激励视频：看的这段时间不算作答用时 */
+    /** 看激励视频：看的这段时间不算作答用时；Pro 会员直接放行 */
     async _watchAd() {
+        try { if (adConfig.isAdFree()) return true; } catch (e) { /* 按非会员走 */ }
         this._adPlaying = true;
         this._timerPause();
         try {
