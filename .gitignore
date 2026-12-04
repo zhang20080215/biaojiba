@@ -63,4 +63,7 @@ tools/douban-genre-seed/.cache/
 promo-studio/.env.local
 promo-studio/data/
 promo-studio/output/
+video-studio/node_modules/
+video-studio/out/
+
 

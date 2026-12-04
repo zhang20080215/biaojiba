@@ -1,0 +1,38 @@
+{
+  "_id": "nobel",
+  "theme": "nobel",
+  "type": "book",
+  "enabled": true,
+  "order": 145,
+  "cardId": "nobel_books",
+  "title": "诺贝尔文学奖书单",
+  "description": "1901—2026 历届得主代表作，按获奖年份记录你的世界文学足迹",
+  "tag": "读书",
+  "category": "reading",
+  "newBadge": true,
+  "publishedAt": "2026-11-29",
+  "wishFrom": "雯*",
+  "placeholderEmoji": "🏅",
+  "slogan": "读一读诺贝尔文学奖得主代表作，标记你的世界文学足迹",
+  "brandPrimary": "#9B7B3A",
+  "brandSoft": "#CDB16E",
+  "shadowRgb": "155, 123, 58",
+  "showEdition": false,
+  "showYear": true,
+  "orderDirection": "asc",
+  "source": "nobel",
+  "keywords": [
+    "诺贝尔",
+    "诺贝尔文学奖",
+    "诺奖",
+    "世界文学",
+    "百年孤独",
+    "老人与海",
+    "局外人"
+  ],
+  "aliases": [
+    "历届诺贝尔文学奖",
+    "诺贝尔文学奖代表作",
+    "诺奖书单"
+  ]
+}
