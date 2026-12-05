@@ -1,0 +1,36 @@
+{
+  "_id": "doubanTvUk200",
+  "theme": "doubanTvUk200",
+  "type": "movie",
+  "enabled": true,
+  "order": 146,
+  "cardId": "doubanTvUk200",
+  "title": "豆瓣高分英剧TOP200",
+  "description": "豆瓣选剧集：英国电视剧、评分8～10，综合排序前200部",
+  "keywords": [
+    "英国",
+    "英剧",
+    "英国剧集",
+    "BBC",
+    "迷你剧"
+  ],
+  "aliases": [
+    "英剧",
+    "高分英剧",
+    "英国电视剧"
+  ],
+  "tag": "剧集",
+  "category": "tv",
+  "newBadge": true,
+  "publishedAt": "2026-12-05",
+  "wishFrom": "",
+  "placeholderEmoji": "🇬🇧",
+  "slogan": "标记你看过的高分剧集，生成专属观剧海报",
+  "brandPrimary": "#3B5B8A",
+  "brandSoft": "#8BA4C7",
+  "shadowRgb": "59, 91, 138",
+  "showEdition": false,
+  "firstDirectorOnly": true,
+  "orderDirection": "asc",
+  "ratingLabel": "豆瓣"
+}

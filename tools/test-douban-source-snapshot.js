@@ -20,7 +20,7 @@ for (const patch of [
     {sourceRating:0}, {sourceRating:10.1}, {sourceRating:Infinity}, {doubanId:'abc'}
 ]) assert.equal(apply({...target,...patch},null),null);
 assert.equal(apply({title:'旧名单',doubanId:'123'},null),null);
-for (const name of ['doubanTvKorea250','doubanTvJapan250']) {
+for (const name of ['doubanTvKorea250','doubanTvJapan250','doubanTvUk200','doubanTvUs200']) {
     for (const row of require('./douban-regional-tv-seed/'+name+'.json')) assert.ok(apply(row,null));
 }
 for (const count of [-1,Infinity,2.5]) assert.equal(apply({...target,sourceRatingCount:count},null).ratingCount,0);

@@ -1,0 +1,36 @@
+{
+  "_id": "doubanTvUs200",
+  "theme": "doubanTvUs200",
+  "type": "movie",
+  "enabled": true,
+  "order": 147,
+  "cardId": "doubanTvUs200",
+  "title": "豆瓣高分美剧TOP200",
+  "description": "豆瓣选剧集：美国电视剧、评分8～10，综合排序前200部",
+  "keywords": [
+    "美国",
+    "美剧",
+    "美国剧集",
+    "HBO",
+    "Netflix"
+  ],
+  "aliases": [
+    "美剧",
+    "高分美剧",
+    "美国电视剧"
+  ],
+  "tag": "剧集",
+  "category": "tv",
+  "newBadge": true,
+  "publishedAt": "2026-12-05",
+  "wishFrom": "",
+  "placeholderEmoji": "🇺🇸",
+  "slogan": "标记你看过的高分剧集，生成专属观剧海报",
+  "brandPrimary": "#4776C8",
+  "brandSoft": "#93B2EB",
+  "shadowRgb": "71, 118, 200",
+  "showEdition": false,
+  "firstDirectorOnly": true,
+  "orderDirection": "asc",
+  "ratingLabel": "豆瓣"
+}

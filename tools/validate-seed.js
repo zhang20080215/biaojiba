@@ -14,6 +14,8 @@ const FILES = [
   { file: 'tools/douban-mystery-disaster-seed/doubanMystery250.json', theme: 'doubanMystery250' },
   { file: 'tools/douban-regional-tv-seed/doubanTvKorea250.json', theme: 'doubanTvKorea250' },
   { file: 'tools/douban-regional-tv-seed/doubanTvJapan250.json', theme: 'doubanTvJapan250' },
+  { file: 'tools/douban-regional-tv-seed/doubanTvUk200.json', theme: 'doubanTvUk200' },
+  { file: 'tools/douban-regional-tv-seed/doubanTvUs200.json', theme: 'doubanTvUs200' },
   { file: 'tools/douban-comedy-seed/doubanComedy250.json', theme: 'doubanComedy250' },
   { file: 'tools/douban-scifi-seed/doubanScifi250.json', theme: 'doubanScifi250' },
   { file: 'tools/rt-seed/rtHorror.json', theme: 'rtHorror' },
