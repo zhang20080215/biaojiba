@@ -795,3 +795,25 @@ test('500+ movies: editorial extends vertically up to 16x32, wall paginates by 1
   assert.ok(posterPage.data.recordPageCount >= 2);
   assert.ok(posterPage.data.recordPageLabel.includes('★'));
 });
+
+test('limits a single user to at most 3 new Douban annual imports per hour per source', async () => {
+  const s = fakeService({
+    u1: [interest(1, '2026-06-01 10:00:00')],
+    u2: [interest(2, '2026-06-02 10:00:00')],
+    u3: [interest(3, '2026-06-03 10:00:00')],
+    u4: [interest(4, '2026-06-04 10:00:00')]
+  });
+  for (const uid of ['u1', 'u2', 'u3']) {
+    const started = await s.call('annualStart', { uid });
+    assert.equal(started.success, true);
+    const done = await s.call('annualPage', { uid, version: started.version, start: 0 });
+    assert.equal(done.finished, true);
+  }
+  const blocked = await s.call('annualStart', { uid: 'u4' });
+  assert.equal(blocked.success, false);
+  assert.equal(blocked.code, 'RATE_LIMIT');
+
+  // Book source has its own independent hourly quota
+  const bookStarted = await s.call('annualStart', { uid: 'u1', mediaType: 'book' });
+  assert.equal(bookStarted.success, true);
+});

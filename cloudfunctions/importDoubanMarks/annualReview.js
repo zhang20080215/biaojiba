@@ -6,6 +6,8 @@ const { BATCH_SIZE, createAnnualCoverMirror } = require('./annualCovers');
 const YEAR = 2026;
 const COLLECTION = 'douban_annual_reviews';
 const RETRY_MS = 2 * 60 * 1000;
+const HOUR_WINDOW_MS = 60 * 60 * 1000;
+const MAX_STARTS_PER_HOUR = 3;
 const DATE = /^2026-\d{2}-\d{2}(?=$|[ T])/;
 const WEREAD_GATEWAY = 'https://i.weread.qq.com/api/agent/gateway';
 const WEREAD_SKILL_VERSION = '1.0.5';
@@ -370,19 +372,29 @@ function createAnnualReview({ db, fetchInterests, circuitOpen, tripCircuit, PAGE
         const draft = await db.runTransaction(async tx => {
             const meta = tx.collection(COLLECTION).doc(owner);
             const latest = await read(meta);
+            const now = Date.now();
             if (latest && latest.draft && latest.draft.uidHash === uidHash) {
-                const updated = { ...latest.draft, updatedAt: Date.now() };
+                const updated = { ...latest.draft, updatedAt: now };
                 await meta.update({ data: { draft: replaceField(updated) } });
                 return { value: updated };
             }
-            const value = { version, uidHash, cursor: 0, pages: 0, scanned: 0, total: 0, updatedAt: Date.now() };
+            const recent = (Array.isArray(latest && latest.recentStarts) ? latest.recentStarts : [])
+                .filter(ts => Number.isFinite(ts) && ts > now - HOUR_WINDOW_MS);
+            if (recent.length >= MAX_STARTS_PER_HOUR) {
+                return { limited: true };
+            }
+            const nextStarts = [...recent, now];
+            const value = { version, uidHash, cursor: 0, pages: 0, scanned: 0, total: 0, updatedAt: now };
             if (latest) {
-                await meta.update({ data: { kind: 'review', openid, year: YEAR, draft: replaceField(value) } });
+                await meta.update({ data: { kind: 'review', openid, year: YEAR, draft: replaceField(value), recentStarts: replaceField(nextStarts) } });
             } else {
-                await meta.set({ data: { kind: 'review', openid, year: YEAR, draft: value } });
+                await meta.set({ data: { kind: 'review', openid, year: YEAR, draft: value, recentStarts: nextStarts } });
             }
             return { value, abandoned: latest && latest.draft && latest.draft.version };
         });
+        if (draft.limited) {
+            return failure('RATE_LIMIT', '每小时最多重新导入 3 次，请稍后再试');
+        }
         await cleanup(owner, draft.abandoned);
         return { success: true, ...progress(draft.value) };
     }
