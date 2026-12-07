@@ -81,6 +81,42 @@ function normalizeSearch(value) {
   return String(value || '').toLowerCase().replace(/[\s·\-_/]/g, '');
 }
 
+function chunkColumns(list, size) {
+  var step = size || 3;
+  var cols = [];
+  if (!Array.isArray(list)) return cols;
+  for (var i = 0; i < list.length; i += step) cols.push(list.slice(i, i + step));
+  return cols;
+}
+
+var AWARD_TITLE_RE = /奥斯卡|金棕榈|戛纳|威尼斯|金狮|柏林|金熊|金球|金马|金像|金鸡|百花|华表|英国学院|BAFTA|凯撒|电影节|影展|奖/;
+function isMovieAward(t) {
+  if (!t || t.domain !== 'movie') return false;
+  if (t.category === 'oscar') return true;
+  if (AWARD_TITLE_RE.test(t.title || '') || AWARD_TITLE_RE.test(t.tag || '')) return true;
+  var kws = Array.isArray(t.keywords) ? t.keywords : [];
+  return kws.some(function (k) { return AWARD_TITLE_RE.test(String(k || '')); });
+}
+
+var AWARD_FILTER_DEFS = [
+  { id: 'oscar', label: '奥斯卡', query: '奥斯卡', match: function (t) { return t.category === 'oscar' || /奥斯卡/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'cannes', label: '戛纳', query: '金棕榈', match: function (t) { return /戛纳|金棕榈/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'venice', label: '威尼斯', query: '威尼斯', match: function (t) { return /威尼斯|金狮/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'berlin', label: '柏林', query: '柏林', match: function (t) { return /柏林|金熊/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'golden_globe', label: '金球奖', query: '金球', match: function (t) { return /金球/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'golden_horse', label: '金马奖', query: '金马', match: function (t) { return /金马/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'hkfa', label: '金像奖', query: '金像', match: function (t) { return /金像/i.test((t.title || '') + (t.tag || '')); } },
+  { id: 'golden_rooster', label: '金鸡百花', query: '金鸡', match: function (t) { return /金鸡|百花|华表/i.test((t.title || '') + (t.tag || '')); } }
+];
+
+var HOME_DOMAIN_SECTIONS = [
+  { id: 'awards', title: '影展与奖项', discoverCategory: 'movie', match: isMovieAward },
+  { id: 'tv', title: '剧集', discoverCategory: 'tv' },
+  { id: 'anime', title: '动漫', discoverCategory: 'anime' },
+  { id: 'reading', title: '读书', discoverCategory: 'reading' },
+  { id: 'travel', title: '旅行', discoverCategory: 'travel' }
+];
+
 // 每日主题横排块的图标/底色/文字色（按主题 id）—— 暖调协调配色
 var DAILY_BLOCK_META = {
   daily_movie: { emoji: '🎬', color: '#F6DED5', label: '#B05B43' }, // 暖陶土
@@ -118,6 +154,7 @@ function pickCardView() {
   return { status: 'done', sub: '今天转到《' + rec.movie.title + '》', cta: '再转转' };
 }
 var NEW_TAB_KEY = 'hubNewTab';
+var HOT_TAB_KEY = 'hubHotTab';
 
 var GAME_BLOCKS = [
   { key: 'guess_poster', title: '探照灯猜片', sub: '拖动光圈，看海报局部猜片名', emoji: '🔦', color: '#E7EBD5', label: '#5E7238', url: '/pages/guess/poster/index' },
@@ -199,10 +236,11 @@ module.exports = function createHubPage(pageKind) {
     flagshipTheme: null,
     showFlagship: false,
     showAnnualBanner: false,
-    hotThemes: [], pendingClassicThemes: [], fallbackThemes: [], newThemes: [], commonThemes: [], recentThemes: [], markedThemes: [],
-    // 首页「最近热门 / 最新上线」两个 tab（最近热门在前、默认选它），各显示前 6 个；选哪个本地记住。
-    // newTabShown 是实际显示的那个：最近热门还没有人数数据（离线 / 统计没回来）时先显示最新上线，不留空格子
-    newTab: 'hot', newTabShown: 'new', recentHotThemes: [],
+    hotThemes: [], hotColumns: [], hotTab: 'total', hotTabShown: 'total', pendingClassicThemes: [], fallbackThemes: [], newThemes: [], newColumns: [], commonThemes: [], recentThemes: [], markedThemes: [],
+    // 首页「榜单标记 TOP」支持总榜 / 最近热门切换；「最新上线」独立成板块
+    newTab: 'hot', newTabShown: 'new', recentHotThemes: [], recentHotColumns: [],
+    domainShelves: [],
+    awardFilter: 'all',
     // 首页「每日电影填词」卡片（每日标记下面）：按我今天的进度显示不同的一句话和按钮，见 loadGuessCard
     guessCard: guessCardView(null),
     // 首页「每日选片」卡片（填词卡下面），见 pickCardView
@@ -237,8 +275,9 @@ module.exports = function createHubPage(pageKind) {
     pinManagerList: [],
     statusBarHeight: 20,
     headerPadTop: 0,
-    // 骞垮憡鐩稿叧
+    // 广告相关
     showNativeAd: false,
+    nativeAdReady: false,
     showTopAd: false,
     // 分类页标签线下的原生位：showDiscoverAd 决定挂不挂组件，discoverAdReady 等广告真正渲染出来才描边，免得空框先露出来
     showDiscoverAd: false,
@@ -289,8 +328,11 @@ module.exports = function createHubPage(pageKind) {
     const savedPinned = wx.getStorageSync(PIN_STORAGE_KEY);
     let savedNewTab = 'hot';
     try { savedNewTab = wx.getStorageSync(NEW_TAB_KEY) === 'new' ? 'new' : 'hot'; } catch (e) { /* 读不到用默认 */ }
+    let savedHotTab = 'total';
+    try { savedHotTab = wx.getStorageSync(HOT_TAB_KEY) === 'recent' ? 'recent' : 'total'; } catch (e) { /* 读不到用默认 */ }
     this.setData({
       newTab: savedNewTab,
+      hotTab: savedHotTab,
       statusBarHeight: windowInfo.statusBarHeight || 20,
       headerPadTop,
       themeClass: savedTheme,
@@ -325,6 +367,11 @@ module.exports = function createHubPage(pageKind) {
     if (pageKind === 'home' || pageKind === 'profile') {
       this._onVipConfig = () => this.syncVipEntry();
       adConfig.onRemoteApplied(this._onVipConfig);
+    }
+    if (pageKind === 'home') {
+      this._onAnnualReviewConfig = () => this.syncAnnualReviewEntry();
+      adConfig.onRemoteApplied(this._onAnnualReviewConfig);
+      this.syncAnnualReviewEntry();
     }
 
     this.checkLoginStatus();
@@ -574,7 +621,8 @@ module.exports = function createHubPage(pageKind) {
         const where = {};
         if (cfg.theme) where.theme = cfg.theme;
         if (cfg.top) where.isTop250 = _.neq(false);
-        if (!cfg.latest) where.rank = 1;
+        if (cfg.latest) where.rank = typeof _.gt === 'function' ? _.gt(0) : _.neq(0);
+        else where.rank = 1;
         let q = db.collection(cfg.collection || 'generic_theme_movies').where(where);
         if (cfg.latest) q = q.orderBy('rank', 'desc');
         return q.field({ cover: true }).limit(1).get();
@@ -797,6 +845,7 @@ module.exports = function createHubPage(pageKind) {
   },
 
   onShow() {
+    if (pageKind === 'home') this.syncAnnualReviewEntry();
     this.checkLoginStatus();
     this._mergeCloudThemes(themeRegistry.readAll());
     this.setData({ themeClass: getApp().globalData.theme == null ? 'theme-green' : getApp().globalData.theme });
@@ -831,6 +880,24 @@ module.exports = function createHubPage(pageKind) {
     }).catch(() => { this._guessCardAt = 0; });
   },
 
+  /** 「榜单标记 TOP」总榜 / 最近热门切换 */
+  onSwitchHotTab(e) {
+    const tab = e && e.currentTarget && e.currentTarget.dataset.tab === 'recent' ? 'recent' : 'total';
+    const nextShown = tab === 'recent' && this.data.recentHotColumns.length ? 'recent' : 'total';
+    if (nextShown === this.data.hotTabShown && tab === this.data.hotTab) return;
+    this.setData({ hotTab: tab, hotTabShown: nextShown });
+    try { wx.setStorageSync(HOT_TAB_KEY, tab); } catch (err) { /* 存不上下次回到默认 */ }
+    this.observeCards();
+  },
+
+  /** 首页「影展与奖项」具体奖项筛选 */
+  onSelectAwardFilter(e) {
+    const id = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || 'all';
+    if (id === this.data.awardFilter) return;
+    this.setData({ awardFilter: id });
+    this.filterThemes(this.data.activeTab);
+  },
+
   /** 「最新上线 / 最近热门」切换 */
   onSwitchNewTab(e) {
     const tab = e && e.currentTarget && e.currentTarget.dataset.tab === 'new' ? 'new' : 'hot';
@@ -848,6 +915,7 @@ module.exports = function createHubPage(pageKind) {
     if (this.data.recordsLocked) this._flushWishLikes();
     if (this._onRecordsConfig) adConfig.offRemoteApplied(this._onRecordsConfig);
     if (this._onVipConfig) adConfig.offRemoteApplied(this._onVipConfig);
+    if (this._onAnnualReviewConfig) adConfig.offRemoteApplied(this._onAnnualReviewConfig);
     if (this._adFreePassTimer) { clearTimeout(this._adFreePassTimer); this._adFreePassTimer = null; }
     // syncMemberCode 的 openid 等待可能晚于页面销毁返回，落 setData 会往已销毁的
     // 父节点插节点（insertTextView:fail parent not found）
@@ -1045,8 +1113,50 @@ module.exports = function createHubPage(pageKind) {
     const filteredThemes = hubModel.filter(themes.filter(t => t.category !== 'daily'), tab, this.data.searchQuery, this.data.sortMode, t => this._themeKeywords(t))
       .map(t => pinnedSet.has(t.id) ? { ...t, favorited: true } : t);
     const searchKeywords = SEARCH_QUICK_WORDS.filter(word => themes.some(t => this._themeKeywords(t).some(v => normalizeSearch(v).includes(normalizeSearch(word)))));
+    const hotColumns = hotThemes.length ? chunkColumns(hotThemes.concat(pendingClassicThemes), 3) : [];
+    const recentHotColumns = chunkColumns(recentHotThemes.map((t, idx) => ({ ...t, popularityRank: idx + 1 })), 3);
+    const newColumns = chunkColumns(newThemes, 3);
+    let activeAwardFilter = this.data.awardFilter || 'all';
+    const domainShelves = HOME_DOMAIN_SECTIONS.map(sec => {
+      const matched = catalog
+        .filter(t => (sec.match ? sec.match(t) : t.domain === sec.id) && t.contentCount !== 0)
+        .sort(hubModel.comparePopular);
+      if (sec.id === 'awards') {
+        const filters = [{ id: 'all', label: '全部', query: '' }];
+        const covered = new Set();
+        AWARD_FILTER_DEFS.forEach(def => {
+          const hits = matched.filter(def.match);
+          if (hits.length) {
+            filters.push({ id: def.id, label: def.label, query: def.query });
+            hits.forEach(t => covered.add(t.id));
+          }
+        });
+        if (matched.some(t => !covered.has(t.id))) {
+          filters.push({ id: 'other', label: '其他', query: '' });
+        }
+        if (!filters.some(f => f.id === activeAwardFilter)) activeAwardFilter = 'all';
+        const activeDef = AWARD_FILTER_DEFS.find(d => d.id === activeAwardFilter);
+        const filtered = activeAwardFilter === 'all'
+          ? matched
+          : activeAwardFilter === 'other'
+            ? matched.filter(t => !covered.has(t.id))
+            : matched.filter(activeDef.match);
+        const activeQuery = (filters.find(f => f.id === activeAwardFilter) || {}).query || '';
+        return {
+          id: sec.id,
+          title: sec.title,
+          discoverCategory: sec.discoverCategory || sec.id,
+          activeQuery,
+          filters: filters.length > 2 ? filters : [],
+          activeFilter: activeAwardFilter,
+          columns: chunkColumns(filtered.slice(0, 12), 3)
+        };
+      }
+      return { id: sec.id, title: sec.title, discoverCategory: sec.discoverCategory || sec.id, activeQuery: '', filters: [], activeFilter: 'all', columns: chunkColumns(matched.slice(0, 12), 3) };
+    }).filter(sec => sec.columns.length > 0);
     this.setData({ themes, pinnedIds, commonThemes: commonThemes.map(t => summaryRows[t.id] ? withProgress(t) : { ...t, progressText: '已收藏 · 点击打开' }), recentThemes: recentThemes.map(withProgress), markedThemes,
-      flagshipTheme, showFlagship, hotThemes, pendingClassicThemes, fallbackThemes, newThemes, recentHotThemes, filteredThemes,
+      flagshipTheme, showFlagship, hotThemes, hotColumns, hotTabShown: this.data.hotTab === 'recent' && recentHotColumns.length ? 'recent' : 'total',
+      pendingClassicThemes, fallbackThemes, newThemes, newColumns, recentHotThemes, recentHotColumns, domainShelves, awardFilter: activeAwardFilter, filteredThemes,
       newTabShown: this.data.newTab === 'hot' && recentHotThemes.length ? 'hot' : 'new', searchKeywords, dailyThemes: themes.filter(t => t.category === 'daily' && !t.hidden),
       popularityReady: catalog.some(t => t.countKnown && t.userCount > 0) });
     this.buildDailyBlocks();
@@ -1320,6 +1430,7 @@ module.exports = function createHubPage(pageKind) {
     this.setData({
       'adUnitIds.category_native': unitId,
       showNativeAd: !!unitId,
+      nativeAdReady: unitId ? this.data.nativeAdReady : false,
       'adUnitIds.home_top_native': topUnitId,
       showTopAd: !!topUnitId,
       'adUnitIds.discover_tab_native': discoverUnitId,
@@ -1553,7 +1664,22 @@ module.exports = function createHubPage(pageKind) {
   },
   onSortChange(e) { this.setData({ sortMode: e.currentTarget.dataset.sort }); this.filterThemes(this.data.activeTab); },
   onEditProfile() { this.onGetUserProfile(); },
-  onOpenAnnualReport() { wx.navigateTo({ url: '/pages/annualReport/index?year=2026' }); },
+  syncAnnualReviewEntry() {
+    let isDevtools = false;
+    try {
+      const info = typeof wx !== 'undefined' && (wx.getDeviceInfo ? wx.getDeviceInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null));
+      isDevtools = !!(info && info.platform === 'devtools');
+    } catch (_) {}
+    const visible = !!(adConfig.adConfig && adConfig.adConfig.showDoubanAnnualReview2026) || isDevtools;
+    if (visible === this.data.showAnnualBanner) return;
+    this.setData({ showAnnualBanner: visible });
+    if (visible) this.observeCards();
+  },
+  onOpenAnnualReport() {
+    if (!this.data.showAnnualBanner) return;
+    track('hub_click', { page: 'home', theme: 'douban_annual_2026', module: 'annualReview', version: 'v1' });
+    wx.navigateTo({ url: '/pages/doubanAnnualReview/index' });
+  },
   onOpenPersona() { wx.navigateTo({ url: '/pages/persona/index' }); },
   onSubscriptions() { wx.openSetting({ withSubscriptions: true }); },
   onAbout() { wx.showModal({ title: '关于标记吧', content: '用清单发现好内容，用标记留下生活。记录电影、阅读与旅行，回顾并分享你的专属记录。', showCancel: false }); },
@@ -1600,9 +1726,9 @@ module.exports = function createHubPage(pageKind) {
     });
   },
 
-  onNativeAdLoad() {},
+  onNativeAdLoad() { this.setData({ nativeAdReady: true }); },
   onNativeAdError() {
-    this.setData({ showNativeAd: false });
+    this.setData({ showNativeAd: false, nativeAdReady: false });
   },
   onTopAdLoad() {},
   onTopAdError() {

@@ -6,7 +6,6 @@
     "pages/profile/index",
     "pages/douban/list/list",
     "pages/douban/share/share",
-    "pages/doubanImport/index",
     "pages/imdb/list/list",
     "pages/oscar/list/list",
     "pages/genericList/list/list",
@@ -16,43 +15,103 @@
     "pages/weread/list/list",
     "pages/genericBookList/list/list",
     "pages/genericBookList/share/share",
-    "pages/scenic/list/list",
-    "pages/scenic/share/share",
-    "pages/museum/list/list",
-    "pages/province/list/list",
-    "pages/province/share/share",
-    "pages/city/list/list",
-    "pages/city/share/share",
-    "pages/daily/index/index",
-    "pages/daily/stats/stats",
-    "pages/daily/movie/index",
-    "pages/daily/movie/add",
-    "pages/daily/movie/stats",
-    "pages/daily/movie/share",
-    "pages/daily/read/index",
-    "pages/daily/read/add",
-    "pages/daily/read/stats",
-    "pages/daily/read/share",
-    "pages/daily/sport/index",
-    "pages/daily/sport/add",
-    "pages/daily/sport/stats",
-    "pages/daily/sport/year",
-    "pages/daily/sport/share",
-    "pages/daily/metric/index",
-    "pages/daily/metric/stats",
-    "pages/daily/metric/share",
-    "pages/movie-search/input/input",
-    "pages/movie-search/list/list",
-    "pages/movie-search/detail/detail",
-    "pages/guess/cross/index",
-    "pages/guess/poster/index",
-    "pages/guess/cross/share",
-    "pages/pick/index",
     "pages/customList/index/index",
     "pages/customList/edit/edit",
     "pages/customList/add/add",
-    "pages/customList/info/info",
-    "pages/vip/index"
+    "pages/customList/info/info"
+  ],
+  "subpackages": [
+    {
+      "root": "pages/daily",
+      "pages": [
+        "index/index",
+        "stats/stats",
+        "movie/index",
+        "movie/add",
+        "movie/stats",
+        "movie/share",
+        "read/index",
+        "read/add",
+        "read/stats",
+        "read/share",
+        "sport/index",
+        "sport/add",
+        "sport/stats",
+        "sport/year",
+        "sport/share",
+        "metric/index",
+        "metric/stats",
+        "metric/share"
+      ]
+    },
+    {
+      "root": "pages/guess",
+      "pages": [
+        "cross/index",
+        "poster/index",
+        "cross/share"
+      ]
+    },
+    {
+      "root": "pages/city",
+      "pages": [
+        "list/list",
+        "share/share"
+      ]
+    },
+    {
+      "root": "pages/province",
+      "pages": [
+        "list/list",
+        "share/share"
+      ]
+    },
+    {
+      "root": "pages/scenic",
+      "pages": [
+        "list/list",
+        "share/share"
+      ]
+    },
+    {
+      "root": "pages/museum",
+      "pages": [
+        "list/list"
+      ]
+    },
+    {
+      "root": "pages/movie-search",
+      "pages": [
+        "input/input",
+        "list/list",
+        "detail/detail"
+      ]
+    },
+    {
+      "root": "pages/doubanAnnualReview",
+      "pages": [
+        "index",
+        "poster"
+      ]
+    },
+    {
+      "root": "pages/doubanImport",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/pick",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/vip",
+      "pages": [
+        "index"
+      ]
+    }
   ],
   "window": {
     "navigationBarTitleText": "标记吧",

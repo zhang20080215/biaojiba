@@ -44,23 +44,24 @@ function palette(o) {
 }
 
 const PALETTES = [
-  palette({ id: 'cloud', name: '云霞', bg: ['#A9D0FB', '#FFFFFF', '#F7CFE7'], glows: ['143,196,252', '247,204,230'],
-    ink: '#2C4368', accent: '#E0659F', beam: '250,176,214', beamA: [0.55, 0.14], hole: '#EDF4FC', shadow: '96,124,180' }),
   palette({ id: 'pinkBlue', name: '粉蓝', bg: ['#FDE3E3', '#F1E6F5', '#C8EDFE'],
     ink: '#28304C', accent: '#EF6355', beam: '255,178,140', hole: '#F2EEF6', shadow: '110,110,160' }),
-  // 暖金、青雾是改版前的老配色，用户点名要回来：背景色和 id 都沿用老版，存过的选择继续有效
-  palette({ id: 'goldSand', name: '暖金', bg: ['#FEEFBF', '#F8F3E7'],
-    ink: '#3A2E1C', accent: '#B9531C', beam: '255,190,110', hole: '#FBF2D8', shadow: '132,104,52' }),
-  palette({ id: 'greenMist', name: '青雾', bg: ['#E1E6D1', '#EAF0F9'],
-    ink: '#2A3B36', accent: '#2F7A66', beam: '150,206,178', hole: '#E7ECE6', shadow: '84,112,104' }),
-  palette({ id: 'night', name: '夜幕', deep: true, bg: ['#24346F', '#6B3A8C', '#C74F6D'],
-    ink: '#FFEEDA', title: '#FFF7EC', accent: '#FFC56A', beam: '255,208,140', hole: '#3F3166', shadow: '18,10,46',
-    paperInk: '#2A2350', paperAccent: '#E0862B' }),
-  palette({ id: 'olive', name: '橄榄', deep: true, bg: ['#8A9650', '#6A7437', '#4F5A28'],
-    ink: '#F7E487', title: '#FFF7CE', accent: '#FFD24F', beam: '255,238,160', hole: '#5D6730', shadow: '38,42,12',
-    paperInk: '#363C16', paperAccent: '#BC8A0E' }),
-  palette({ id: 'paper', name: '米白', bg: ['#F4F0E7', '#E9E4D8', '#DDD7C9'],
-    ink: '#1D1E20', accent: '#1D1E20', beam: '232,178,74', hole: '#F5F2EA', shadow: '90,80,60' })
+  palette({ id: 'paper', name: '纸质特刊', bg: ['#FCF9F2', '#F5EFE3', '#ECE4D5'],
+    ink: '#181614', accent: '#B83828', beam: '216,154,116', beamA: [0.36, 0.08], hole: '#F6F1E7', shadow: '96,84,66' }),
+  palette({ id: 'night', name: '暗房胶片', deep: true, bg: ['#18171C', '#111014', '#0A0A0D'],
+    ink: '#F4F0E8', title: '#FAF7F0', accent: '#DFC18A', beam: '223,193,138', beamA: [0.42, 0.09], hole: '#1D1C22', shadow: '0,0,0',
+    paperInk: '#1A1816', paperAccent: '#A97828' }),
+  palette({ id: 'greenMist', name: '松烟青瓷', bg: ['#F3F7F2', '#E8F0E8', '#DCE7DD'],
+    ink: '#15241E', accent: '#2A6B54', beam: '120,186,158', beamA: [0.38, 0.09], hole: '#EAF1EA', shadow: '62,92,78' }),
+  palette({ id: 'cloud', name: '克莱因蓝', bg: ['#F6F8FD', '#EDF2FA', '#E2EBF8'],
+    ink: '#0F172A', accent: '#1D4ED8', beam: '124,162,248', beamA: [0.38, 0.09], hole: '#EEF3FB', shadow: '56,82,138' }),
+  palette({ id: 'olive', name: '黑胶午夜', deep: true, bg: ['#131C31', '#0D1425', '#080D18'],
+    ink: '#F1F5F9', title: '#F8FAFC', accent: '#F97316', beam: '249,146,72', beamA: [0.40, 0.09], hole: '#18233C', shadow: '4,8,20',
+    paperInk: '#131C31', paperAccent: '#D95A0B' }),
+  palette({ id: 'goldSand', name: '玫瑰复古', bg: ['#FCF5F3', '#F7EAE7', '#F0DDD9'],
+    ink: '#241418', accent: '#9F2B47', beam: '224,148,164', beamA: [0.36, 0.09], hole: '#F8ECE9', shadow: '112,68,78' }),
+  palette({ id: 'arctic', name: '北欧雪村', bg: ['#FAF8F4', '#F1F5F9', '#E4EDF5'],
+    ink: '#2B3642', accent: '#C83A2B', beam: '164,192,218', beamA: [0.42, 0.10], hole: '#F0F4F8', shadow: '76,102,128' })
 ];
 const PALETTE = {};
 PALETTES.forEach(p => { PALETTE[p.id] = p; });

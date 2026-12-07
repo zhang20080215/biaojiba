@@ -19,10 +19,10 @@
       <view class="month-arrow" bindtap="onPrevPeriod" hover-class="tap-soft">‹</view>
       <text class="month-label">{{periodMode === 'month' ? monthLabel : yearLabel}}</text>
       <view class="month-arrow {{(periodMode === 'month' ? canGoNextMonth : canGoNextYear) ? '' : 'is-disabled'}}" bindtap="onNextPeriod" hover-class="tap-soft">›</view>
-      <!-- 分享海报：常驻在时间导航右侧，与下一行「时间轴」右缘对齐；带上当前年月作为海报默认范围 -->
-      <view class="poster-btn" bindtap="onOpenPoster" hover-class="tap-soft">
-        <text class="poster-btn-ico">📖</text>
-        <text>海报</text>
+      <!-- 我的年度报告：常驻在时间导航右侧，直达 2026 年度阅读报告（每日读书源） -->
+      <view class="poster-btn poster-btn-annual" bindtap="onOpenPoster" hover-class="tap-soft">
+        <text class="poster-btn-ico">✦</text>
+        <text>我的年度报告</text>
       </view>
     </view>
     <!-- 时间筛选（月/年）+ 视图筛选（日历/书墙/时间轴）：同一行 -->

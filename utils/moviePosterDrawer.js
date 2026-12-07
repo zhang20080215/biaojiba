@@ -101,7 +101,7 @@ function tileOf(w, s) {
 
 function gridGeometry(n, s, areaW, areaH) {
   let best = null;
-  for (let cols = 1; cols <= Math.min(n, 14); cols++) {
+  for (let cols = 1; cols <= Math.min(n, 18); cols++) {
     const rows = Math.ceil(n / cols);
     const fits = v => {
       const t = tileOf(v, s);
@@ -110,8 +110,14 @@ function gridGeometry(n, s, areaW, areaH) {
     let w = Math.round(areaW);
     while (w > 40 && !fits(w)) w--;
     const empty = cols * rows - n;
-    const close = best && Math.abs(w - best.cellW) <= 6 * s;
-    if (!best || w > best.cellW + 6 * s || (close && empty <= best.empty)) best = { cols, rows, cellW: w, empty };
+    const t = tileOf(w, s);
+    const gridW = cols * w + (cols - 1) * t.colGap;
+    const tol = Math.min(6 * s, Math.max(2 * s, w * 0.04));
+    const close = best && Math.abs(w - best.cellW) <= tol;
+    const betterFill = best && (gridW > best.gridW + 40 * s || (Math.abs(gridW - best.gridW) <= 40 * s && empty <= best.empty));
+    if (!best || w > best.cellW + tol || (close && betterFill)) {
+      best = { cols, rows, cellW: w, empty, gridW };
+    }
   }
   const t = tileOf(best.cellW, s);
   return Object.assign(best, t, {

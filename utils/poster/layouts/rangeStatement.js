@@ -13,6 +13,8 @@ const { vocabOf } = require('../model.js');
 const { W, HEAD_H, BEAM_BOTTOM, PROJECTOR_MID, PALETTE, PALETTE_LIST, DEFAULT_PALETTE, resolvePalette, grain, fillPage, drawBeam, drawHeader, drawTitleBlock, lensOf } = require('./rangeTheme.js');
 
 const MIN_H = 1440;
+const HD_W = 1242;
+const HD_FROM = 25;                             // ≥ 25 部时升级到 1242 高清宽输出
 const X0 = 182, X1 = W - X0, INNER_W = X1 - X0;  // 内容左右边界
 const PAD_BOTTOM = 12;
 const CODE_GAP = 28;                            // TOTAL 下面的虚线到条码区的多留空白，结尾才收得住
@@ -20,26 +22,61 @@ const MARGIN = 104;                             // 内容上下最小留白
 const MAX_ROWS = 110;
 const COL_DATE = 56, COL_TITLE = 146;           // 日期、片名相对 X0 的位置
 const STAR = 18, STAR_GAP = 4, STARS_W = 5 * STAR + 4 * STAR_GAP;
-const ROW_MIN = 40, ROW_MAX = 50;
+const ROW_MIN = 40, ROW_MIN_HD = 36, ROW_MAX = 50;
+const MONTH_H = 38, MONTH_H_HD = 34;
 const DASH_H = 30, TH_H = 30, TOTAL_H = 54, CODE_H = 142;
 
 function supports(kind) { return kind === 'range'; }
 
 function coverFilms() { return []; }   // 不用封面
 
+function monthOf(f) {
+  const md = String((f && f.md) || '');
+  const m = md.split('.')[0];
+  return /^\d{1,2}$/.test(m) ? Number(m) : 0;
+}
+
 function layout(model) {
   const rows = model.films.slice(0, MAX_ROWS);
   const more = model.films.length - rows.length;
+  const isHd = rows.length >= HD_FROM;
+  const scale = isHd ? HD_W / W : 1;
+  const monthH = isHd ? MONTH_H_HD : MONTH_H;
+  const rowMin = isHd ? ROW_MIN_HD : ROW_MIN;
+
+  let monthBreaks = 0;
+  const monthCounts = Object.create(null);
+  if (model.mode === 'year' && rows.length >= 15) {
+    let prevM = -1;
+    const distinct = new Set();
+    rows.forEach(f => {
+      const m = monthOf(f);
+      if (m > 0) {
+        distinct.add(m);
+        monthCounts[m] = (monthCounts[m] || 0) + 1;
+        if (m !== prevM) { monthBreaks += 1; prevM = m; }
+      }
+    });
+    if (distinct.size < 2) monthBreaks = 0;
+  }
+  const groupByMonth = monthBreaks > 0;
 
   const lines = rows.length + (more > 0 ? 1 : 0);
   const fixed = HEAD_H + DASH_H + TH_H + DASH_H + DASH_H + TOTAL_H + DASH_H + CODE_GAP + CODE_H + PAD_BOTTOM;
-  const room = MIN_H - MARGIN - MARGIN - fixed;
-  const rowH = Math.max(ROW_MIN, Math.min(ROW_MAX, Math.floor(room / Math.max(1, lines))));
-  const contentH = fixed + lines * rowH;
-  return { rows, more, rowH, contentH, height: Math.max(MIN_H, MARGIN + contentH + MARGIN) };
+  const room = MIN_H - MARGIN - MARGIN - fixed - monthBreaks * monthH;
+  const rowH = Math.max(rowMin, Math.min(ROW_MAX, Math.floor(room / Math.max(1, lines))));
+  const contentH = fixed + lines * rowH + monthBreaks * monthH;
+  const height = Math.max(MIN_H, MARGIN + contentH + MARGIN);
+  return {
+    rows, more, rowH, monthH, groupByMonth, monthCounts, contentH, height,
+    scale, outW: isHd ? HD_W : W, outH: Math.round(height * scale)
+  };
 }
 
-function measure(model) { return { width: W, height: layout(model).height }; }
+function measure(model) {
+  const L = layout(model);
+  return { width: L.outW, height: L.outH };
+}
 
 function dashAt(ctx, y, P) {
   kit.dashed(ctx, X0, y + DASH_H / 2, X1, y + DASH_H / 2, 1.5, P.faint, 4, 5);
@@ -61,7 +98,29 @@ function drawRows(ctx, rule, L, y, P, fontsReady, V) {
   const titleX = X0 + COL_TITLE;
   const starX = X1 - STARS_W;
   const titleMax = starX - 36 - titleX;
+  let prevM = -1;
   L.rows.forEach((f, i) => {
+    if (L.groupByMonth) {
+      const m = monthOf(f);
+      if (m > 0 && m !== prevM) {
+        prevM = m;
+        const mMid = y + L.monthH / 2 + 2;
+        const mLabel = `${m < 10 ? '0' + m : m} 月`;
+        const cLabel = `${L.monthCounts[m] || 0} ${V.unit}`;
+        ctx.fillStyle = P.accent;
+        ctx.font = P.f(700 + P.fw, 20);
+        ctx.fillText(mLabel, X0, mMid);
+        const lw = ctx.measureText(mLabel).width;
+        ctx.fillStyle = P.soft;
+        ctx.font = P.n(500 + P.fw, 18, fontsReady);
+        ctx.textAlign = 'right';
+        ctx.fillText(cLabel, X1, mMid);
+        const rw = ctx.measureText(cLabel).width;
+        ctx.textAlign = 'left';
+        kit.dashed(rule, X0 + lw + 16, mMid, X1 - rw - 16, mMid, 1, P.faint, 2, 6);
+        y += L.monthH;
+      }
+    }
     const mid = y + L.rowH / 2;
     ctx.fillStyle = P.soft;
     ctx.font = P.n(500 + P.fw, 20, fontsReady);
@@ -116,6 +175,11 @@ function draw(ctx, model, covers, env) {
   const L = layout(model);
   const H = L.height;
 
+  if (L.scale !== 1) {
+    ctx.save();
+    ctx.scale(L.scale, L.scale);
+  }
+
   // 1. 渐变底
   fillPage(ctx, H, P);
   grain(ctx, 0, 0, W, H, 'page', P.speckA, P.speckB);
@@ -162,6 +226,7 @@ function draw(ctx, model, covers, env) {
     kit.inkEdge(pen, left, codeY + 106, wide, CODE_H - 106, model.ymDot + 'f', small);
     ctx.drawImage(layer, 0, 0);
   }
+  if (L.scale !== 1) ctx.restore();
 }
 
 module.exports = { supports, coverFilms, measure, draw, layout, PALETTE, PALETTE_LIST, DEFAULT_PALETTE, MAX_ROWS };

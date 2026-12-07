@@ -133,15 +133,15 @@ function buildTasteVector(films) {
  * 评估单个用户的观影人格
  * @param {Array<Object>} films 去重后的已看电影数组
  */
-function evaluatePersona(films) {
+function evaluatePersona(films, { minFilms = MIN_FILMS, observedOnly = false } = {}) {
   const list = Array.isArray(films) ? films : [];
   const count = list.length;
-  if (count < MIN_FILMS) {
+  if (count < minFilms) {
     return {
       unlocked: false,
       count,
-      minFilms: MIN_FILMS,
-      remaining: Math.max(0, MIN_FILMS - count)
+      minFilms,
+      remaining: Math.max(0, minFilms - count)
     };
   }
 
@@ -175,15 +175,23 @@ function evaluatePersona(films) {
     { axis: 'obscurity', z: zObscurity, pole: zObscurity >= 0 ? POLES.obscurity_high : POLES.obscurity_low },
     { axis: 'era',       z: zEra,       pole: zEra >= 0 ? POLES.era_high : POLES.era_low },
     { axis: 'genre',     z: zGenre,     pole: zGenre >= 0 ? POLES.genre_high : POLES.genre_low }
-  ];
+  ].filter(({ axis }) => !observedOnly || {
+    obscurity: logVotes.length,
+    era: years.length,
+    genre: withGenre.length
+  }[axis]);
   if (hasStrictness) {
     candidates.push({ axis: 'strictness', z: zStrictness, pole: zStrictness >= 0 ? POLES.strictness_high : POLES.strictness_low });
   }
   candidates.sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
 
   const top2 = candidates.slice(0, 2);
-  const pairKey = [top2[0].pole.id, top2[1].pole.id].sort().join('+');
-  const pairInfo = PAIR_TITLES[pairKey] || { title: top2[0].pole.label + ' · ' + top2[1].pole.label, desc: '你的观影坐标独一无二。' };
+  const badges = top2.map(t => t.pole.label);
+  const pairKey = top2.map(t => t.pole.id).sort().join('+');
+  const pairInfo = PAIR_TITLES[pairKey] || {
+    title: badges.join(' · ') || '年度观影记录者',
+    desc: badges.length ? '根据有资料的作品分析你的观影偏好。' : '已汇总观影记录，作品资料暂不足以判断观影偏好。'
+  };
 
   // 统计最爱类型 & 最爱年代
   const genreCounts = {};
@@ -243,10 +251,10 @@ function evaluatePersona(films) {
     pairKey,
     title: pairInfo.title,
     desc: pairInfo.desc,
-    badges: [top2[0].pole.label, top2[1].pole.label],
+    badges,
     topGenres,
     topDecade,
-    axes,
+    axes: observedOnly ? axes.filter(axis => candidates.some(candidate => candidate.axis === axis.key)) : axes,
     tasteVector: buildTasteVector(list)
   };
 }

@@ -89,6 +89,17 @@
 .hub-popular-cover .hub-wish-from, .hub-list .hub-wish-from { left: 0; bottom: 0; width: 100%; max-width: 100%; flex-direction: column; gap: 0; padding: 4rpx; text-align: center; border-radius: 0; font-size: 16rpx; }
 .hub-popular-cover .hub-wish-label, .hub-list .hub-wish-label { font-size: 14rpx; }
 .hub-popular-list { padding: 0 24rpx; background: var(--bg-card); border: 1rpx solid var(--line-subtle); border-radius: 24rpx; }
+.hub-popular-scroll { margin: 0 calc(0rpx - var(--hub-gutter)); width: calc(100% + var(--hub-gutter) * 2); white-space: nowrap; }
+.hub-popular-track { display: inline-flex; align-items: flex-start; gap: 20rpx; padding: 0 var(--hub-gutter); }
+.hub-popular-col { width: 540rpx; flex-shrink: 0; box-sizing: border-box; white-space: normal; }
+.hub-hot-heading { flex-wrap: nowrap; }
+.hub-hot-switch { display: inline-flex; align-items: center; padding: 4rpx; background: var(--bg-section); border-radius: 999rpx; border: 1rpx solid var(--line-subtle); }
+.hub-root button.hub-hot-tab { width: auto; min-width: 0; height: 48rpx; line-height: 48rpx; padding: 0 18rpx; border-radius: 999rpx; background: transparent; color: var(--text-secondary); font-size: 22rpx; font-weight: 500; white-space: nowrap; }
+.hub-root button.hub-hot-tab.active { background: var(--bg-card); color: var(--hub-accent); font-weight: 600; box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.06); }
+.hub-shelf-filters-scroll { margin: -4rpx calc(0rpx - var(--hub-gutter)) 14rpx; width: calc(100% + var(--hub-gutter) * 2); white-space: nowrap; }
+.hub-shelf-filters { display: inline-flex; align-items: center; gap: 12rpx; padding: 0 var(--hub-gutter); }
+.hub-root button.hub-shelf-filter { width: auto; min-width: 0; height: 54rpx; line-height: 54rpx; padding: 0 22rpx; border-radius: 999rpx; background: var(--bg-section); border: 1rpx solid var(--line-subtle); color: var(--text-secondary); font-size: 23rpx; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
+.hub-root button.hub-shelf-filter.active { background: var(--hub-soft); border-color: transparent; color: var(--hub-accent); font-weight: 600; }
 .hub-popular-row { display: flex; align-items: center; gap: 16rpx; padding: 22rpx 0; }
 .hub-popular-row + .hub-popular-row { border-top: 1rpx solid var(--line-subtle); }
 .hub-rank { width: 36rpx; flex-shrink: 0; text-align: center; color: var(--text-secondary); font-size: 28rpx; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -129,11 +140,15 @@
 .hub-flagship-sub { display: block; margin-top: 8rpx; font-size: 22rpx; line-height: 1.45; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hub-flagship-cta { flex-shrink: 0; padding: 0 24rpx; height: 58rpx; line-height: 58rpx; border-radius: 999rpx; font-size: 24rpx; font-weight: 600; color: #FFFFFF; background: var(--hub-accent); }
 
-/* 12 月年度报告轻量条 */
-.hub-annual-banner { display: flex; align-items: center; gap: 14rpx; margin-top: 16rpx; padding: 16rpx 22rpx; border-radius: 20rpx; background: var(--hub-soft); border: 1rpx solid var(--line-subtle); }
-.hub-annual-badge { flex-shrink: 0; font-size: 20rpx; font-weight: 700; line-height: 1.5; padding: 2rpx 12rpx; border-radius: 999rpx; color: #FFFFFF; background: var(--hub-accent); }
-.hub-annual-text { flex: 1; min-width: 0; font-size: 24rpx; font-weight: 600; color: var(--text-primary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.hub-annual-arrow { flex-shrink: 0; font-size: 30rpx; color: var(--hub-accent); }
+/* 12 月年度报告焕彩横条 */
+.hub-annual-banner { position: relative; overflow: hidden; margin-top: 16rpx; height: 144rpx; border-radius: 20rpx; background: #19182E; box-shadow: 0 8rpx 22rpx rgba(34, 24, 68, 0.20); }
+.hub-annual-bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.hub-annual-body { position: relative; z-index: 2; height: 100%; box-sizing: border-box; padding: 16rpx 26rpx; display: flex; flex-direction: column; justify-content: center; }
+.hub-annual-kicker { display: flex; align-items: center; gap: 10rpx; }
+.hub-annual-badge { flex-shrink: 0; font-size: 18rpx; font-weight: 700; line-height: 1.45; padding: 1rpx 12rpx; border-radius: 999rpx; color: #FFFFFF; background: linear-gradient(120deg, rgba(124, 92, 255, 0.88), rgba(244, 114, 182, 0.88)); border: 1rpx solid rgba(255, 255, 255, 0.28); }
+.hub-annual-cta { font-size: 19rpx; font-weight: 600; color: #FFF1C2; letter-spacing: 0.5rpx; }
+.hub-annual-title { margin-top: 6rpx; font-size: 28rpx; font-weight: 800; line-height: 1.25; color: #FFFFFF; letter-spacing: 0.5rpx; text-shadow: 0 2rpx 10rpx rgba(14, 12, 34, 0.45); white-space: nowrap; }
+.hub-annual-sub { margin-top: 5rpx; font-size: 18rpx; font-weight: 400; line-height: 1.25; color: rgba(246, 244, 255, 0.90); text-shadow: 0 1rpx 8rpx rgba(14, 12, 34, 0.65); white-space: nowrap; }
 
 /* 影迷玩法紧凑三格：替代原三张整宽卡，省出首屏空间给主力榜单 */
 .hub-games-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14rpx; margin-top: 14rpx; }
@@ -166,6 +181,11 @@
 .hub-grid-3 .hub-cover { height: 150rpx; }
 .hub-grid-3 .hub-card-body { padding: 14rpx 16rpx; }
 .hub-tool { background: var(--category-meta-bg); padding: 24rpx 20rpx; border-radius: 20rpx; }
+.hub-wish-card { display: flex; align-items: center; gap: 20rpx; margin-top: 20rpx; padding: 24rpx; border-radius: 24rpx; background: var(--bg-card); border: 1rpx solid var(--line-subtle); }
+.hub-wish-card-icon { width: 72rpx; height: 72rpx; border-radius: 20rpx; background: var(--hub-soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.hub-wish-card-icon .hub-glyph { width: 40rpx; height: 40rpx; }
+.hub-wish-card-body { flex: 1; min-width: 0; }
+.hub-wish-card-cta { flex-shrink: 0; padding: 0 22rpx; height: 54rpx; line-height: 54rpx; border-radius: 999rpx; background: var(--hub-soft); color: var(--hub-accent); font-size: 23rpx; font-weight: 600; white-space: nowrap; }
 .hub-filters { display: inline-flex; flex-wrap: nowrap; gap: 8rpx; padding: 18rpx 0 8rpx; }
 .hub-root .hub-chip { background: transparent; color: var(--text-secondary); font-size: 26rpx; padding: 0 22rpx; line-height: 76rpx; min-height: 40px; border-radius: 18rpx; }
 .hub-root button.hub-chip-active { background: var(--hub-accent); color: #FFFFFF; font-weight: 600; }
@@ -222,6 +242,9 @@
 .hub-list .hub-fav .hub-fav-icon { filter: brightness(0); opacity: .45; }
 .hub-list .hub-fav-on .hub-fav-icon { filter: none; opacity: 1; }
 .hub-root .hub-ad-top { margin: 32rpx 0 0; }
+.hub-mid-ad { overflow: hidden; border-radius: 24rpx; }
+.hub-mid-ad.hub-mid-ad-ready { margin: 28rpx 0 0; background: var(--bg-card); border: 1rpx solid var(--line-subtle); }
+.hub-mid-ad ad-custom { display: block; }
 .hub-root .hub-latest-heading button.hub-wish-link { gap: 6rpx; }
 .hub-wish-icon { width: 30rpx; height: 30rpx; flex: 0 0 auto; }
 .hub-root .modal-card { box-sizing: border-box; }
@@ -565,4 +588,4 @@
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
-}
+}

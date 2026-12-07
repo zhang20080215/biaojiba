@@ -24,6 +24,7 @@
 const cloud = require('wx-server-sdk');
 const https = require('https');
 const { parseUid, doubanTimeToIso, cnDate, planPage, planUndo } = require('./logic');
+const { createAnnualReview } = require('./annualReview');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -70,9 +71,10 @@ function fetchJson(url, referer) {
  * 读一页 interests。返回 { ok, total, entries, blocked, privateOrEmpty, error }
  * blocked = 豆瓣拦了（触发熔断）；网络超时这类偶发错误不熔断，前端重试即可。
  */
-async function fetchInterests(uid, status, start) {
+async function fetchInterests(uid, status, start, mapEntry, subjectType = 'movie') {
+    const type = subjectType === 'book' ? 'book' : 'movie';
     const url = 'https://m.douban.com/rexxar/api/v2/user/' + encodeURIComponent(uid) +
-        '/interests?type=movie&status=' + status + '&start=' + start + '&count=' + PAGE_SIZE + '&for_mobile=1';
+        '/interests?type=' + type + '&status=' + status + '&start=' + start + '&count=' + PAGE_SIZE + '&for_mobile=1';
     const r = await fetchJson(url, 'https://m.douban.com/people/' + encodeURIComponent(uid) + '/');
     if (r.status === 0) return { ok: false, error: 'NETWORK' };
     if (r.status === 404) return { ok: false, error: 'USER_NOT_FOUND' };
@@ -85,6 +87,7 @@ async function fetchInterests(uid, status, start) {
     }
     const fallback = new Date().toISOString();
     const entries = (j.interests || []).map(it => {
+        if (mapEntry) return mapEntry(it);
         const s = it && it.subject;
         if (!s || !s.id) return null;
         return { doubanId: String(s.id), status: STATUS_MAP[status], markedAt: doubanTimeToIso(it.create_time, fallback) };
@@ -119,6 +122,17 @@ async function tripCircuit(detail) {
     }
     console.error('[importDoubanMarks] 豆瓣拦截，暂停导入 30 分钟:', detail);
 }
+
+async function countRegularActive() {
+    const since = new Date(Date.now() - ACTIVE_WINDOW_MS);
+    const active = await db.collection(JOBS).where({ status: 'running', updatedAt: _.gt(since) }).count();
+    return active.total;
+}
+
+const annualReview = createAnnualReview({
+    db, fetchInterests, circuitOpen, tripCircuit, PAGE_SIZE, MAX_ACTIVE, countRegularActive,
+    uploadFile: options => cloud.uploadFile(options)
+});
 
 async function runInBatches(tasks, startedAt) {
     let ok = 0;
@@ -205,9 +219,11 @@ async function start(event, openid) {
     if (running) return { success: true, resumed: true, importId: running._id, statuses: running.statuses, cursors: running.cursors, counters: running.counters };
     if (todays.some(j => j.status === 'done')) return { success: false, code: 'DAILY_LIMIT', error: '今天已经导入过了，明天再来补新标记吧' };
 
-    const since = new Date(Date.now() - ACTIVE_WINDOW_MS);
-    const active = await db.collection(JOBS).where({ status: 'running', updatedAt: _.gt(since) }).count();
-    if (active.total >= MAX_ACTIVE) return { success: false, code: 'BUSY', error: '现在导入的人有点多，过几分钟再试' };
+    const [active, annualActive] = await Promise.all([
+        countRegularActive(),
+        annualReview.countActive().catch(() => 0)
+    ]);
+    if (active + annualActive >= MAX_ACTIVE) return { success: false, code: 'BUSY', error: '现在导入的人有点多，过几分钟再试' };
 
     const cursors = {};
     statuses.forEach(s => { cursors[s] = 0; });
@@ -318,6 +334,7 @@ exports.main = async (event = {}) => {
         if (action === 'resetCircuit') { await db.collection(JOBS).doc(CIRCUIT_ID).remove().catch(() => {}); return { success: true }; }
         if (action === 'preview') return await preview(event);
         if (!OPENID) return { success: false, code: 'NO_OPENID', error: '请在小程序内使用' };
+        if (typeof action === 'string' && (action.startsWith('annual') || action.startsWith('weread'))) return await annualReview.handle(event, OPENID);
         if (action === 'start') return await start(event, OPENID);
         if (action === 'page') return await page(event, OPENID);
         if (action === 'finish') return await finish(event, OPENID);

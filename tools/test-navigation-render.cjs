@@ -25,9 +25,37 @@ async function main() {
       // 记录页左上角标题压在沉浸式海报上（rx-hero-brand），其余三页是普通标题栏（hub-brand）
       assert.ok(all.some(n => n.attr && n.attr.class === (kind === 'records' ? 'rx-hero-brand' : 'hub-brand')), kind + ' title');
       if (kind === 'home') {
-        assert.equal(all.filter(n => n.attr && n.attr.class === 'hub-card exposure-card').length,options.offline ? 16 : 6, 'latest (6) plus offline fallback cards');
-        const popular = all.filter(n => n.attr && n.attr.class === 'hub-popular-row exposure-card');
+        assert.equal(all.filter(n => n.attr && n.attr.class === 'hub-card exposure-card').length, options.offline ? 10 : 0, 'offline fallback renders card grid');
+        const allRows = all.filter(n => n.attr && n.attr.class === 'hub-popular-row exposure-card');
+        const popular = allRows.filter(n => n.attr['data-module'] === 'popular');
+        const latest = allRows.filter(n => n.attr['data-module'] === 'new');
         assert.equal(popular.length, options.offline ? 0 : options.partial ? 12 : 10, 'partial rankings retain two unranked entrances');
+        assert.equal(latest.length, 6, 'newThemes renders 6 rows in 2x3 horizontal columns');
+        for (const domainId of ['awards', 'tv', 'anime', 'reading', 'travel']) {
+          assert.ok(allRows.some(n => n.attr['data-module'] === 'domain_' + domainId), 'home renders domain shelf: ' + domainId);
+        }
+        const awardIds = allRows.filter(n => n.attr['data-module'] === 'domain_awards').map(n => n.attr['data-id']);
+        assert.ok(awardIds.includes('oscar_movies') && awardIds.includes('palme_dor_movies'), 'awards shelf includes Oscar and Palme dOr');
+        assert.ok(!awardIds.includes('douban_movies') && !awardIds.includes('imdb_movies'), 'awards shelf excludes non-award general movie rankings');
+        f.page.onSelectAwardFilter({ currentTarget: { dataset: { id: 'cannes' } } });
+        const cannesIds = nodes(render(f.page.data)).filter(n => n.attr && n.attr['data-module'] === 'domain_awards').map(n => n.attr['data-id']);
+        assert.deepEqual(cannesIds, ['palme_dor_movies'], 'selecting 戛纳 filters awards shelf to Palme dOr');
+        f.page.onSelectAwardFilter({ currentTarget: { dataset: { id: 'all' } } });
+        // 首页中段原生广告位：插在「影展与奖项」和「剧集」之间，加载完成加 ready，失败隐藏
+        f.page.setData({ showNativeAd: true, nativeAdReady: false, 'adUnitIds.category_native': 'adunit-mid' });
+        let midStr = JSON.stringify(render(f.page.data));
+        assert.ok(midStr.indexOf('影展与奖项') < midStr.indexOf('hub-mid-ad') && midStr.indexOf('hub-mid-ad') < midStr.indexOf('"剧集"'), 'category_native sits between 影展与奖项 and 剧集');
+        assert.ok(!midStr.includes('hub-mid-ad-ready'), 'no ready class before load');
+        f.page.onNativeAdLoad();
+        assert.ok(JSON.stringify(render(f.page.data)).includes('hub-mid-ad-ready'), 'adds ready class on load');
+        f.page.onNativeAdError();
+        assert.ok(!JSON.stringify(render(f.page.data)).includes('hub-mid-ad'), 'hides mid ad on error');
+        if (!options.offline) {
+          f.page.onSwitchHotTab({ currentTarget: { dataset: { tab: 'recent' } } });
+          const switchedPopular = nodes(render(f.page.data)).filter(n => n.attr && n.attr.class === 'hub-popular-row exposure-card' && n.attr['data-module'] === 'popular');
+          assert.equal(switchedPopular.length, 6, 'switching TOP to 最近热门 renders 6 ranked rows');
+          f.page.onSwitchHotTab({ currentTarget: { dataset: { tab: 'total' } } });
+        }
         if (options.partial) {
           assert.ok(popular.some(n=>n.attr['data-id']==='douban_movies'));
           assert.ok(popular.some(n=>n.attr['data-id']==='imdb_movies'));

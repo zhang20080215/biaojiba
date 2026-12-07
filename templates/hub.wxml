@@ -24,6 +24,16 @@
     <view class="hub-record-body"><scroll-view class="hub-title-scroll" scroll-x enhanced show-scrollbar="{{false}}"><text class="hub-row-title">{{item.title}}</text></scroll-view><text class="hub-popular-count">{{item.countKnown ? (item.userCountText || '0') + ' 人标记' : '人数暂未更新'}}</text></view>
   </view>
 </template>
+<template name="shelf-row">
+  <view class="hub-popular-row exposure-card" data-id="{{item.id}}" data-module="{{module}}" bindtap="onOpenTheme" hover-class="hub-pressed" role="button" aria-label="{{item.title}}">
+    <view class="hub-popular-cover" style="{{item.coverStyle}}">
+      <image wx:if="{{item.image || item.dynamicCover.cover}}" class="hub-cover-image" src="{{item.image || item.dynamicCover.cover}}" mode="aspectFill" lazy-load binderror="onCoverError" data-id="{{item.id}}" />
+      <view wx:else class="hub-popular-glyph hub-glyph hub-glyph-white icon-{{item.iconKey}}" aria-hidden="true"></view>
+      <view wx:if="{{item.wishFrom}}" class="hub-wish-from"><text class="hub-wish-label">许愿来自</text><text class="hub-wish-name">{{item.wishFrom}}</text></view>
+    </view>
+    <view class="hub-record-body"><scroll-view class="hub-title-scroll" scroll-x enhanced show-scrollbar="{{false}}"><text class="hub-row-title">{{item.title}}</text></scroll-view><text class="hub-popular-count">{{item.countKnown ? (item.userCountText || '0') + ' 人标记' : item.domainLabel}}</text></view>
+  </view>
+</template>
 <template name="record-row">
   <view class="hub-record" data-id="{{item.id}}" data-module="records" bindtap="onOpenTheme" hover-class="hub-pressed" role="button" aria-label="{{item.title}}">
     <view class="hub-record-icon" style="{{item.coverStyle}}"><view class="hub-record-glyph hub-glyph hub-glyph-white icon-{{item.iconKey}}" aria-hidden="true"></view></view>
@@ -60,8 +70,17 @@
       </view>
       <view class="hub-flagship-cta">去标记</view>
     </view>
-    <!-- 12 月年度报告限定入口（11 月底至次年 1 月中露出，不挤占 TOP250 首屏位置） -->
-    <view wx:if="{{showAnnualBanner}}" class="hub-annual-banner" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="查看 2026 年度报告"><text class="hub-annual-badge">2026</text><text class="hub-annual-text">年度观影 &amp; 阅读报告已开启，一键生成年度海报</text><text class="hub-annual-arrow">›</text></view>
+    <view wx:if="{{showAnnualBanner}}" class="hub-annual-banner exposure-card" data-id="douban_annual_2026" data-module="annualReview" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="2026 年度观影与阅读特刊">
+      <image class="hub-annual-bg" src="/images/annual-banner-2026.jpg" mode="aspectFill" aria-hidden="true" />
+      <view class="hub-annual-body">
+        <view class="hub-annual-kicker">
+          <text class="hub-annual-badge">2026 年度特刊</text>
+          <text class="hub-annual-cta">立即开启 ›</text>
+        </view>
+        <text class="hub-annual-title">我的年度观影与阅读报告</text>
+        <text class="hub-annual-sub">豆瓣电影 · 豆瓣读书 · 微信读书 · 每日电影 · 每日读书</text>
+      </view>
+    </view>
     <!-- 黄金位 2：每日标记（一行 4 个图标，展示全部每日打卡入口） -->
     <view class="hub-section-top hub-section"><text class="hub-section-title">每日标记</text><button class="hub-link" bindtap="onGoDiscover" data-section="daily">全部打卡 ›</button></view>
     <view class="hub-daily"><view wx:for="{{dailyBlocks}}" wx:key="key" class="hub-daily-item" hover-class="hub-pressed" data-id="{{item.id}}" bindtap="onOpenTheme" role="button" aria-label="{{item.title}}"><view class="hub-daily-icon"><view class="hub-glyph icon-{{item.iconKey}}" aria-hidden="true"></view><text wx:if="{{item.isNew}}" class="hub-daily-new" aria-label="新上线">NEW</text></view><text>{{item.title}}</text></view></view>
@@ -85,17 +104,65 @@
       </view>
     </view>
     <view wx:if="{{showTopAd}}" class="ad-zone hub-ad-top"><ad-custom unit-id="{{adUnitIds.home_top_native}}" bindload="onTopAdLoad" binderror="onTopAdError" /></view>
-    <!-- 黄金位 3：榜单标记TOP（提到「最近热门 / 最新上线」上方，首屏即可看到头部榜单） -->
-    <view class="hub-section-top hub-section"><text class="hub-section-title">{{hotThemes.length ? '榜单标记TOP' : '精选榜单'}}</text><button class="hub-link" bindtap="onGoDiscover" data-sort="popular">更多榜单 ›</button></view>
-    <view wx:if="{{hotThemes.length}}" class="hub-popular-list"><block wx:for="{{hotThemes}}" wx:key="id"><template is="popular-row" data="{{item}}" /></block></view>
+    <!-- 黄金位 3：榜单标记TOP（支持总榜 / 最近热门切换，横滑 3 行分列，单个榜单样式保持不变） -->
+    <view class="hub-section-top hub-section hub-hot-heading">
+      <view class="hub-section-heading">
+        <text class="hub-section-title">{{hotThemes.length ? '榜单标记TOP' : '精选榜单'}}</text>
+        <view wx:if="{{hotColumns.length && recentHotColumns.length}}" class="hub-hot-switch" role="tablist">
+          <button class="hub-hot-tab {{hotTabShown === 'total' ? 'active' : ''}}" data-tab="total" bindtap="onSwitchHotTab" role="tab" aria-selected="{{hotTabShown === 'total'}}">总榜</button>
+          <button class="hub-hot-tab {{hotTabShown === 'recent' ? 'active' : ''}}" data-tab="recent" bindtap="onSwitchHotTab" role="tab" aria-selected="{{hotTabShown === 'recent'}}">最近热门</button>
+        </view>
+      </view>
+      <button class="hub-link" bindtap="onGoDiscover" data-sort="popular">更多榜单 ›</button>
+    </view>
+    <scroll-view wx:if="{{hotColumns.length}}" class="hub-popular-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="hub-popular-track">
+        <view wx:for="{{hotTabShown === 'recent' ? recentHotColumns : hotColumns}}" wx:for-item="col" wx:key="index" class="hub-popular-list hub-popular-col">
+          <block wx:for="{{col}}" wx:key="id"><template is="popular-row" data="{{item}}" /></block>
+        </view>
+      </view>
+    </scroll-view>
     <view wx:elif="{{statsState === 'loading'}}" class="hub-empty hub-empty-small"><text class="hub-muted">正在读取榜单人气…</text></view>
     <view wx:else class="hub-empty hub-empty-small"><text class="hub-muted">榜单人气统计暂不可用</text><view class="hub-sort"><button class="hub-link" bindtap="onRetryUserCounts">重新加载</button><button class="hub-link" bindtap="onGoDiscover">浏览全部榜单 ›</button></view></view>
     <view wx:if="{{!hotThemes.length}}" class="hub-grid"><block wx:for="{{fallbackThemes}}" wx:key="id"><template is="hub-card" data="{{item,module:'featured'}}" /></block></view>
-    <view wx:if="{{hotThemes.length && pendingClassicThemes.length}}" class="hub-popular-list"><block wx:for="{{pendingClassicThemes}}" wx:key="id"><template is="popular-row" data="{{item}}" /></block></view>
-    <!-- 「最近热门 / 最新上线」两个 tab（最近热门在前），各前 6 个（三列两行）。最近热门 = 近 7 日新增标记人数最多的榜单。
-         按 newTabShown 显示：最近热门还没数据时先显示最新上线 -->
-    <block wx:if="{{newThemes.length || recentHotThemes.length}}"><view class="hub-section-top hub-section hub-latest-heading"><view class="hub-section-heading hub-tabs-heading"><button class="hub-tab-title {{newTabShown === 'hot' ? 'active' : ''}}" data-tab="hot" bindtap="onSwitchNewTab">最近热门</button><button class="hub-tab-title {{newTabShown === 'new' ? 'active' : ''}}" data-tab="new" bindtap="onSwitchNewTab">最新上线</button><button class="hub-link hub-wish-link" bindtap="onOpenRequestModal"><view class="hub-wish-icon hub-glyph hub-glyph-accent icon-wand" aria-hidden="true"></view><text>许愿</text></button></view><button class="hub-link" bindtap="onGoDiscover" data-sort="{{newTabShown === 'hot' ? 'popular' : 'latest'}}">全部 ›</button></view><view class="hub-grid hub-grid-3"><block wx:for="{{newTabShown === 'hot' ? recentHotThemes : newThemes}}" wx:key="id"><template is="hub-card" data="{{item,module:newTabShown === 'hot' ? 'recentHot' : 'new'}}" /></block></view></block>
+    <!-- 最新上线（独立板块，横滑 3 行分列 + 许愿入口） -->
+    <block wx:if="{{newColumns.length}}">
+      <view class="hub-section-top hub-section hub-latest-heading"><view class="hub-section-heading"><text class="hub-section-title">最新上线</text><button class="hub-link hub-wish-link" bindtap="onOpenRequestModal"><view class="hub-wish-icon hub-glyph hub-glyph-accent icon-wand" aria-hidden="true"></view><text>许愿</text></button></view><button class="hub-link" bindtap="onGoDiscover" data-sort="latest">全部 ›</button></view>
+      <scroll-view class="hub-popular-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="hub-popular-track">
+          <view wx:for="{{newColumns}}" wx:for-item="col" wx:key="index" class="hub-popular-list hub-popular-col">
+            <block wx:for="{{col}}" wx:key="id"><template is="shelf-row" data="{{item, module:'new'}}" /></block>
+          </view>
+        </view>
+      </scroll-view>
+    </block>
+    <!-- 分领域榜单板块：影展与奖项 / 剧集 / 动漫 / 读书 / 旅行，往下平铺，横滑 3 行分列 -->
+    <block wx:for="{{domainShelves}}" wx:for-item="shelf" wx:key="id">
+      <view class="hub-section-top hub-section"><text class="hub-section-title">{{shelf.title}}</text><button class="hub-link" bindtap="onGoDiscover" data-category="{{shelf.discoverCategory}}" data-query="{{shelf.activeQuery || ''}}">全部 ›</button></view>
+      <scroll-view wx:if="{{shelf.filters.length}}" class="hub-shelf-filters-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="hub-shelf-filters">
+          <button wx:for="{{shelf.filters}}" wx:for-item="flt" wx:key="id" class="hub-shelf-filter {{shelf.activeFilter === flt.id ? 'active' : ''}}" data-id="{{flt.id}}" bindtap="onSelectAwardFilter">{{flt.label}}</button>
+        </view>
+      </scroll-view>
+      <scroll-view class="hub-popular-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="hub-popular-track">
+          <view wx:for="{{shelf.columns}}" wx:for-item="col" wx:key="index" class="hub-popular-list hub-popular-col">
+            <block wx:for="{{col}}" wx:key="id"><template is="shelf-row" data="{{item, module:'domain_' + shelf.id}}" /></block>
+          </view>
+        </view>
+      </scroll-view>
+      <!-- 首页中段原生广告位（category_native）：插在「影展与奖项」和「剧集」之间，加载完成才占位描边，失败隐藏 -->
+      <view wx:if="{{shelf.id === 'awards' && showNativeAd}}" class="hub-mid-ad {{nativeAdReady ? 'hub-mid-ad-ready' : ''}}"><ad-custom unit-id="{{adUnitIds.category_native}}" bindload="onNativeAdLoad" binderror="onNativeAdError" /></view>
+    </block>
     <view class="hub-tools hub-tools-single"><view class="hub-tool" data-id="movie_search_all_platforms" bindtap="onOpenTheme" role="button"><text class="hub-row-title">电影评分查询</text><text class="hub-muted">豆瓣 · IMDb · 烂番茄</text></view></view>
+    <view class="hub-wish-card" bindtap="onOpenRequestModal" hover-class="hub-pressed" role="button" aria-label="许愿新榜单">
+      <view class="hub-wish-card-icon" aria-hidden="true"><view class="hub-glyph hub-glyph-accent icon-wand"></view></view>
+      <view class="hub-wish-card-body">
+        <text class="hub-row-title">没找到想要的榜单？许个愿</text>
+        <text class="hub-muted">告诉我们想标记的片单、书单或足迹</text>
+      </view>
+      <text class="hub-wish-card-cta">去许愿 ›</text>
+    </view>
   </block>
 
   <block wx:elif="{{pageKind === 'discover'}}">

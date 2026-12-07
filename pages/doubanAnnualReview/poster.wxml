@@ -1,0 +1,102 @@
+<view class="studio">
+  <view class="studio-head">
+    <text class="studio-kicker">POSTER STUDIO · {{vocab.sourceName}}</text>
+    <text class="studio-title">印制你的年度海报</text>
+  </view>
+
+  <view class="poster-switch" aria-label="海报风格">
+    <view class="switch-tab {{poster !== 'records' ? 'switch-active' : ''}}" data-poster="overview" bindtap="onPosterTab" role="button">年度特刊</view>
+    <view class="switch-tab {{poster === 'records' ? 'switch-active' : ''}}" data-poster="records" bindtap="onPosterTab" role="button">{{vocab.listTabLabel}}</view>
+  </view>
+
+  <view wx:if="{{poster !== 'records'}}" class="records-controls {{drawing || saving ? 'controls-busy' : ''}}">
+    <view class="control-row control-row-top">
+      <text class="control-label control-label-top">配色</text>
+      <view class="palette-list">
+        <view wx:for="{{overviewPalettes}}" wx:key="id" class="palette-btn {{overviewPalette === item.id ? 'palette-active' : ''}}" data-id="{{item.id}}" bindtap="onPickOverviewPalette" role="button">
+          <view class="palette-swatch" style="background: {{item.swatch}};" />
+          <text class="palette-name">{{item.name}}</text>
+          <text wx:if="{{item.pro && !isVip}}" class="pro-tag">PRO</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{poster === 'records'}}" class="records-controls {{drawing || saving ? 'controls-busy' : ''}}">
+    <view class="control-row">
+      <text class="control-label">版式</text>
+      <view class="control-pills">
+        <view wx:for="{{rangeStyles}}" wx:key="id" class="pill-btn {{rangeStyle === item.id ? 'pill-active' : ''}}" data-id="{{item.id}}" bindtap="onPickRangeStyle" role="button">{{item.name}}</view>
+      </view>
+    </view>
+    <view wx:if="{{rangeStyle === 'classic'}}" class="control-row">
+      <text class="control-label">排法</text>
+      <view class="control-pills">
+        <view wx:for="{{classicLayouts}}" wx:key="id" class="pill-btn {{posterLayout === item.id ? 'pill-active' : ''}}" data-id="{{item.id}}" bindtap="onPickClassicLayout" role="button">{{item.name}}</view>
+      </view>
+    </view>
+    <view class="control-row control-row-top">
+      <text class="control-label control-label-top">配色</text>
+      <view class="palette-list">
+        <view wx:for="{{receiptPalettes}}" wx:key="id" class="palette-btn {{receiptPalette === item.id ? 'palette-active' : ''}}" data-id="{{item.id}}" bindtap="onPickPalette" role="button">
+          <view class="palette-swatch" style="background: {{item.swatch}};" />
+          <text class="palette-name">{{item.name}}</text>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{rangeStyle === 'statement'}}" class="qr-toggle-row compact-toggle" bindtap="onToggleInk" role="switch" aria-checked="{{receiptInk}}">
+      <text class="qr-toggle-label">油墨铅印字效果</text>
+      <view class="qr-pill {{receiptInk ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
+    </view>
+    <view class="control-row">
+      <text class="control-label">标题</text>
+      <view class="title-input-wrap">
+        <input
+          class="title-input"
+          value="{{customTitle}}"
+          maxlength="20"
+          confirm-type="done"
+          placeholder="默认：{{vocab.listPosterTitle}}"
+          placeholder-class="title-placeholder"
+          bindinput="onCustomTitleInput"
+          bindconfirm="onApplyCustomTitle"
+          bindblur="onApplyCustomTitle"
+        />
+        <view wx:if="{{customTitle}}" class="title-clear" bindtap="onClearCustomTitle" role="button">重置</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{poster === 'records' && recordPageCount > 1}}" class="pager-bar {{drawing || saving ? 'controls-busy' : ''}}">
+    <view class="pager-btn {{recordPageIndex <= 0 ? 'pager-disabled' : ''}}" bindtap="onPrevRecordPage" role="button">‹ 上一页</view>
+    <view class="pager-meta">
+      <text class="pager-num">第 {{recordPageIndex + 1}} / {{recordPageCount}} 页</text>
+      <text wx:if="{{recordPageLabel}}" class="pager-sub">{{recordPageLabel}}</text>
+    </view>
+    <view class="pager-btn {{recordPageIndex >= recordPageCount - 1 ? 'pager-disabled' : ''}}" bindtap="onNextRecordPage" role="button">下一页 ›</view>
+  </view>
+
+  <view class="poster-stage">
+    <image wx:if="{{posterPath}}" class="poster-image" src="{{posterPath}}" mode="widthFix" aria-label="年度海报预览" />
+    <view wx:elif="{{drawing}}" class="poster-placeholder">
+      <text class="mono-label">PRINTING EDITION…</text>
+      <text class="poster-status">正在精排高清海报并补全封面，请稍候…</text>
+    </view>
+    <view wx:elif="{{posterError}}" class="poster-placeholder">
+      <text class="poster-status">{{posterError}}</text>
+      <button class="secondary-button" bindtap="onRetryPoster">重新生成</button>
+    </view>
+  </view>
+
+  <view class="studio-actions">
+    <button wx:if="{{posterPath}}" class="primary-button" bindtap="onSavePoster" disabled="{{saving}}" loading="{{saving}}">{{usingProFeature && !isVip ? '开通 Pro 保存此款海报' : '保存高清海报到相册'}}</button>
+    <view wx:if="{{posterPath && usingProFeature && !isVip}}" class="pro-hint-row">
+      <text class="save-note">当前含 Pro 专享「{{proFeatureLabel}}」</text>
+      <text class="reset-link" bindtap="onResetFreeStyle">切回基础样式</text>
+    </view>
+    <text wx:elif="{{posterPath && needRewardedAd && !isVip}}" class="save-note save-note-link" bindtap="onOpenVip">需观看广告后保存 · 开通 Pro 免广告并享全部限定配色 ›</text>
+    <button class="secondary-button" open-type="share">分享给好友</button>
+  </view>
+
+  <canvas type="2d" id="review-poster" class="review-canvas" />
+</view>

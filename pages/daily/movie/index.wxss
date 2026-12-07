@@ -314,6 +314,15 @@ page {
   font-weight: 700;
 }
 .poster-btn-ico { font-size: 26rpx; line-height: 1; }
+.poster-btn-annual {
+  padding: 0 20rpx;
+  border-color: transparent;
+  background: linear-gradient(125deg, #5B4BF0 0%, #C850C0 52%, #FF9A62 100%);
+  color: #FFFFFF;
+  font-size: 23rpx;
+  box-shadow: 0 6rpx 16rpx rgba(132, 74, 212, 0.24);
+}
+.poster-btn-annual .poster-btn-ico { font-size: 22rpx; color: #FFF1B8; }
 .month-label {
   text-align: center;
   font-size: 32rpx;

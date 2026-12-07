@@ -102,7 +102,11 @@ test('tab pages, icons and visible catalog routes all exist and old home path re
     for (const icon of [t.iconPath, t.selectedIconPath]) assert.ok(fs.statSync(path.join(root, icon)).size < 40960);
     assert.match(fs.readFileSync(path.join(root, t.pagePath + '.wxml'), 'utf8'), /<import /);
   }
-  for (const t of catalog.filter(t => !t.hidden)) assert.ok(app.pages.includes(t.url.split('?')[0].replace(/^\//, '')), t.id);
+  const allPages = new Set([
+    ...app.pages,
+    ...(app.subpackages || []).flatMap(pkg => (pkg.pages || []).map(p => `${pkg.root.replace(/\/$/, '')}/${p}`))
+  ]);
+  for (const t of catalog.filter(t => !t.hidden)) assert.ok(allPages.has(t.url.split('?')[0].replace(/^\//, '')), t.id);
 });
 function storeFixture(response = () => ({ result: { success: false } })) {
   const storage = new Map(); let calls = 0; const navigations = [];

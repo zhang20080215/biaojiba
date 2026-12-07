@@ -1,0 +1,349 @@
+<template name="film-tile">
+  <view class="film-art">
+    <text class="film-fallback" aria-hidden="true">{{movie.title}}</text>
+    <image wx:if="{{movie.poster}}" class="film-image" src="{{movie.poster}}" mode="aspectFill" lazy-load="{{lazy}}" aria-hidden="true" />
+  </view>
+</template>
+
+<view class="review">
+  <!-- 顶部 5 数据源切换栏 -->
+  <scroll-view class="source-bar" scroll-x="true" enable-flex="true" show-scrollbar="{{false}}" aria-label="切换年度回顾来源">
+    <view class="source-bar-inner">
+      <view wx:for="{{sources}}" wx:key="id" class="source-tab {{source === item.id ? 'source-tab-active' : ''}}" data-source="{{item.id}}" bindtap="onSwitchSource" role="button">{{item.name}}</view>
+    </view>
+  </scroll-view>
+
+  <!-- 入口封面 -->
+  <view wx:if="{{screen !== 'report'}}" class="intro">
+    <view class="intro-glow" aria-hidden="true" />
+    <view class="masthead">
+      <view class="masthead-left">
+        <view class="masthead-dot" aria-hidden="true" />
+        <text class="mono-label">{{year}} · {{vocab.sourceName}}</text>
+      </view>
+      <text class="mono-label">标记吧</text>
+    </view>
+    <view class="hairline-double" />
+    <text class="intro-year">{{year}}</text>
+    <text class="intro-title">{{vocab.issueTitle}}</text>
+    <text class="intro-copy">把这一年在{{vocab.sourceName}}留下的每一段记忆，装订成一份可珍藏、可分享的年度档案。</text>
+  </view>
+
+  <view wx:if="{{screen === 'loading'}}" class="entry-card">
+    <text class="mono-label">ARCHIVING</text>
+    <text class="body-copy">正在整理你的 {{vocab.sourceName}} 年度档案…</text>
+  </view>
+
+  <view wx:elif="{{screen === 'closed' || screen === 'error'}}" class="entry-card">
+    <text class="entry-title">{{error}}</text>
+    <button wx:if="{{screen === 'error'}}" class="primary-button" bindtap="loadReport">重新加载</button>
+  </view>
+
+  <view wx:elif="{{screen === 'empty_daily'}}" class="entry-card">
+    <text class="mono-label">{{vocab.sourceName}}</text>
+    <text class="entry-title">今年还没有{{vocab.verb}}记录</text>
+    <text class="body-copy">你在标记吧「{{vocab.sourceName}}」里还没有 {{year}} 年的记录，记下第一{{vocab.unit}}作品即可生成专属年度特刊。</text>
+    <button class="primary-button" bindtap="onGoDailyAdd">去{{vocab.sourceName}}记一{{vocab.unit}}</button>
+  </view>
+
+  <view wx:elif="{{screen === 'weread_input'}}" class="entry-card">
+    <text class="mono-label">WEREAD SKILL · API KEY</text>
+    <text class="entry-title">连接微信读书</text>
+    <text class="body-copy">粘贴你的微信读书 Skill API Key（以 wrk- 开头），同步 {{year}} 年阅读时长、阅读天数、读得最久的书与分类偏好。密钥仅用于本次同步，不入库保存。</text>
+    <input class="entry-input" value="{{wereadKey}}" bindinput="onWereadKeyInput" maxlength="200" placeholder="wrk-xxxxxxxxxxxxxxxx" placeholder-class="entry-placeholder" aria-label="微信读书 API Key" />
+    <text wx:if="{{error}}" class="entry-error">{{error}}</text>
+    <button class="primary-button" disabled="{{!wereadKey}}" bindtap="onSyncWeread">同步微信读书年度特刊</button>
+    <button wx:if="{{hasReport}}" class="secondary-button" bindtap="loadReport">查看上次生成的特刊</button>
+    <view class="privacy-note">
+      <text class="privacy-title">数据与隐私说明</text>
+      <text class="privacy-line">· 仅在你主动点击同步时读取本人微信读书统计与书架，用于生成年度报告与海报。</text>
+      <text class="privacy-line">· 你的 API Key 仅用于本次 HTTPS 请求，绝不入库保存，也不会泄露给任何第三方。</text>
+      <text class="privacy-line">· 生成的年度档案仅你本人可见，不公开展示，也不改动你在标记吧的其他记录。</text>
+    </view>
+  </view>
+
+  <view wx:elif="{{screen === 'input'}}" class="entry-card">
+    <text class="mono-label">IMPORT</text>
+    <text class="entry-title">{{pending ? '继续导入' : '导入' + vocab.sourceName + '公开记录'}}</text>
+    <text class="body-copy">粘贴你的豆瓣主页链接或 ID，仅读取 {{year}} 年公开标记为「{{vocab.mediaType === 'book' ? '读过' : '看过'}}」的作品，不改动已有记录。</text>
+    <input class="entry-input" value="{{idText}}" bindinput="onIdInput" maxlength="500" placeholder="https://www.douban.com/people/... 或豆瓣 ID" placeholder-class="entry-placeholder" aria-label="豆瓣主页链接或 ID" />
+    <text wx:if="{{error}}" class="entry-error">{{error}}</text>
+    <button class="primary-button" disabled="{{!idText}}" bindtap="onImport">{{pending ? '继续生成特刊' : '生成 ' + year + ' 年度特刊'}}</button>
+    <button wx:if="{{hasReport}}" class="secondary-button" bindtap="loadReport">查看上次生成的特刊</button>
+    <view class="privacy-note">
+      <text class="privacy-title">数据与隐私说明</text>
+      <text class="privacy-line">· 仅由你本人发起，只读取你豆瓣主页的 {{year}} 年公开记录，无需且绝不索取账号密码。</text>
+      <text class="privacy-line">· 生成的年度档案仅你本人可见，用于展示报告与印制海报，不会公开给他人，也不会修改你的榜单标记。</text>
+      <text class="privacy-line">· 随时可重新导入覆盖；保存海报时仅申请相册写入权限。</text>
+    </view>
+  </view>
+
+  <view wx:elif="{{screen === 'importing'}}" class="entry-card">
+    <text class="mono-label">DEVELOPING FILM</text>
+    <text class="entry-title">正在读取 {{year}} 年{{vocab.sourceName}}档案</text>
+    <text class="body-copy">{{scanned ? '已翻阅 ' + scanned + ' 条记录，正在筛选 ' + year + ' 年档案…' : '正在连接数据源…'}}</text>
+    <view class="scan-track" aria-hidden="true"><view class="scan-bar" /></view>
+    <text class="small-copy">仅读取 {{year}} 年记录，请稍候。</text>
+  </view>
+
+  <!-- 正式报告 -->
+  <block wx:elif="{{screen === 'report'}}">
+    <!-- 特刊封面 Hero -->
+    <view class="cover-hero">
+      <view class="cover-glow" aria-hidden="true" />
+      <view class="masthead">
+        <view class="masthead-left">
+          <view class="masthead-dot" aria-hidden="true" />
+          <text class="mono-label">标记吧 · {{vocab.sourceName}}回顾</text>
+        </view>
+        <text class="mono-year">{{year}}</text>
+      </view>
+      <view class="hairline-double" />
+
+      <view class="cover-head">
+        <view class="cover-identity">
+          <text class="cover-kicker">{{vocab.personaKicker}}</text>
+          <text class="cover-persona">{{persona.title}}</text>
+        </view>
+        <view class="cover-count-box">
+          <text class="cover-number {{summary.movieCount >= 1000 ? 'cover-number-compact' : ''}}">{{summary.movieCount}}</text>
+          <text class="cover-unit">{{vocab.itemNoun}}</text>
+        </view>
+      </view>
+
+      <text class="cover-quote">{{details.editorialQuote}}</text>
+
+      <view wx:if="{{details.keywords.length}}" class="keyword-row">
+        <text wx:for="{{details.keywords}}" wx:key="*this" class="keyword-chip">{{item}}</text>
+      </view>
+
+      <!-- 年度三幕代表作 -->
+      <view wx:if="{{hero.length}}" class="filmstrip-box">
+        <view class="filmstrip-head">
+          <text class="mono-label">THREE ACTS · {{vocab.threeActsTitle}}</text>
+        </view>
+        <view class="filmstrip-frames">
+          <view wx:for="{{hero}}" wx:key="key" class="filmstrip-frame">
+            <view class="filmstrip-art">
+              <template is="film-tile" data="{{movie: item, lazy: false}}" />
+              <text wx:if="{{item.roleLabel}}" class="frame-role {{item.roleLabel === '年度挚爱' || item.roleLabel === '阅读最久' ? 'frame-role-gold' : ''}}">{{item.roleLabel}}</text>
+              <text wx:if="{{item.rating}}" class="frame-star">★{{item.rating}}</text>
+            </view>
+            <text class="frame-title">{{item.title}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 2026 档案数据矩阵（6 维扎实数据，总数居首位） -->
+      <view class="stats-matrix">
+        <view class="stat-cell stat-cell-lead">
+          <text class="stat-value stat-value-gold">{{summary.movieCount}} {{vocab.unit}}</text>
+          <text class="stat-label">{{vocab.totalLabel}}</text>
+          <text class="stat-sub">{{details.isWeread ? '已读完 ' + details.fiveStars + ' 本' : '平均每 ' + details.avgDaysPerMovie + ' 天 1 ' + vocab.unit}}</text>
+        </view>
+        <view class="stat-cell">
+          <text class="stat-value {{details.isWeread ? 'stat-value-sm' : ''}}">{{details.durationDisplay || ('约 ' + details.estimatedHours + 'h')}}</text>
+          <text class="stat-label">{{vocab.durationLabel}}</text>
+          <text class="stat-sub">{{details.isWeread ? (details.dominantBand || '微信读书统计') : ('周末' + vocab.verb + ' ' + details.weekendDays + ' 天')}}</text>
+        </view>
+        <view class="stat-cell">
+          <text class="stat-value">{{details.isWeread ? summary.activeDays + ' 天' : details.fiveStars + ' ' + vocab.unit}}</text>
+          <text class="stat-label">{{details.isWeread ? '有效阅读天数' : '五星挚爱'}}</text>
+          <text class="stat-sub">{{details.isWeread ? '单日满 1 分钟' : '占已评分 ' + details.fiveStarRate + '%'}}</text>
+        </view>
+        <view class="stat-cell">
+          <text class="stat-value">{{details.isWeread ? (details.genres.total || '—') + ' 类' : summary.activeDays + ' 天'}}</text>
+          <text class="stat-label">{{details.isWeread ? '涉猎分类' : '标记天数'}}</text>
+          <text class="stat-sub">{{details.isWeread ? (details.genres.rows[0] ? '最爱：' + details.genres.rows[0].label : '阅读分类') : ('最长连续 ' + details.maxStreak + ' 天')}}</text>
+        </view>
+        <view class="stat-cell">
+          <text class="stat-value">{{details.regions.total || '—'}}</text>
+          <text class="stat-label">{{details.isWeread ? '常读作者' : vocab.regionLabel}}</text>
+          <text class="stat-sub">{{details.regions.rows[0] ? '最多：' + details.regions.rows[0].label : vocab.regionLabel}}</text>
+        </view>
+        <view class="stat-cell">
+          <text class="stat-value stat-value-sm">{{details.yearRangeText || year}}</text>
+          <text class="stat-label">{{details.isWeread ? '笔记 / 书架' : (vocab.mediaType === 'book' ? '出版年份跨度' : '上映年份跨度')}}</text>
+          <text class="stat-sub">{{details.isWeread ? '2026 微信读书' : (details.newReleasesCount + ' 新出 · ' + details.classicCount + ' 经典')}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 吸顶章节导览 -->
+    <view class="report-nav" role="navigation" aria-label="报告章节">
+      <button wx:if="{{details.moments.length}}" class="chapter-link" data-target="moments" bindtap="onJump">{{vocab.mediaType === 'book' ? '书房之最' : '影展之最'}}</button>
+      <button class="chapter-link" data-target="rhythm" bindtap="onJump">节律</button>
+      <button class="chapter-link" data-target="taste" bindtap="onJump">版图</button>
+      <button wx:if="{{wall.length}}" class="chapter-link" data-target="wall" bindtap="onJump">全部{{vocab.mediaType === 'book' ? '书单' : '片单'}}</button>
+    </view>
+
+    <!-- 第一章：年度之最 -->
+    <view wx:if="{{details.moments.length}}" class="report-section" id="moments">
+      <view class="chapter-header">
+        <text class="chapter-no">CHAPTER 01 · PRIVATE AWARDS</text>
+        <text class="chapter-title">{{vocab.awardsTitle}}</text>
+      </view>
+      <view class="moments-list">
+        <view wx:for="{{details.moments}}" wx:key="id" class="moment-card">
+          <view class="moment-body">
+            <view class="moment-top">
+              <text class="moment-tag">{{item.tag}}</text>
+              <text class="moment-kicker">{{item.kicker}}</text>
+            </view>
+            <text class="moment-headline">{{item.headline}}</text>
+            <text class="moment-note">{{item.note}}</text>
+          </view>
+          <view wx:if="{{item.movieKey}}" class="moment-thumb" aria-hidden="true">
+            <text class="moment-thumb-fallback">{{item.movieTitle}}</text>
+            <image wx:if="{{item.poster}}" class="film-image" src="{{item.poster}}" mode="aspectFill" lazy-load="true" />
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 第二章：十二月节律 -->
+    <view class="report-section panel" id="rhythm">
+      <view class="chapter-header compact">
+        <text class="chapter-no">CHAPTER 02 · RHYTHM</text>
+        <text class="chapter-title">{{vocab.rhythmTitle}}</text>
+      </view>
+
+      <view class="month-chart" aria-label="每月标记作品数">
+        <button wx:for="{{summary.monthlyMovieBars}}" wx:key="month" class="month-column {{selectedMonth === item.month ? 'month-selected' : ''}}" data-month="{{item.month}}" bindtap="onMonthTap" aria-label="{{item.month}} 月，{{item.count}} 部" aria-pressed="{{selectedMonth === item.month}}">
+          <text class="month-num">{{item.count > 0 ? item.count : ''}}</text>
+          <view class="month-track">
+            <view class="month-bar {{item.count === 0 ? 'month-bar-empty' : ''}}" style="height: {{item.count > 0 ? item.heightPct : 3}}%;" />
+          </view>
+          <text class="month-label">{{item.month}}</text>
+        </button>
+      </view>
+
+      <view class="seasons-grid">
+        <view wx:for="{{details.seasons}}" wx:key="key" class="season-cell">
+          <view class="season-head">
+            <text class="season-name">{{item.name}}</text>
+            <text class="season-count">{{item.count}} {{details.rhythmUnit || vocab.unit}}</text>
+          </view>
+          <view class="season-track"><view class="season-bar" style="width: {{item.barPct}}%;" /></view>
+          <text class="season-months">{{item.monthsLabel}} · {{item.percent}}%</text>
+        </view>
+      </view>
+
+      <view class="rhythm-facts">
+        <view class="fact-box">
+          <text class="fact-number">{{details.weekendDays}} 天</text>
+          <text class="stat-label">周末{{vocab.verb}}</text>
+        </view>
+        <view wx:if="{{details.dominantBand}}" class="fact-box">
+          <text class="fact-number fact-text">{{details.dominantBand}}</text>
+          <text class="stat-label">主力{{vocab.verb}}时段</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 第三章：版图与审美 -->
+    <view class="report-section panel" id="taste">
+      <view class="chapter-header compact">
+        <text class="chapter-no">CHAPTER 03 · ATLAS / TASTE</text>
+        <text class="chapter-title">{{vocab.atlasTitle}}</text>
+      </view>
+
+      <view wx:if="{{details.genres.covered}}" class="section-part first-part">
+        <view class="section-head">
+          <text class="part-title">{{vocab.genreLabel}}</text>
+          <text class="small-copy">{{details.genres.covered}} {{vocab.unit}}有分类资料</text>
+        </view>
+        <view class="rank-row" wx:for="{{details.genres.rows}}" wx:key="label">
+          <text class="rank-label">{{item.label}}</text>
+          <view class="rank-track"><view style="width: {{item.percent}}%;" /></view>
+          <text class="rank-count">{{item.count}} {{vocab.unit}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{details.regions.covered}}" class="section-part">
+        <view class="section-head">
+          <text class="part-title">{{details.isWeread ? '常读作者' : vocab.regionLabel}}</text>
+          <text class="small-copy">共 {{details.regions.total}} {{details.isWeread ? '位' : '个'}}</text>
+        </view>
+        <view class="region-chips">
+          <view wx:for="{{details.regions.rows}}" wx:key="label" class="region-chip">
+            <text class="region-name">{{item.label}}</text>
+            <text class="region-num">{{item.count}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="section-part ratings">
+        <view class="section-head">
+          <text class="part-title">评分分布图</text>
+          <text wx:if="{{details.tasteGapLabel}}" class="taste-verdict">{{details.tasteGapLabel}}</text>
+          <text wx:else class="small-copy">{{details.ratedCount}} {{vocab.unit}}已评分</text>
+        </view>
+        <view wx:if="{{details.ratedCount}}" class="rating-chart" aria-label="五星评分分布图">
+          <view wx:for="{{details.ratings}}" wx:key="stars" class="rating-col">
+            <text class="rating-col-num">{{item.count > 0 ? item.count + vocab.unit : ''}}</text>
+            <view class="rating-col-track">
+              <view class="rating-col-bar {{item.count === 0 ? 'rating-col-bar-empty' : ''}} {{item.stars === 5 ? 'rating-col-bar-top' : ''}}" style="height: {{item.count > 0 ? (item.percent < 8 ? 8 : item.percent) : 3}}%;" />
+            </view>
+            <text class="rating-col-star">{{item.stars}}★</text>
+            <text class="rating-col-pct">{{item.percent}}%</text>
+          </view>
+        </view>
+        <text wx:else class="small-copy">今年还没有给作品打星。</text>
+      </view>
+    </view>
+
+    <!-- 第四章：人格认证 -->
+    <view class="report-section persona-card" id="persona">
+      <view class="persona-inner">
+        <text class="chapter-no">CHAPTER 04 · PERSONA</text>
+        <text class="persona-title">{{persona.title}}</text>
+        <text class="persona-desc">{{persona.desc}}</text>
+        <view wx:if="{{persona.axes.length}}" class="axes-wrap">
+          <view wx:for="{{persona.axes}}" wx:key="key" class="axis">
+            <view class="axis-title"><text>{{item.name}}</text><text class="axis-val">{{item.valueText}}</text></view>
+            <view class="axis-track"><view class="axis-point" style="left: {{item.percent}}%;" /></view>
+            <view class="axis-ends"><text>{{item.leftLabel}}</text><text>{{item.rightLabel}}</text></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 第五章：2026 年度全部作品海报墙 -->
+    <view wx:if="{{wall.length}}" class="report-section" id="wall">
+      <view class="chapter-header wall-header">
+        <text class="chapter-no">CHAPTER 05 · FULL {{year}} ARCHIVE</text>
+        <view class="section-head">
+          <text class="chapter-title">{{year}} 全部{{vocab.mediaType === 'book' ? '书籍' : '电影'}}海报</text>
+          <text class="wall-count">共 {{wallTotal || wall.length}} {{vocab.unit}}</text>
+        </view>
+      </view>
+      <view class="wall-grid {{wallCols >= 8 ? 'wall-grid-dense' : ''}}" style="grid-template-columns: repeat({{wallCols || 5}}, minmax(0, 1fr));">
+        <view class="wall-item" wx:for="{{wall}}" wx:key="key">
+          <view class="wall-art">
+            <template is="film-tile" data="{{movie: item, lazy: true}}" />
+            <text wx:if="{{item.rating && wallCols < 8}}" class="wall-star">★{{item.rating}}</text>
+          </view>
+          <text wx:if="{{wallCols < 10}}" class="wall-title">{{item.title}}</text>
+        </view>
+      </view>
+      <button wx:if="{{wallRemaining > 0}}" class="wall-expand-btn" bindtap="onExpandWall">展开更多（还有 {{wallRemaining}} {{vocab.unit}}）</button>
+      <text wx:elif="{{wallCapped}}" class="wall-cap-note">页面最多展示前 500 {{vocab.unit}}，全部 {{wallTotal}} {{vocab.unit}}已完整计入统计</text>
+    </view>
+
+    <view class="report-footer with-floating-bar">
+      <text>{{vocab.sourceNote}} · 统计年份 {{year}}</text>
+      <text wx:if="{{savedAt}}">档案更新至 {{savedAt}}</text>
+      <button wx:if="{{source === 'douban_movie' || source === 'douban_book' || source === 'weread'}}" class="text-button footer-link" bindtap="onEditInput" disabled="{{drawing || saving}}">{{source === 'weread' ? '重新同步微信读书' : '更换或重新导入豆瓣主页'}}</button>
+      <button wx:else class="text-button footer-link" bindtap="onRefreshDaily" disabled="{{drawing || saving}}">刷新最新记录并重新生成</button>
+    </view>
+
+    <!-- 底部悬浮置顶操作栏 -->
+    <view class="floating-bar">
+      <button class="floating-primary" data-poster="editorial" bindtap="onOpenPosterStudio">印制你的年度海报</button>
+      <button class="floating-share" open-type="share">分享</button>
+    </view>
+  </block>
+
+  <canvas type="2d" id="review-poster" class="review-canvas" />
+</view>

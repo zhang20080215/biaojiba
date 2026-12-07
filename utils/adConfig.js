@@ -127,6 +127,7 @@ const adConfig = {
   // （1.0.56 审核以「记录点击无响应」驳回——那页还是「打磨中」蒙版）。
   // 过审上线后把云端 app_config 的 showRecordsTab 改成 true，用户下次进入即出现，不用发版。
   showRecordsTab: false,
+  showDoubanAnnualReview2026: false,
 }
 
 // ── 远程配置缓存 key ──
@@ -258,6 +259,7 @@ function _applyRemoteConfig(remote) {
   } else if (remote.showRecordsTab === false) {
     adConfig.showRecordsTab = false
   }
+  adConfig.showDoubanAnnualReview2026 = remote.showDoubanAnnualReview2026 === true
 
   if (remote.grayForceIn) {
     var forceKeys = Object.keys(remote.grayForceIn)

@@ -8,11 +8,14 @@ const { topPicks, vocabOf } = require('../model.js');
 const { W, HEAD_H, BEAM_BOTTOM, PROJECTOR_MID, resolvePalette, grain, fillPage, drawBeam, drawHeader, drawTitleBlock, lensOf } = require('./rangeTheme.js');
 
 const H = 1440;
-const MAX_TICKETS = 60;
+const HD_W = 1242;
+const MAX_TICKETS = 120;
+const LONG_FROM = 25;                            // ≤ 24 张严格 1080×1440（3:4）；≥ 25 张升级 1242 高清宽并纵向延展，收录最多 120 部作品
 const SIDE = 72;                                // 票夹左右最小留白
 const TOP = 72;                                 // 抬头上沿
 const GRID_TOP = TOP + HEAD_H + 16;
-const GRID_BOTTOM = H - 92;                     // 署名上方
+const BOTTOM_PAD = 92;                          // 署名区域高度
+const GRID_BOTTOM = H - BOTTOM_PAD;             // 3:4 模式署名上方
 const MORE_H = 44;
 const MAX_TICKET_W = 290;
 const TITLE_FROM = 150;                         // 票宽够这么多才在片名下写日期；更窄的票只写片名（两行）+ 星星
@@ -20,11 +23,44 @@ const STARS_FROM = 84;                          // 票宽够这么多才画星�
 
 function supports(kind) { return kind === 'range'; }
 
-function picks(model) { return topPicks(model.films, MAX_TICKETS); }
+function picks(model) {
+  const films = (model && Array.isArray(model.films)) ? model.films : [];
+  return topPicks(films, MAX_TICKETS);
+}
 
 function coverFilms(model) { return picks(model); }
 
-function measure() { return { width: W, height: H }; }
+function layoutOf(model) {
+  const films = (model && Array.isArray(model.films)) ? model.films : [];
+  const list = topPicks(films, MAX_TICKETS);
+  const more = films.length - list.length;
+  const n = list.length;
+  if (n < LONG_FROM) {
+    const areaH = GRID_BOTTOM - GRID_TOP - (more > 0 ? MORE_H : 0);
+    const g = geometry(n, areaH);
+    return { list, more, g, height: H, areaH, scale: 1, outW: W, outH: H };
+  }
+  // 长票夹模式：升级 1242 高清宽度，按总数选择舒适列数（5 / 6 / 7 列），保证每张票清晰且 120 张总高 ≤ 6000
+  const cols = n <= 45 ? 5 : n <= 96 ? 6 : 7;
+  const areaW = W - 2 * SIDE;
+  const rows = Math.ceil(n / cols);
+  let w = MAX_TICKET_W;
+  while (w > 40 && cols * w + (cols - 1) * gapOf(w) > areaW) w--;
+  const gap = gapOf(w);
+  const parts = ticketParts(w);
+  const gridW = cols * w + (cols - 1) * gap;
+  const gridH = rows * parts.h + (rows - 1) * gap;
+  const empty = cols * rows - n;
+  const g = { cols, rows, w, gap, empty, parts, gridW, gridH };
+  const height = Math.max(H, GRID_TOP + gridH + (more > 0 ? MORE_H + 16 : 0) + BOTTOM_PAD);
+  const scale = HD_W / W;
+  return { list, more, g, height, areaH: gridH, scale, outW: HD_W, outH: Math.round(height * scale) };
+}
+
+function measure(model) {
+  const L = layoutOf(model);
+  return { width: L.outW, height: L.outH };
+}
 
 /** 小票（宽度不到 TITLE_FROM）票根上的字号：片名最多两行，下面一行星星，不写日期 */
 function smallStub(w) {
@@ -126,20 +162,22 @@ function draw(ctx, model, covers, env) {
   const fontsReady = !!e.fontsReady;
   const P = resolvePalette({ palette: e.palette });
   const V = vocabOf(model.vocab);
-  const list = picks(model);
-  const more = model.films.length - list.length;
+  const { list, more, g, height: pageH, areaH, scale } = layoutOf(model);
+
+  if (scale !== 1) {
+    ctx.save();
+    ctx.scale(scale, scale);
+  }
 
   // 1. 渐变底
-  fillPage(ctx, H, P);
-  grain(ctx, 0, 0, W, H, 'page', P.speckA, P.speckB);
+  fillPage(ctx, pageH, P);
+  grain(ctx, 0, 0, W, pageH, 'page', P.speckA, P.speckB);
 
   // 2. 排票：抬头的左缘跟票对齐；票很少时（票夹比抬头窄太多）票居中，抬头用固定边距
-  const areaH = GRID_BOTTOM - GRID_TOP - (more > 0 ? MORE_H : 0);
-  const g = geometry(list.length, areaH);
   const left = Math.round((W - g.gridW) / 2);
   const x0 = left <= 200 ? left : 96, x1 = W - x0;
   // 票少时别悬在正中：离标题近一点，空白留给下面
-  const gridY = Math.round(GRID_TOP + (areaH - g.gridH) * 0.3);
+  const gridY = list.length < LONG_FROM ? Math.round(GRID_TOP + (areaH - g.gridH) * 0.3) : GRID_TOP;
 
   // 光柱从放映机（电影）/ 台灯（读书）打到标题上；词表 cinema: false 的主题不画图形和光柱，标题在内容区居中
   if (V.cinema) drawBeam(ctx, lensOf(x0, TOP), Math.max(10, TOP - 64), TOP + BEAM_BOTTOM, W, P, model.ymDot);
@@ -172,12 +210,13 @@ function draw(ctx, model, covers, env) {
   if (more > 0) {
     ctx.fillStyle = P.soft;
     ctx.font = P.f(500 + P.fw, 24);
-    text.drawSpaced(ctx, `还有 ${more} ${V.ticketUnit}没夹进来`, W / 2, GRID_BOTTOM - MORE_H / 2 + 4, 2, 'center');
+    text.drawSpaced(ctx, `还有 ${more} ${V.ticketUnit}没夹进来`, W / 2, pageH - BOTTOM_PAD - MORE_H / 2 + 4, 2, 'center');
   }
 
   // 4. 署名
   ctx.textBaseline = 'alphabetic';
-  kit.watermark(ctx, W / 2, H - 44, 1, P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
+  kit.watermark(ctx, W / 2, pageH - 44, 1, P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
+  if (scale !== 1) ctx.restore();
 }
 
 module.exports = { supports, coverFilms, measure, draw, geometry, ticketParts, MAX_TICKETS };
