@@ -159,6 +159,65 @@
   background: rgba(245, 243, 238, 0.5);
 }
 
+.footprint-player,
+.footprint-placeholder {
+  display: block;
+  width: 486rpx;
+  height: 864rpx;
+  margin: var(--space-3) auto 0;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: 0 14rpx 44rpx rgba(45, 45, 43, 0.16);
+}
+
+.footprint-placeholder {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 42rpx 36rpx 64rpx;
+  background: #07151F;
+}
+
+.footprint-terrain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: .83;
+}
+
+.footprint-placeholder::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 21, 31, .45), transparent 34%, #07151F 94%);
+}
+
+.footprint-title {
+  position: relative;
+  z-index: 1;
+  color: #F3FAF8;
+  font-size: 52rpx;
+  font-weight: 700;
+}
+
+.footprint-message {
+  position: relative;
+  z-index: 1;
+  margin-top: 16rpx;
+  color: #C6D9DB;
+  font-size: 26rpx;
+}
+
+.footprint-progress {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin-top: 26rpx;
+}
+
 .save-btn-container {
   position: fixed;
   left: var(--space-3);

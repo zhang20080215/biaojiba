@@ -27,8 +27,49 @@
 // ⚠ 发货必须**幂等且可重放**：xpayQueryOrder 的查单会调同一套发货逻辑。
 //   这套逻辑在两个云函数里各一份（云函数不共享模块）：**改一处，改两处**。
 const cloud = require('wx-server-sdk');
+const https = require('https');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
+/** 成单/退款实时提醒（Bark）。地址放环境变量 BARK_URL，不进代码库；失败静默，绝不影响发货 */
+function sendBark(title, body) {
+    const raw = String(process.env.BARK_URL || '').trim().replace(/\/+$/, '');
+    if (!raw) return Promise.resolve();
+    return new Promise((resolve) => {
+        try {
+            const u = new URL(raw);
+            const payload = JSON.stringify({ title: String(title || ''), body: String(body || ''), group: '标记吧Pro' });
+            const req = https.request({
+                hostname: u.hostname,
+                port: u.port || 443,
+                path: u.pathname + u.search,
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Content-Length': Buffer.byteLength(payload)
+                },
+                timeout: 3000
+            }, (res) => { res.resume(); res.on('end', resolve); });
+            req.on('timeout', () => { req.destroy(); resolve(); });
+            req.on('error', (err) => { console.warn('[xpayNotify] Bark 推送失败:', err && err.message); resolve(); });
+            req.write(payload);
+            req.end();
+        } catch (err) {
+            console.warn('[xpayNotify] Bark 参数异常:', err && err.message);
+            resolve();
+        }
+    });
+}
+
+function fmtDateCN(ts) {
+    const d = new Date(ts + 8 * 3600 * 1000);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+}
+
+function maskOpenid(id) {
+    const s = String(id || '');
+    return s.length > 10 ? s.slice(0, 6) + '…' + s.slice(-4) : s;
+}
 
 const db = cloud.database();
 const _ = db.command;
@@ -284,6 +325,13 @@ async function deliver(msg) {
     const grant = lifetime ? { lifetime: true } : { days: days * (Number(msg.quantity) || 1) };
     const r = await grantVip(openid, grant, order);
     console.log('[xpayNotify] 发货完成', outTradeNo, openid, lifetime ? 'lifetime' : days, JSON.stringify(r));
+    const fen = Number(order.goodsPrice) || Number(order.priceFen) || 0;
+    const priceText = fen > 0 ? ' · ¥' + (fen / 100).toFixed(2) : '';
+    const expireLine = lifetime ? '到期：不限期' : (r && r.expireAt ? '到期：' + fmtDateCN(r.expireAt) : '');
+    await sendBark(
+        '标记吧 Pro 新订单' + priceText,
+        [order.title || fb.title || order.sku || 'Pro 会员', expireLine, '用户：' + maskOpenid(openid), '单号：' + outTradeNo, '通道：微信推送'].filter(Boolean).join('\n')
+    );
     return { delivered: true, lifetime: lifetime, days: lifetime ? null : days };
 }
 
@@ -319,6 +367,10 @@ async function handleRefund(msg) {
             console.warn('[xpayNotify] 不限期单退款撤销失败:', err && err.message);
             return { refunded: true, revoked: false };
         }
+        await sendBark(
+            '标记吧 Pro 退款通知',
+            [order.title || order.sku || '不限期会员', '用户：' + maskOpenid(openid), '单号：' + outTradeNo, '状态：已撤销不限期权益'].join('\n')
+        );
         return { refunded: true, revoked: true, lifetime: true };
     }
 
@@ -341,6 +393,10 @@ async function handleRefund(msg) {
         console.warn('[xpayNotify] 退款回收时长失败:', err && err.message);
         return { refunded: true, revoked: false };
     }
+    await sendBark(
+        '标记吧 Pro 退款通知',
+        [order.title || order.sku || 'Pro 会员', '用户：' + maskOpenid(openid), '单号：' + outTradeNo, '状态：已扣回 ' + days + ' 天'].join('\n')
+    );
     return { refunded: true, revoked: true };
 }
 

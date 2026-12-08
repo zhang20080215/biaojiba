@@ -89,7 +89,11 @@ test('guess games bypass rewarded video for Pro VIP users', () => {
 
 test('app registration, live ad clearing, and Pro VIP entry points are wired', () => {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
-  assert.ok(appJson.pages.includes('pages/vip/index'), 'pages/vip/index registered in app.json');
+  const allPages = [
+    ...(appJson.pages || []),
+    ...(appJson.subpackages || []).flatMap(pkg => (pkg.pages || []).map(p => `${pkg.root.replace(/\/$/, '')}/${p}`))
+  ];
+  assert.ok(allPages.includes('pages/vip/index'), 'pages/vip/index registered in app.json');
 
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   assert.match(appJs, /showRecordsAd/);

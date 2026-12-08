@@ -2,16 +2,15 @@
 // 框架/配色对齐 5A 景区海报页；预览用 canvas 当图（1242×1660 + CSS 缩放），纯 canvas 绘制、
 // 零网络图片。保存走 rewardedSaveGate；署名无二维码/外链（合规）。
 //
-// 两种版式：
-//   map  「城市热力图」—— 复用省份像素网格（utils/chinaProvinceGrid.js），每省块按
-//        「该省去过城市数 / 该省城市总数」上色深浅（choropleth 热力），标省名 + 去过/总。
-//   list 「城市清单」—— 按省份列出全部城市（简称），去过高亮加粗、未去灰显。
+// 城市地图和城市清单输出图片，足迹视频在设备上逐帧录制。
 const CanvasHelper = require('../../../utils/canvasHelper.js');
 const DataLoader = require('../../../utils/dataLoader.js');
 const rewardedSaveGate = require('../../../utils/rewardedSaveGate.js');
 const userStore = require('../../../utils/userStore.js');
 const G = require('../../../utils/chinaProvinceGrid.js');
 const GEO = require('../../../utils/chinaGeo.js');
+const { buildFootprint } = require('./footprintVideo.js');
+const recordFootprintVideo = require('./recordFootprintVideo.js');
 
 const THEME = 'city';
 const CANVAS_W = 1242;
@@ -63,6 +62,10 @@ Page({
         loading: true,
         ready: false,
         isGenerating: false,
+        videoGenerating: false,
+        videoProgress: 0,
+        videoPath: '',
+        videoError: '',
         needRewardedAd: false,
         shareType: 'map',
         activeThemeKey: 'pinkBlue',
@@ -77,7 +80,8 @@ Page({
     _rendering: false,
 
     safeSetData(obj) { if (!this._destroyed) this.setData(obj); },
-    onUnload() { this._destroyed = true; },
+    onHide() { if (this.data.videoGenerating) this._cancelVideo = true; },
+    onUnload() { this._destroyed = true; this._cancelVideo = true; },
 
     onLoad() {
         const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
@@ -123,7 +127,7 @@ Page({
             if (this._destroyed) return;
 
             const allSpots = movies.map(m => ({ ...m, _id: String(m._id) }));
-            const { markStatusMap } = DataLoader.processMarks(marks, allSpots);
+            const { markStatusMap, markRecordIdMap } = DataLoader.processMarks(marks, allSpots);
 
             // 按省聚合：total / visited
             const byProv = {};      // { short: {total, visited, cities:[{name,visited}]} }
@@ -168,6 +172,7 @@ Page({
                 byProv,
                 groups
             };
+            this._footprint = buildFootprint(allSpots, markStatusMap, markRecordIdMap, marks);
             this.safeSetData({ loading: false });
             this.maybeGenerate();
         } catch (err) {
@@ -180,15 +185,49 @@ Page({
     onTypeTap(e) {
         const type = e.currentTarget.dataset.type;
         if (type === this.data.shareType) return;
+        if (this.data.videoGenerating || this.data.isGenerating || this._rewardedGateInFlight) return;
+        if (type === 'video') {
+            if (this.data.loading || this._rendering) return;
+            this.setData({ shareType: type });
+            wx.setNavigationBarTitle({ title: '足迹视频' });
+            return;
+        }
+        wx.setNavigationBarTitle({ title: '海报预览' });
         this.setData({ shareType: type, ready: false }, () => this.regenerate());
     },
 
     onThemeTap(e) {
         const key = e.currentTarget.dataset.key;
         if (key === this.data.activeThemeKey) return;
+        if (this.data.videoGenerating || this.data.isGenerating || this._rewardedGateInFlight) return;
         const theme = getTheme(key);
         try { wx.setStorageSync(THEME_STORAGE_KEY, key); } catch (err) {}
-        this.setData({ activeThemeKey: key, theme, ready: false }, () => this.regenerate());
+        const patch = { activeThemeKey: key, theme, videoPath: '', videoError: '' };
+        if (this.data.shareType === 'video') this.setData(patch);
+        else this.setData({ ...patch, ready: false }, () => this.regenerate());
+    },
+
+    async generateVideo() {
+        if (this.data.shareType !== 'video' || !this._footprint?.length || this.data.videoGenerating) return;
+        if ([wx.createOffscreenCanvas, wx.createMediaRecorder, wx.saveVideoToPhotosAlbum].some(api => typeof api !== 'function')) {
+            this.setData({ videoError: '当前微信版本或设备不支持生成视频。' });
+            return;
+        }
+        this._cancelVideo = false;
+        this.setData({ videoGenerating: true, videoProgress: 0, videoError: '' });
+        try {
+            const videoPath = await recordFootprintVideo(this._footprint, this.data.theme, {
+                isCancelled: () => this._cancelVideo,
+                onProgress: videoProgress => this.safeSetData({ videoProgress })
+            });
+            if (!this._cancelVideo) this.safeSetData({ videoPath });
+        } catch (err) {
+            console.error('city footprint video failed', err);
+            if (!this._cancelVideo) this.safeSetData({ videoError: '视频生成失败，请重试。' });
+        } finally {
+            const videoError = this._cancelVideo ? '录制已中断，请重新生成。' : this.data.videoError;
+            this.safeSetData({ videoGenerating: false, videoError });
+        }
     },
 
     maybeGenerate() {
@@ -198,7 +237,7 @@ Page({
     },
 
     regenerate() {
-        if (this._destroyed || !this._ready || !this.posterData) return;
+        if (this._destroyed || !this._ready || !this.posterData || this.data.shareType === 'video') return;
         this.generatePoster();
     },
 
@@ -438,19 +477,25 @@ Page({
         ctx.textBaseline = 'alphabetic';
     },
 
-    async saveImage() {
-        if (this.data.isGenerating) return;
-        if (!this._previewTemp) { wx.showToast({ title: '图片还没生成好', icon: 'none' }); return; }
+    async saveToAlbum() {
+        if (this.data.isGenerating || this.data.videoGenerating) return;
+        const isVideo = this.data.shareType === 'video';
+        const filePath = isVideo ? this.data.videoPath : this._previewTemp;
+        if (!filePath || (!isVideo && !this.data.ready)) return;
+        const media = isVideo ? '视频' : '图片';
         const hasGrant = await rewardedSaveGate.ensureGrant(this);
-        if (!hasGrant) return;
+        if (!hasGrant || this._destroyed) return;
         try {
             this.setData({ isGenerating: true });
-            await wx.saveImageToPhotosAlbum({ filePath: this._previewTemp });
+            if (isVideo) await wx.saveVideoToPhotosAlbum({ filePath });
+            else await wx.saveImageToPhotosAlbum({ filePath });
+            if (this._destroyed) return;
             wx.showToast({ title: '已保存到相册', icon: 'success' });
         } catch (err) {
             console.error('city share save fail', err);
-            if (err.errMsg && err.errMsg.includes('auth deny')) {
-                wx.showModal({ title: '权限提示', content: '需要授权保存图片到相册', confirmText: '去设置', success: r => { if (r.confirm) wx.openSetting(); } });
+            if (this._destroyed) return;
+            if (/auth deny|authorize|permission/i.test(err.errMsg || '')) {
+                wx.showModal({ title: '权限提示', content: `需要授权保存${media}到相册`, confirmText: '去设置', success: r => { if (r.confirm) wx.openSetting(); } });
             } else {
                 wx.showToast({ title: '保存失败', icon: 'none' });
             }

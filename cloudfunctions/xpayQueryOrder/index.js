@@ -28,6 +28,7 @@
 //    旧版 isPaid 只认 SUCCESS/PAID 这类字符串枚举，对 3 回的是 null —— 也就是说在这之前
 //    兜底查单从来没真正发过货，全靠推送。
 const cloud = require('wx-server-sdk');
+const https = require('https');
 const crypto = require('crypto');
 const axios = require('axios');
 
@@ -297,9 +298,50 @@ async function deliverOrder(order) {
     // ⚠ 不限期单没有天数，别拿「没天数」当失败条件
     if (!lifetime && !days) throw new Error('无法确定发货时长: ' + order._id);
     const grant = lifetime ? { lifetime: true } : { days: days * (Number(order.buyQuantity) || 1) };
-    await grantVip(order.openid, grant, order);
+    const r = await grantVip(order.openid, grant, order);
     console.log('[xpayQueryOrder] 兜底发货完成', order._id, order.openid, lifetime ? 'lifetime' : days);
+    await sendBarkDeliver(order, fb, lifetime, r);
     return { delivered: true, lifetime: lifetime, days: lifetime ? null : days };
+}
+
+/** 兜底成单 Bark 提醒（读取环境变量 BARK_URL；失败静默，绝不影响查单与发货） */
+function sendBarkDeliver(order, fb, lifetime, grantRes) {
+    const raw = String(process.env.BARK_URL || '').trim().replace(/\/+$/, '');
+    if (!raw) return Promise.resolve();
+    const fen = Number(order.goodsPrice) || Number(order.priceFen) || 0;
+    const priceText = fen > 0 ? ' · ¥' + (fen / 100).toFixed(2) : '';
+    let expireLine = lifetime ? '到期：不限期' : '';
+    if (!lifetime && grantRes && grantRes.expireAt) {
+        const d = new Date(grantRes.expireAt + 8 * 3600 * 1000);
+        expireLine = '到期：' + d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+    }
+    const id = String(order.openid || '');
+    const masked = id.length > 10 ? id.slice(0, 6) + '…' + id.slice(-4) : id;
+    const body = [order.title || fb.title || order.sku || 'Pro 会员', expireLine, '用户：' + masked, '单号：' + order._id, '通道：查单兜底'].filter(Boolean).join('\n');
+    return new Promise((resolve) => {
+        try {
+            const u = new URL(raw);
+            const payload = JSON.stringify({ title: '标记吧 Pro 新订单' + priceText, body: body, group: '标记吧Pro' });
+            const req = https.request({
+                hostname: u.hostname,
+                port: u.port || 443,
+                path: u.pathname + u.search,
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Content-Length': Buffer.byteLength(payload)
+                },
+                timeout: 3000
+            }, (res) => { res.resume(); res.on('end', resolve); });
+            req.on('timeout', () => { req.destroy(); resolve(); });
+            req.on('error', (err) => { console.warn('[xpayQueryOrder] Bark 推送失败:', err && err.message); resolve(); });
+            req.write(payload);
+            req.end();
+        } catch (err) {
+            console.warn('[xpayQueryOrder] Bark 参数异常:', err && err.message);
+            resolve();
+        }
+    });
 }
 
 /** 查一单，已支付就发货 */

@@ -4,7 +4,7 @@
   <view class="immersive-top" style="padding-top: {{statusBarHeight}}px;">
     <view class="top-bar" style="height: {{navBarHeight}}px;">
       <view class="back-btn" bindtap="onBack">‹</view>
-      <text class="top-title">海报预览</text>
+      <text class="top-title">{{shareType === 'video' ? '足迹视频' : '海报预览'}}</text>
       <view class="top-right"></view>
     </view>
 
@@ -17,6 +17,9 @@
         </view>
         <view class="style-chip {{shareType === 'list' ? 'active' : ''}}" data-type="list" bindtap="onTypeTap">
           <text class="style-chip-label">城市清单</text>
+        </view>
+        <view class="style-chip {{shareType === 'video' ? 'active' : ''}}" data-type="video" bindtap="onTypeTap">
+          <text class="style-chip-label">足迹视频</text>
         </view>
       </view>
     </view>
@@ -42,19 +45,36 @@
 
   <view class="content-wrap">
     <view wx:if="{{loading}}" class="loading-tip">正在生成海报…</view>
-    <view class="poster-wrap {{ready ? 'shown' : ''}}" style="width: {{previewW}}px; height: {{previewH}}px;">
+    <view hidden="{{shareType === 'video'}}" class="poster-wrap {{ready ? 'shown' : ''}}" style="width: {{previewW}}px; height: {{previewH}}px;">
       <canvas type="2d" id="cityCard" class="poster-canvas" style="width: {{previewW}}px; height: {{previewH}}px;"></canvas>
       <view wx:if="{{!ready && !loading}}" class="poster-mask">生成中…</view>
+    </view>
+    <view wx:if="{{shareType === 'video'}}">
+      <video wx:if="{{videoPath}}" class="footprint-player" src="{{videoPath}}" object-fit="contain" enable-progress-gesture></video>
+      <view wx:else class="footprint-placeholder">
+        <image class="footprint-terrain" src="/images/city-video-terrain.jpg" mode="aspectFill" />
+        <text class="footprint-title">我的城市足迹</text>
+        <text class="footprint-message" wx:if="{{videoError}}">{{videoError}}</text>
+        <block wx:elif="{{videoGenerating}}">
+          <text class="footprint-message">正在生成视频，请保持页面开启</text>
+          <progress class="footprint-progress" percent="{{videoProgress}}" activeColor="#8BE7ED" backgroundColor="#36535A" border-radius="4" />
+          <text class="footprint-message">{{videoProgress}}%</text>
+        </block>
+        <text class="footprint-message" wx:else>用去过的城市生成 12 秒竖屏视频</text>
+      </view>
     </view>
   </view>
 
   <view class="save-btn-container">
-    <button class="save-btn" bindtap="saveImage" disabled="{{!ready || isGenerating}}">
-      <text class="save-btn-main">{{isGenerating ? '保存中...' : '保存到相册'}}</text>
+    <button wx:if="{{shareType === 'video' && !videoPath}}" class="save-btn" bindtap="generateVideo" disabled="{{videoGenerating}}">
+      <text class="save-btn-main">{{videoGenerating ? '正在生成…' : '生成视频'}}</text>
+    </button>
+    <button wx:else class="save-btn" bindtap="saveToAlbum" disabled="{{(shareType !== 'video' && !ready) || isGenerating}}">
+      <text class="save-btn-main">{{isGenerating ? '保存中…' : (shareType === 'video' ? '保存视频到相册' : '保存到相册')}}</text>
       <text class="save-btn-sub" wx:if="{{needRewardedAd && !isGenerating}}">需观看广告后保存</text>
     </button>
     <!-- Pro 会员引导：常驻，不弹窗。样式在 app.wxss，可见性由 rewardedSaveGate 下发 -->
-    <navigator class="vip-inline" wx:if="{{needRewardedAd && !isGenerating && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
+    <navigator class="vip-inline" wx:if="{{needRewardedAd && !isGenerating && vipHintVisible && (shareType !== 'video' || videoPath)}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">
       <text class="vip-inline-icon">◈</text>
       <text class="vip-inline-text">开通 Pro 会员，保存不用看视频</text>
       <text class="vip-inline-arrow">›</text>
