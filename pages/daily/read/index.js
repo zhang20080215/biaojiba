@@ -583,10 +583,15 @@ Page({
   },
 
   // 「我的年度报告」：直达 2026 年度回顾页（每日读书数据源）
+  onOpenAnnualReview() {
+    wx.navigateTo({ url: '/pages/doubanAnnualReview/index?source=daily_read' });
+  },
+
+  // 「生成阅读海报」：范围海报（分享页里可切年度/月度、前后翻），不经过选书
   onOpenPoster() {
     const app = getApp();
-    if (app && app.globalData) app.globalData.bookPosterSelection = null;
-    wx.navigateTo({ url: '/pages/doubanAnnualReview/index?source=daily_read' });
+    if (app && app.globalData) app.globalData.bookPosterSelection = null;   // 清掉单本分享残留
+    wx.navigateTo({ url: `/pages/daily/read/share?year=${this.data.year}&month=${this.data.month}` });
   },
 
   // 条目「分享」：只把这一本放进 selection → 分享页按单本渲染成单张海报

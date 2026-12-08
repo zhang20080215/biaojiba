@@ -20,7 +20,7 @@
       <text class="month-label">{{periodMode === 'month' ? monthLabel : yearLabel}}</text>
       <view class="month-arrow {{(periodMode === 'month' ? canGoNextMonth : canGoNextYear) ? '' : 'is-disabled'}}" bindtap="onNextPeriod" hover-class="tap-soft">›</view>
       <!-- 我的年度报告：常驻在时间导航右侧，直达 2026 年度阅读报告（每日读书源） -->
-      <view class="poster-btn poster-btn-annual" bindtap="onOpenPoster" hover-class="tap-soft">
+      <view class="poster-btn poster-btn-annual" bindtap="onOpenAnnualReview" hover-class="tap-soft">
         <text class="poster-btn-ico">✦</text>
         <text>我的年度报告</text>
       </view>
