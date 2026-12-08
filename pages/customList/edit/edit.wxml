@@ -13,6 +13,7 @@
       <view class="cl-btn {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddFromRanking">从榜单添加</view>
       <view class="cl-btn cl-btn-ghost {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddBySearch">搜索{{meta.verb}}添加</view>
     </view>
+    <view wx:if="{{type === 'movie'}}" class="ed-doulist-btn {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddFromDoulist">从豆瓣豆列导入（最多前 {{maxItems}} 部）</view>
     <view class="ed-share-row">
       <view class="ed-share-info">
         <text class="ed-share-title">允许好友查看（只读分享）</text>
@@ -20,32 +21,56 @@
       </view>
       <switch checked="{{isPublic}}" color="#526631" bindchange="onTogglePublic" />
     </view>
-    <button wx:if="{{isPublic}}" class="ed-share-btn" open-type="share">分享这份{{meta.noun}}给好友</button>
+    <button wx:if="{{isPublic}}" class="ed-share-btn" hover-class="ed-share-btn-hover" open-type="share">
+      <text class="ed-share-btn-ico">↗</text>
+      <text>分享这份{{meta.noun}}给好友</text>
+    </button>
   </view>
 
   <view class="ed-toolbar" wx:if="{{items.length}}">
-    <text class="cl-muted">{{selecting ? '点选要移除的条目' : '点「⋯」调整顺序或移除'}}</text>
-    <text class="ed-link" bindtap="onToggleSelecting">{{selecting ? '取消' : '批量移除'}}</text>
-  </view>
-
-  <view wx:for="{{items}}" wx:key="_id" class="cl-row" data-id="{{item._id}}" bindtap="onToggleItem">
-    <view wx:if="{{selecting}}" class="cl-check {{selectedMap[item._id] ? 'on' : ''}}">{{selectedMap[item._id] ? '✓' : ''}}</view>
-    <text class="ed-index">{{index + 1}}</text>
-    <image class="cl-row-cover" src="{{item.thumb}}" mode="aspectFill" lazy-load />
-    <view class="cl-row-body">
-      <text class="cl-row-title">{{item.title}}</text>
-      <text class="cl-row-sub">{{item.sub}}</text>
+    <text class="cl-muted">{{selecting ? '点选要移除的条目' : (items.length > 1 ? '按住「☰」拖拽排序，或点「⋯」' : '点「⋯」移除')}}</text>
+    <view class="ed-toolbar-actions">
+      <text wx:if="{{selecting}}" class="ed-link" bindtap="onToggleSelectAll">{{allSelected ? '取消全选' : '全选'}}</text>
+      <text class="ed-link {{selecting ? 'ed-link-muted' : ''}}" bindtap="onToggleSelecting">{{selecting ? '取消' : '批量移除'}}</text>
     </view>
-    <view wx:if="{{!selecting}}" class="ed-more" data-id="{{item._id}}" catchtap="onItemMore">⋯</view>
   </view>
 
-  <view wx:if="{{!loading && !items.length}}" class="cl-empty">{{meta.noun}}还是空的<view>从榜单里勾选，或搜索{{meta.verb}}加进来</view></view>
+  <view class="ed-list {{dragging ? 'is-dragging' : ''}}">
+    <view wx:for="{{items}}" wx:key="_id"
+          class="cl-row ed-row {{dragging && index === dragFromIdx ? 'is-drag-active' : ''}} {{dragging && index !== dragFromIdx ? 'is-drag-sibling' : ''}}"
+          style="{{dragging && index === dragFromIdx ? 'transform:translateY(' + dragOffsetY + 'px) scale(1.015);z-index:20;' : (dragging && dragFromIdx < dragIdx && index > dragFromIdx && index <= dragIdx ? 'transform:translateY(-' + dragRowH + 'px);' : (dragging && dragFromIdx > dragIdx && index >= dragIdx && index < dragFromIdx ? 'transform:translateY(' + dragRowH + 'px);' : ''))}}"
+          data-id="{{item._id}}" bindtap="onToggleItem">
+      <view wx:if="{{selecting}}" class="cl-check {{selectedMap[item._id] ? 'on' : ''}}">{{selectedMap[item._id] ? '✓' : ''}}</view>
+      <text class="ed-index">{{index + 1}}</text>
+      <image class="cl-row-cover" src="{{item.thumb}}" mode="aspectFill" lazy-load />
+      <view class="cl-row-body">
+        <text class="cl-row-title">{{item.title}}</text>
+        <text class="cl-row-sub">{{item.sub}}</text>
+      </view>
+      <view wx:if="{{!selecting && items.length > 1}}"
+            class="ed-drag-handle"
+            data-index="{{index}}"
+            catchtouchstart="onDragStart"
+            catchtouchmove="onDragMove"
+            catchtouchend="onDragEnd"
+            catchtouchcancel="onDragEnd">
+        <text class="ed-drag-bars">☰</text>
+      </view>
+      <view wx:if="{{!selecting}}" class="ed-more" data-id="{{item._id}}" catchtap="onItemMore">⋯</view>
+    </view>
+  </view>
+
+  <view wx:if="{{!loading && !items.length}}" class="cl-empty">{{meta.noun}}还是空的<view>{{type === 'movie' ? '从榜单勾选、搜索片名，或从豆瓣豆列导入' : '从榜单里勾选，或搜索' + meta.verb + '加进来'}}</view></view>
 
   <view class="ed-danger" bindtap="onDeleteList" wx:if="{{!loading}}">删除这份{{meta.noun}}</view>
 
   <view class="cl-bottom">
     <block wx:if="{{selecting}}">
-      <text class="cl-bottom-info">已选 {{selectedCount}} {{meta.unit}}</text>
+      <view class="ed-select-all" bindtap="onToggleSelectAll">
+        <view class="cl-check {{allSelected ? 'on' : ''}}">{{allSelected ? '✓' : ''}}</view>
+        <text class="ed-select-all-txt">{{allSelected ? '取消全选' : '全选'}}</text>
+        <text class="cl-muted">({{selectedCount}}/{{count}})</text>
+      </view>
       <view class="cl-btn {{selectedCount ? '' : 'cl-btn-disabled'}}" style="{{selectedCount ? 'background:#E64340' : ''}}" bindtap="onRemoveSelected">移除选中</view>
     </block>
     <block wx:else>

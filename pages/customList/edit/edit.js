@@ -18,11 +18,32 @@ Page({
     selecting: false,
     selectedMap: {},
     selectedCount: 0,
+    allSelected: false,
+    dragging: false,
+    dragFromIdx: -1,
+    dragIdx: -1,
+    dragOffsetY: 0,
+    dragRowH: 81,
   },
 
   onLoad(options) {
     this.setData({ listId: options.listId || '' });
     this._fresh = options.fresh === '1';
+    this._scrollTop = 0;
+    try {
+      const info = wx.getWindowInfo ? wx.getWindowInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+      this._windowH = (info && info.windowHeight) || 667;
+    } catch (e) {
+      this._windowH = 667;
+    }
+  },
+
+  onUnload() {
+    this._stopAutoScroll();
+  },
+
+  onPageScroll(e) {
+    this._scrollTop = (e && e.scrollTop) || 0;
   },
 
   onShow() {
@@ -46,7 +67,28 @@ Page({
         sub: subLine(it, type),
         thumb: imageCacheManager.getThumbnailUrl(it.cover, 'list'),
       }));
-      this.setData({ type, meta: TYPE_META[type], title: list.title, description: list.description || '', isPublic: !!list.isPublic, items, count: items.length, loading: false });
+      const validIds = new Set(items.map(it => it._id));
+      let selectedMap = {};
+      if (this.data.selecting) {
+        Object.keys(this.data.selectedMap || {}).forEach(id => {
+          if (validIds.has(id)) selectedMap[id] = true;
+        });
+      }
+      const selectedCount = Object.keys(selectedMap).length;
+      const allSelected = this.data.selecting && items.length > 0 && selectedCount === items.length;
+      this.setData({
+        type,
+        meta: TYPE_META[type],
+        title: list.title,
+        description: list.description || '',
+        isPublic: !!list.isPublic,
+        items,
+        count: items.length,
+        loading: false,
+        selectedMap,
+        selectedCount,
+        allSelected,
+      });
       wx.setNavigationBarTitle({ title: `管理${TYPE_META[type].noun}` });
       // 刚创建的空清单：直接引导去添加
       if (this._fresh && !items.length) {
@@ -72,6 +114,10 @@ Page({
 
   onAddBySearch() {
     this.goAdd('search');
+  },
+
+  onAddFromDoulist() {
+    this.goAdd('doulist');
   },
 
   goAdd(mode) {
@@ -109,20 +155,177 @@ Page({
     });
   },
 
+  _enqueueMove(task) {
+    const prev = this._moveQueue || Promise.resolve();
+    const next = prev.catch(() => {}).then(task);
+    this._moveQueue = next;
+    return next;
+  },
+
   async move(id, to) {
-    // 乐观更新本地顺序，失败再重拉
+    // 乐观更新本地顺序，云端串行落库，失败再重拉
     const items = this.data.items.slice();
     const idx = items.findIndex(i => i._id === id);
+    if (idx < 0) return;
     const target = to === 'top' ? 0 : to === 'up' ? idx - 1 : idx + 1;
+    if (target < 0 || target >= items.length || target === idx) return;
     const [it] = items.splice(idx, 1);
     items.splice(target, 0, it);
     this.setData({ items });
-    try {
-      await callList('moveItem', { listId: this.data.listId, id, to });
-      markDirty(this.data.listId);
-    } catch (e) {
-      wx.showToast({ title: e.message, icon: 'none' });
-      this.load();
+    return this._enqueueMove(async () => {
+      try {
+        await callList('moveItem', { listId: this.data.listId, id, to });
+        markDirty(this.data.listId);
+      } catch (e) {
+        wx.showToast({ title: e.message, icon: 'none' });
+        this.load();
+      }
+    });
+  },
+
+  async moveToIndex(fromIdx, toIdx, extraData) {
+    const items = this.data.items.slice();
+    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) {
+      if (extraData) this.setData(extraData);
+      return;
+    }
+    const [it] = items.splice(fromIdx, 1);
+    items.splice(toIdx, 0, it);
+    this.setData(extraData ? { ...extraData, items } : { items });
+    return this._enqueueMove(async () => {
+      try {
+        await callList('moveItem', { listId: this.data.listId, id: it._id, toIndex: toIdx });
+        markDirty(this.data.listId);
+      } catch (e) {
+        wx.showToast({ title: e.message, icon: 'none' });
+        this.load();
+      }
+    });
+  },
+
+  // ─── 拖拽排序（按住右侧「☰」手柄触发，不影响正常列表滚动） ───
+  onDragStart(e) {
+    if (this.data.selecting || this.data.items.length < 2) return;
+    const idx = Number(e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.index);
+    const touch = e.touches && e.touches[0];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= this.data.items.length || !touch) return;
+    this._dragFromIdx = idx;
+    this._dragIdx = idx;
+    this._dragStartY = touch.clientY;
+    this._lastClientY = touch.clientY;
+    this._dragStartScrollTop = this._scrollTop || 0;
+    this._dragRowH = this._dragRowH || 81;
+    this._maxScrollTop = Math.max(this._scrollTop || 0, this.data.items.length * this._dragRowH);
+    this._lastOffsetY = 0;
+    this.setData({
+      dragging: true,
+      dragFromIdx: idx,
+      dragIdx: idx,
+      dragOffsetY: 0,
+      dragRowH: this._dragRowH,
+    });
+    try { if (wx.vibrateShort) wx.vibrateShort({ type: 'light' }); } catch (err) {}
+    if (wx.createSelectorQuery) {
+      try {
+        const q = wx.createSelectorQuery();
+        q.select('.ed-row').boundingClientRect();
+        if (q.selectViewport) q.selectViewport().scrollOffset();
+        q.select('.cl-page').boundingClientRect();
+        q.exec(res => {
+          if (!Array.isArray(res)) return;
+          const rowRect = res[0];
+          const viewport = q.selectViewport ? res[1] : null;
+          const pageRect = q.selectViewport ? res[2] : res[1];
+          if (rowRect && rowRect.height > 20) {
+            this._dragRowH = rowRect.height;
+            if (this.data.dragging) this.setData({ dragRowH: rowRect.height });
+          }
+          if (viewport && typeof viewport.scrollTop === 'number') {
+            this._scrollTop = viewport.scrollTop;
+            this._dragStartScrollTop = viewport.scrollTop;
+          }
+          if (pageRect && pageRect.height > 0) {
+            this._maxScrollTop = Math.max(0, Math.ceil(pageRect.height - (this._windowH || 667)));
+          }
+        });
+      } catch (err) {}
+    }
+  },
+
+  _updateDragPosition() {
+    if (!this.data.dragging) return;
+    const itemsLen = this.data.items.length;
+    if (itemsLen < 2) return;
+    const rowH = this._dragRowH || 81;
+    const deltaY = (this._lastClientY - this._dragStartY) + ((this._scrollTop || 0) - this._dragStartScrollTop);
+    const maxIdx = itemsLen - 1;
+    const targetIdx = Math.max(0, Math.min(maxIdx, this._dragFromIdx + Math.round(deltaY / rowH)));
+    const minOff = -this._dragFromIdx * rowH - 24;
+    const maxOff = (maxIdx - this._dragFromIdx) * rowH + 24;
+    const clampedOffset = Math.max(minOff, Math.min(maxOff, Math.round(deltaY)));
+    const idxChanged = targetIdx !== this._dragIdx;
+    if (!idxChanged && Math.abs(clampedOffset - (this._lastOffsetY || 0)) < 1) return;
+    this._dragIdx = targetIdx;
+    this._lastOffsetY = clampedOffset;
+    this.setData(idxChanged ? { dragOffsetY: clampedOffset, dragIdx: targetIdx } : { dragOffsetY: clampedOffset });
+    if (idxChanged) {
+      try { if (wx.vibrateShort) wx.vibrateShort({ type: 'light' }); } catch (err) {}
+    }
+  },
+
+  onDragMove(e) {
+    if (!this.data.dragging) return;
+    const touch = e.touches && e.touches[0];
+    if (!touch) return;
+    this._lastClientY = touch.clientY;
+    this._updateDragPosition();
+    const winH = this._windowH || 667;
+    if (touch.clientY < 88) {
+      this._startAutoScroll(-14);
+    } else if (touch.clientY > winH - 110) {
+      this._startAutoScroll(14);
+    } else {
+      this._stopAutoScroll();
+    }
+  },
+
+  _startAutoScroll(step) {
+    if (this._autoScrollTimer && this._autoScrollStep === step) return;
+    this._stopAutoScroll();
+    this._autoScrollStep = step;
+    this._autoScrollTimer = setInterval(() => {
+      if (!this.data.dragging) { this._stopAutoScroll(); return; }
+      const curTop = this._scrollTop || 0;
+      const maxTop = typeof this._maxScrollTop === 'number' ? this._maxScrollTop : curTop;
+      const nextTop = Math.max(0, Math.min(maxTop, curTop + step));
+      if (nextTop === curTop) return;
+      this._scrollTop = nextTop;
+      if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: nextTop, duration: 0 });
+      this._updateDragPosition();
+    }, 40);
+  },
+
+  _stopAutoScroll() {
+    if (this._autoScrollTimer) {
+      clearInterval(this._autoScrollTimer);
+      this._autoScrollTimer = null;
+    }
+    this._autoScrollStep = 0;
+  },
+
+  onDragEnd() {
+    this._stopAutoScroll();
+    if (!this.data.dragging) return;
+    const from = this._dragFromIdx;
+    const to = this._dragIdx;
+    this._dragFromIdx = -1;
+    this._dragIdx = -1;
+    this._lastOffsetY = 0;
+    const resetDrag = { dragging: false, dragFromIdx: -1, dragIdx: -1, dragOffsetY: 0 };
+    if (from >= 0 && to >= 0 && from !== to) {
+      this.moveToIndex(from, to, resetDrag);
+    } else {
+      this.setData(resetDrag);
     }
   },
 
@@ -132,7 +335,14 @@ Page({
       const res = await callList('removeItems', { listId: this.data.listId, ids });
       const drop = new Set(ids);
       const items = this.data.items.filter(i => !drop.has(i._id));
-      this.setData({ items, count: res.count != null ? res.count : items.length, selecting: false, selectedMap: {}, selectedCount: 0 });
+      this.setData({
+        items,
+        count: res.count != null ? res.count : items.length,
+        selecting: false,
+        selectedMap: {},
+        selectedCount: 0,
+        allSelected: false,
+      });
       markDirty(this.data.listId);
       wx.hideLoading();
     } catch (e) {
@@ -142,7 +352,21 @@ Page({
   },
 
   onToggleSelecting() {
-    this.setData({ selecting: !this.data.selecting, selectedMap: {}, selectedCount: 0 });
+    if (this.data.dragging) return;
+    this.setData({ selecting: !this.data.selecting, selectedMap: {}, selectedCount: 0, allSelected: false });
+  },
+
+  onToggleSelectAll() {
+    if (!this.data.selecting) return;
+    const items = this.data.items || [];
+    if (!items.length) return;
+    if (this.data.allSelected) {
+      this.setData({ selectedMap: {}, selectedCount: 0, allSelected: false });
+      return;
+    }
+    const selectedMap = {};
+    items.forEach(it => { selectedMap[it._id] = true; });
+    this.setData({ selectedMap, selectedCount: items.length, allSelected: true });
   },
 
   onToggleItem(e) {
@@ -151,7 +375,9 @@ Page({
     const selectedMap = { ...this.data.selectedMap };
     if (selectedMap[id]) delete selectedMap[id];
     else selectedMap[id] = true;
-    this.setData({ selectedMap, selectedCount: Object.keys(selectedMap).length });
+    const selectedCount = Object.keys(selectedMap).length;
+    const allSelected = this.data.items.length > 0 && selectedCount === this.data.items.length;
+    this.setData({ selectedMap, selectedCount, allSelected });
   },
 
   onRemoveSelected() {

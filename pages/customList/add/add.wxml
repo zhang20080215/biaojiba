@@ -3,6 +3,7 @@
     <view class="ad-tabs">
       <view class="ad-tab {{tab === 'rank' ? 'active' : ''}}" data-tab="rank" bindtap="onTab">从榜单挑</view>
       <view class="ad-tab {{tab === 'search' ? 'active' : ''}}" data-tab="search" bindtap="onTab">搜索{{meta.verb}}</view>
+      <view wx:if="{{type === 'movie'}}" class="ad-tab {{tab === 'doulist' ? 'active' : ''}}" data-tab="doulist" bindtap="onTab">豆列导入</view>
     </view>
 
     <block wx:if="{{tab === 'rank'}}">
@@ -15,9 +16,17 @@
       </view>
     </block>
 
-    <view wx:else class="ad-filter-row">
+    <view wx:elif="{{tab === 'search'}}" class="ad-filter-row">
       <input class="ad-input" placeholder="输入{{meta.verb}}，搜索豆瓣" value="{{keyword}}" bindinput="onKeywordInput" bindconfirm="onSearch" confirm-type="search" focus="{{tab === 'search'}}" />
       <view class="cl-btn ad-search-btn" bindtap="onSearch">{{searching ? '搜索中' : '搜索'}}</view>
+    </view>
+
+    <view wx:else class="ad-filter-row">
+      <view class="dl-input-wrap">
+        <input class="ad-input dl-input" placeholder="粘贴豆瓣豆列地址或豆列 ID" value="{{doulistUrl}}" bindinput="onDoulistUrlInput" bindconfirm="onPreviewDoulist" confirm-type="search" disabled="{{doulistImporting}}" />
+        <text wx:if="{{doulistUrl && !doulistImporting}}" class="dl-clear" bindtap="onClearDoulistUrl">×</text>
+      </view>
+      <view class="cl-btn ad-search-btn {{doulistLoading || doulistImporting || !doulistUrl ? 'cl-btn-disabled' : ''}}" bindtap="onPreviewDoulist">{{doulistLoading ? '读取中' : '读取'}}</view>
     </view>
   </view>
 
@@ -36,7 +45,7 @@
   </block>
 
   <!-- 搜索结果 -->
-  <block wx:else>
+  <block wx:elif="{{tab === 'search'}}">
     <view wx:if="{{searching}}" class="cl-empty">正在搜索…</view>
     <view wx:elif="{{searched && !results.length}}" class="cl-empty">没有搜到，换个关键词试试</view>
     <view wx:elif="{{!searched}}" class="cl-empty">榜单里没有的{{meta.item}}，可以在这里按{{meta.verb}}搜索加入</view>
@@ -48,6 +57,62 @@
       </view>
       <view wx:if="{{item.added}}" class="cl-row-action done">已加入</view>
       <view wx:else class="cl-row-action" data-id="{{item.doubanId}}" bindtap="onAddSearchItem">{{addingId === item.doubanId ? '加入中' : '+ 加入'}}</view>
+    </view>
+  </block>
+
+  <!-- 豆列导入 -->
+  <block wx:else>
+    <view class="dl-wrap">
+      <view wx:if="{{doulistError}}" class="dl-error">{{doulistError}}</view>
+
+      <!-- 导入进度 -->
+      <view wx:if="{{doulistImporting}}" class="dl-card dl-progress-card">
+        <view class="dl-pct">{{doulistProgressPct}}<text class="dl-pct-unit">%</text></view>
+        <view class="dl-bar"><view class="dl-bar-fill" style="width:{{doulistProgressPct}}%"></view></view>
+        <text class="dl-progress-sub">已读取 {{doulistScanned}} / {{doulistTarget}} 条 · 新加入 {{doulistSummary.added}} 部</text>
+        <text class="dl-tip">请停留在本页，单个影单最多导入前 {{maxItems}} 部</text>
+      </view>
+
+      <!-- 导入完成 -->
+      <view wx:elif="{{doulistDone}}" class="dl-card dl-done-card">
+        <view class="dl-done-badge">✓</view>
+        <text class="dl-done-title">导入完成</text>
+        <view class="dl-done-num">{{doulistSummary.added}}<text class="dl-done-unit">部新电影</text></view>
+        <view class="dl-done-stats">
+          <text wx:if="{{doulistSummary.skipped}}">已在清单跳过 {{doulistSummary.skipped}} 部</text>
+          <text wx:if="{{doulistSummary.nonMovieSkipped}}">跳过非影视条目 {{doulistSummary.nonMovieSkipped}} 条</text>
+          <text wx:if="{{doulistSummary.overflow}}">超出影单上限未导入 {{doulistSummary.overflow}} 部</text>
+          <text wx:if="{{doulistSummary.reachedLimit}}">已达单个影单前 {{maxItems}} 部上限</text>
+        </view>
+        <view class="dl-done-actions">
+          <view class="cl-btn cl-btn-ghost" bindtap="onResetDoulist">再导一个</view>
+          <view class="cl-btn" bindtap="onBackToEdit">返回管理影单</view>
+        </view>
+      </view>
+
+      <!-- 豆列预览 -->
+      <view wx:elif="{{doulistPreview}}" class="dl-card">
+        <text class="dl-title">{{doulistPreview.title}}</text>
+        <text class="dl-meta">
+          <text wx:if="{{doulistPreview.owner}}">创建者：{{doulistPreview.owner}} · </text>共 {{doulistPreview.itemsCount}} 条
+        </text>
+        <text wx:if="{{doulistPreview.desc}}" class="dl-desc">{{doulistPreview.desc}}</text>
+        <view class="dl-notices">
+          <text wx:if="{{doulistPreview.truncated}}" class="dl-notice">• 该豆列超过 {{maxItems}} 条，将最多读取前 {{maxItems}} 条</text>
+          <text wx:if="{{doulistPreview.category && doulistPreview.category !== 'movie' && doulistPreview.category !== 'all'}}" class="dl-notice">• 该豆列并非纯电影分类，导入时会自动跳过非影视条目</text>
+          <text wx:if="{{room <= 0}}" class="dl-notice dl-notice-warn">• 当前影单已满 {{maxItems}} 部，请先移除部分条目后再导入</text>
+          <text wx:elif="{{room < doulistPreview.maxImport}}" class="dl-notice">• 当前影单还可加入 {{room}} 部，满 {{maxItems}} 部后自动停止</text>
+        </view>
+        <view class="cl-btn dl-start-btn {{room <= 0 || !doulistPreview.itemsCount ? 'cl-btn-disabled' : ''}}" bindtap="onStartDoulistImport">开始导入{{doulistImportCap > 0 ? '（最多 ' + doulistImportCap + ' 部）' : ''}}</view>
+      </view>
+
+      <!-- 初始引导 -->
+      <view wx:else class="dl-card dl-guide">
+        <text class="dl-guide-title">如何获取豆列地址</text>
+        <text class="dl-guide-item">1. 打开豆瓣 App 或网页，进入想要导入的公开电影豆列</text>
+        <text class="dl-guide-item">2. 点击「分享 → 复制链接」，粘贴到上方输入框（直接粘贴整段分享文案也可以）</text>
+        <text class="dl-guide-item">3. 单个影单最多导入前 {{maxItems}} 部，自动跳过重复和非影视条目，并同步你在标记吧已有的看过 / 想看记录</text>
+      </view>
     </view>
   </block>
 

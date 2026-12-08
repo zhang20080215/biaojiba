@@ -22,7 +22,7 @@
 //   rename   { listId, title, description }  —— description 不传则不改；名称/说明语都过 msgSecCheck
 //   addItems { listId, items }    —— 去重 + 截到剩余容量；返回 added / skipped / overflow
 //   removeItems { listId, ids }
-//   moveItem { listId, id, to: 'top'|'up'|'down' }
+//   moveItem { listId, id, to: 'top'|'up'|'down', toIndex?: number }
 //   remove   { listId }           —— 删除整份清单（不动标记记录）
 //   get（缺省）{ listId, openid, marksOnly } —— 列表页读路径，形状对齐 getThemeMovies
 //                                  （{ success, movies, marks, listVersion }）+ list 元信息。
@@ -34,6 +34,14 @@
 // 搜索加入的书若在豆瓣读书 TOP250 里，沿用其 _id（= 豆瓣 subject id）与 source=douban。
 const cloud = require('wx-server-sdk');
 const axios = require('axios');
+const {
+    DOULIST_MAX_SCAN,
+    DOULIST_PAGE_SIZE,
+    parseDoulistId,
+    mapDoulistItem,
+    classifyDoubanError,
+    planDoulistNextStart
+} = require('./doulist');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const db = cloud.database();
@@ -48,6 +56,9 @@ const MAX_LIMIT = 100;
 const COVER_DIR = 'custom_list_covers';
 const TYPES = ['movie', 'book'];
 const DEFAULT_TITLE = { movie: '我的影单', book: '我的书单' };
+const DOUBAN_MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1';
+const DOULIST_COVER_CONCURRENCY = 6;
+const DOULIST_COVER_BUDGET_MS = 10000;
 
 const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -120,17 +131,17 @@ async function mutateList(listId, openid, mutate) {
     throw codeErr('CONFLICT', '操作太频繁，请稍后再试');
 }
 
-// 豆瓣图床有防盗链，小程序 <image> / 海报 canvas 都加载不了直链：搜索加入的封面转存云存储。
+// 豆瓣图床有防盗链，小程序 <image> / 海报 canvas 都加载不了直链：搜索/豆列加入的封面转存云存储。
 // 失败原样返回，不阻塞加入。榜单加入的封面本来就是榜单页能显示的值，不转存。
-async function mirrorCover(url, doubanId, type) {
+async function mirrorCover(url, doubanId, type, timeoutMs = 8000) {
     if (!url || typeof url !== 'string' || !/^https?:\/\/[^/]*\bdoubanio\.com/i.test(url)) return url;
     try {
         // webp 在 iOS <image> 空白：豆瓣同路径换 .jpg 即可拿到 jpg
         const resp = await axios.get(url.replace(/\.webp(\?.*)?$/i, '.jpg'), {
             responseType: 'arraybuffer',
-            timeout: 8000,
+            timeout: timeoutMs,
             headers: {
-                'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1',
+                'User-Agent': DOUBAN_MOBILE_UA,
                 'Referer': type === 'book' ? 'https://book.douban.com/' : 'https://movie.douban.com/'
             }
         });
@@ -143,6 +154,72 @@ async function mirrorCover(url, doubanId, type) {
         console.warn('[customList] 封面转存失败，保留原值:', e && e.message);
         return url;
     }
+}
+
+async function fetchDoubanJson(url, referer) {
+    try {
+        const resp = await axios.get(url, {
+            timeout: 10000,
+            validateStatus: () => true,
+            headers: {
+                'User-Agent': DOUBAN_MOBILE_UA,
+                'Accept': 'application/json, text/plain, */*',
+                'Accept-Language': 'zh-CN,zh;q=0.9',
+                'Referer': referer
+            }
+        });
+        let json = null;
+        if (resp.data && typeof resp.data === 'object') {
+            json = resp.data;
+        } else if (typeof resp.data === 'string') {
+            try { json = JSON.parse(resp.data); } catch (e) { /* 非 JSON 当作拦截 */ }
+        }
+        return { status: resp.status || 0, json };
+    } catch (e) {
+        console.warn('[customList] 请求豆瓣失败:', e && e.message);
+        return { status: 0, json: null };
+    }
+}
+
+// 豆列批量导入的条目解析：一次 _.in 查 movie_facts 复用榜单 _id 与云端封面，
+// 其余封面按并发上限 + 时间预算转存，避免单页调用撞 20s 超时。
+async function resolveDoulistMovies(items, startedAt) {
+    if (!items.length) return items;
+    const ids = [...new Set(items.map(i => i.doubanId).filter(Boolean))];
+    const factsMap = {};
+    if (ids.length) {
+        try {
+            const res = await db.collection('movie_facts')
+                .where({ _id: _.in(ids) })
+                .field({ _id: true, movieIds: true, cover: true })
+                .limit(ids.length)
+                .get();
+            (res.data || []).forEach(f => { factsMap[String(f._id)] = f; });
+        } catch (e) {
+            console.warn('[customList] 批量查 movie_facts 失败:', e && e.message);
+        }
+    }
+    const needMirror = [];
+    items.forEach(item => {
+        const facts = item.doubanId ? factsMap[item.doubanId] : null;
+        if (facts && Array.isArray(facts.movieIds) && facts.movieIds.length) {
+            item._id = String(facts.movieIds[0]);
+        }
+        if (!item._id) item._id = `cm_${item.doubanId}`;
+        if (facts && facts.cover && /^cloud:\/\//.test(facts.cover)) {
+            item.cover = facts.cover;
+        } else if (item.cover && /^https?:\/\/[^/]*\bdoubanio\.com/i.test(item.cover)) {
+            needMirror.push(item);
+        }
+    });
+    for (let i = 0; i < needMirror.length; i += DOULIST_COVER_CONCURRENCY) {
+        if (Date.now() - startedAt > DOULIST_COVER_BUDGET_MS) break;
+        const batch = needMirror.slice(i, i + DOULIST_COVER_CONCURRENCY);
+        await Promise.all(batch.map(async item => {
+            item.cover = await mirrorCover(item.cover, item.doubanId, 'movie', 4500);
+        }));
+    }
+    return items;
 }
 
 function sanitizeItem(raw, type) {
@@ -363,7 +440,14 @@ const actions = {
             const items = (doc.items || []).slice();
             const idx = items.findIndex(i => String(i._id) === id);
             if (idx < 0) return null;
-            const to = event.to === 'top' ? 0 : event.to === 'up' ? idx - 1 : idx + 1;
+            let to;
+            if (Number.isInteger(event.toIndex)) {
+                to = Math.max(0, Math.min(items.length - 1, event.toIndex));
+            } else if (Number.isInteger(event.to)) {
+                to = Math.max(0, Math.min(items.length - 1, event.to));
+            } else {
+                to = event.to === 'top' ? 0 : event.to === 'up' ? idx - 1 : idx + 1;
+            }
             if (to < 0 || to >= items.length || to === idx) return null;
             const [it] = items.splice(idx, 1);
             items.splice(to, 0, it);
@@ -390,6 +474,145 @@ const actions = {
         const doc = await getOwnDoc(event.listId, openid);
         await db.collection(COLLECTION).doc(doc._id).remove();
         return { success: true };
+    },
+
+    async previewDoulist({ event }) {
+        const doulistId = parseDoulistId(event.url || event.doulistId);
+        if (!doulistId) return { success: false, code: 'BAD_URL', error: '没认出豆列地址，请粘贴豆瓣豆列链接或豆列 ID' };
+        const r = await fetchDoubanJson(
+            `https://m.douban.com/rexxar/api/v2/doulist/${doulistId}`,
+            `https://m.douban.com/doulist/${doulistId}/`
+        );
+        if (r.status !== 200 || !r.json || r.json.code) {
+            return { success: false, ...classifyDoubanError(r.status, r.json) };
+        }
+        const j = r.json;
+        if (j.is_private || j.is_sys_private) {
+            return { success: false, code: 'PRIVATE', error: '该豆列未公开，无法读取' };
+        }
+        const itemsCount = Math.max(0, Math.floor(num(j.items_count)));
+        return {
+            success: true,
+            doulist: {
+                id: String(j.id || doulistId),
+                title: clip(j.title, 80) || `豆列 ${doulistId}`,
+                desc: clip(j.desc, 120),
+                owner: clip(j.owner && j.owner.name, 40),
+                category: clip(j.category, 20),
+                itemsCount,
+                maxImport: Math.min(itemsCount, DOULIST_MAX_SCAN),
+                truncated: itemsCount > DOULIST_MAX_SCAN
+            }
+        };
+    },
+
+    async importDoulistPage({ openid, event }) {
+        const startedAt = Date.now();
+        const doc0 = await getOwnDoc(event.listId, openid);
+        if (doc0.type !== 'movie') {
+            return { success: false, code: 'MOVIE_ONLY', error: '豆列导入仅支持自定义影单' };
+        }
+        const doulistId = parseDoulistId(event.doulistId || event.url);
+        if (!doulistId) return { success: false, code: 'BAD_URL', error: '没认出豆列地址，请粘贴豆瓣豆列链接或豆列 ID' };
+
+        const start = Math.max(0, Math.floor(num(event.start)));
+        const currentCount = (doc0.items || []).length;
+        if (start >= DOULIST_MAX_SCAN || currentCount >= MAX_ITEMS) {
+            return {
+                success: true,
+                added: 0,
+                skipped: 0,
+                nonMovieSkipped: 0,
+                overflow: 0,
+                count: currentCount,
+                max: MAX_ITEMS,
+                addedIds: [],
+                addedDoubanIds: [],
+                total: 0,
+                scannedTo: Math.min(start, DOULIST_MAX_SCAN),
+                nextStart: null,
+                done: true,
+                reachedLimit: true
+            };
+        }
+
+        const requestedCount = Math.min(DOULIST_PAGE_SIZE, DOULIST_MAX_SCAN - start);
+        const r = await fetchDoubanJson(
+            `https://m.douban.com/rexxar/api/v2/doulist/${doulistId}/items?start=${start}&count=${requestedCount}`,
+            `https://m.douban.com/doulist/${doulistId}/`
+        );
+        if (r.status !== 200 || !r.json || r.json.code) {
+            return { success: false, ...classifyDoubanError(r.status, r.json) };
+        }
+
+        const rawItems = Array.isArray(r.json.items) ? r.json.items : [];
+        const total = typeof r.json.total === 'number' ? r.json.total : rawItems.length;
+        let nonMovieSkipped = 0;
+        const prepared = [];
+        rawItems.forEach(raw => {
+            const mapped = mapDoulistItem(raw);
+            if (!mapped) {
+                nonMovieSkipped++;
+                return;
+            }
+            const clean = sanitizeItem(mapped, 'movie');
+            if (clean.title && (clean._id || clean.doubanId)) prepared.push(clean);
+        });
+
+        const seen = keySetOf(doc0.items || [], 'movie');
+        const room = MAX_ITEMS - currentCount;
+        const fresh = [];
+        prepared.forEach(i => {
+            if (hasAnyKey(seen, i, 'movie')) return;
+            addKeys(seen, i, 'movie');
+            fresh.push(i);
+        });
+        const accepted = fresh.slice(0, Math.max(0, room));
+        await resolveDoulistMovies(accepted, startedAt);
+
+        let addedList = [];
+        const out = await mutateList(event.listId, openid, doc => {
+            const items = (doc.items || []).slice();
+            const keys = keySetOf(items, 'movie');
+            addedList = [];
+            accepted.forEach(i => {
+                if (items.length >= MAX_ITEMS) return;
+                if (hasAnyKey(keys, i, 'movie')) return;
+                items.push(i);
+                addKeys(keys, i, 'movie');
+                addedList.push(i);
+            });
+            if (!addedList.length) return null;
+            return { items, count: items.length };
+        });
+
+        const finalCount = (out.doc.items || []).length;
+        const plan = planDoulistNextStart({
+            start,
+            requestedCount,
+            pageLen: rawItems.length,
+            total,
+            listCount: finalCount,
+            maxItems: MAX_ITEMS,
+            maxScan: DOULIST_MAX_SCAN
+        });
+        const actuallyAdded = out.changed ? addedList : [];
+        return {
+            success: true,
+            added: actuallyAdded.length,
+            skipped: prepared.length - fresh.length,
+            nonMovieSkipped,
+            overflow: Math.max(0, fresh.length - accepted.length),
+            count: finalCount,
+            max: MAX_ITEMS,
+            addedIds: actuallyAdded.map(i => i._id),
+            addedDoubanIds: actuallyAdded.map(i => i.doubanId).filter(Boolean),
+            total,
+            scannedTo: plan.scannedTo,
+            nextStart: plan.nextStart,
+            done: plan.done,
+            reachedLimit: plan.reachedLimit
+        };
     },
 
     async get({ openid: callerOpenid, event }) {

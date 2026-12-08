@@ -1,6 +1,7 @@
-// 往自建影单 / 书单里加东西，两种方式（顶部 tab 切换）：
+// 往自建影单 / 书单里加东西，三种方式（顶部 tab 切换）：
 //   榜单：选一个现有榜单 → 勾选条目 → 一次性加入（条目沿用榜单原 _id，已有标记直接带过来）
 //   搜索：按片名 / 书名搜豆瓣 → 单条「加入」
+//   豆列导入（仅影单）：粘贴豆瓣豆列地址 → 预览 → 分页导入，最多前 MAX_ITEMS 部
 // 容量上限 MAX_ITEMS 由云函数兜底，这里只做前端提示与截断。
 const DataLoader = require('../../../utils/dataLoader.js');
 const imageCacheManager = require('../../../utils/imageCacheManager.js');
@@ -30,6 +31,18 @@ Page({
     searching: false,
     searched: false,
     results: [],
+    // 豆列导入（仅影单）
+    doulistUrl: '',
+    doulistLoading: false,
+    doulistError: '',
+    doulistPreview: null,
+    doulistImportCap: 0,
+    doulistImporting: false,
+    doulistDone: false,
+    doulistScanned: 0,
+    doulistTarget: 0,
+    doulistProgressPct: 0,
+    doulistSummary: { added: 0, skipped: 0, nonMovieSkipped: 0, overflow: 0, reachedLimit: false },
     // 已在清单里的
     inListMap: {},
     addingId: '',
@@ -38,16 +51,24 @@ Page({
   async onLoad(options) {
     const type = options.type === 'book' ? 'book' : 'movie';
     const meta = TYPE_META[type];
+    let tab = 'rank';
+    if (options.mode === 'search') tab = 'search';
+    else if (options.mode === 'doulist' && type === 'movie') tab = 'doulist';
     this.setData({
       listId: options.listId || '',
       type,
       meta,
-      tab: options.mode === 'search' ? 'search' : 'rank',
+      tab,
       sources: rankingSources(type),
     });
     wx.setNavigationBarTitle({ title: `添加${meta.item}` });
     await this.loadExisting();
     if (this.data.tab === 'rank' && this.data.sources.length) this.selectSource(this.data.sources[0].theme);
+  },
+
+  onUnload() {
+    this._unloaded = true;
+    clearTimeout(this._filterTimer);
   },
 
   // 读清单现有条目：用来标「已在清单」、算剩余容量
@@ -74,6 +95,10 @@ Page({
   onTab(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
+    if (this.data.doulistImporting) {
+      wx.showToast({ title: '正在导入豆列，请稍候', icon: 'none' });
+      return;
+    }
     this.setData({ tab });
     if (tab === 'rank' && !this.data.activeSource && this.data.sources.length) this.selectSource(this.data.sources[0].theme);
   },
@@ -236,6 +261,142 @@ Page({
     } finally {
       this.setData({ addingId: '' });
     }
+  },
+
+  // ─── 豆列导入（仅影单） ───
+  onDoulistUrlInput(e) {
+    this.setData({ doulistUrl: e.detail.value, doulistError: '' });
+  },
+
+  onClearDoulistUrl() {
+    if (this.data.doulistImporting) return;
+    this.setData({
+      doulistUrl: '',
+      doulistError: '',
+      doulistPreview: null,
+      doulistImportCap: 0,
+      doulistDone: false,
+    });
+  },
+
+  async onPreviewDoulist() {
+    const url = String(this.data.doulistUrl || '').trim();
+    if (!url || this.data.doulistLoading || this.data.doulistImporting) return;
+    this.setData({
+      doulistLoading: true,
+      doulistError: '',
+      doulistPreview: null,
+      doulistDone: false,
+    });
+    try {
+      const res = await callList('previewDoulist', { url });
+      if (this._unloaded) return;
+      const dl = res.doulist;
+      const cap = Math.min(dl.maxImport || 0, this.data.room);
+      this.setData({
+        doulistPreview: dl,
+        doulistImportCap: cap,
+        doulistError: dl.itemsCount === 0 ? '这个豆列里还没有条目' : '',
+      });
+    } catch (e) {
+      if (this._unloaded) return;
+      this.setData({ doulistError: e.message || '读取豆列失败，请检查地址后重试' });
+    } finally {
+      if (!this._unloaded) this.setData({ doulistLoading: false });
+    }
+  },
+
+  async onStartDoulistImport() {
+    const dl = this.data.doulistPreview;
+    if (!dl || !dl.id || this.data.doulistImporting) return;
+    if (this.data.room <= 0) {
+      wx.showToast({ title: `已达上限 ${MAX_ITEMS} 条`, icon: 'none' });
+      return;
+    }
+    if (!dl.itemsCount) return;
+
+    const target = Math.min(dl.itemsCount, MAX_ITEMS);
+    const summary = { added: 0, skipped: 0, nonMovieSkipped: 0, overflow: 0, reachedLimit: false };
+    this.setData({
+      doulistImporting: true,
+      doulistDone: false,
+      doulistError: '',
+      doulistScanned: 0,
+      doulistTarget: target,
+      doulistProgressPct: 0,
+      doulistSummary: { ...summary },
+    });
+
+    let start = 0;
+    try {
+      while (start !== null && start < MAX_ITEMS && !this._unloaded) {
+        const res = await callList('importDoulistPage', {
+          listId: this.data.listId,
+          doulistId: dl.id,
+          start,
+        });
+        if (this._unloaded) return;
+
+        summary.added += res.added || 0;
+        summary.skipped += res.skipped || 0;
+        summary.nonMovieSkipped += res.nonMovieSkipped || 0;
+        summary.overflow += res.overflow || 0;
+        if (res.reachedLimit) summary.reachedLimit = true;
+
+        if (res.added) markDirty(this.data.listId);
+        const inListMap = { ...this.data.inListMap };
+        (res.addedIds || []).forEach(id => { inListMap[id] = true; });
+        (res.addedDoubanIds || []).forEach(did => { if (this._doubanIn) this._doubanIn.add(String(did)); });
+
+        const count = res.count != null ? res.count : this.data.count + (res.added || 0);
+        const room = Math.max(0, MAX_ITEMS - count);
+        const scanned = res.scannedTo != null ? res.scannedTo : start;
+        const pct = target > 0 ? Math.min(100, Math.round((scanned / target) * 100)) : 100;
+
+        this.setData({
+          inListMap,
+          count,
+          room,
+          doulistImportCap: Math.min(dl.maxImport || 0, room),
+          doulistScanned: scanned,
+          doulistProgressPct: res.done ? 100 : pct,
+          doulistSummary: { ...summary },
+        });
+
+        if (res.done || res.nextStart == null) break;
+        start = res.nextStart;
+        // 页间轻微停顿，降低豆瓣风控触发概率
+        await new Promise(r => setTimeout(r, 200));
+      }
+      if (!this._unloaded) {
+        this.setData({ doulistImporting: false, doulistDone: true, doulistProgressPct: 100 });
+        if (this._rankAll && this._rankAll.length) this.applyRankFilter();
+      }
+    } catch (e) {
+      if (this._unloaded) return;
+      const partial = summary.added > 0 ? `（已成功导入 ${summary.added} 部）` : '';
+      this.setData({
+        doulistImporting: false,
+        doulistError: (e.message || '导入中断，请稍后重试') + partial,
+      });
+    }
+  },
+
+  onResetDoulist() {
+    this.setData({
+      doulistUrl: '',
+      doulistError: '',
+      doulistPreview: null,
+      doulistImportCap: 0,
+      doulistDone: false,
+      doulistScanned: 0,
+      doulistTarget: 0,
+      doulistProgressPct: 0,
+    });
+  },
+
+  onBackToEdit() {
+    wx.navigateBack();
   },
 
   // ─── 共用 ───

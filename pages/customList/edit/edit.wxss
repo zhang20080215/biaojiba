@@ -62,6 +62,20 @@
 .ed-add .cl-btn {
   flex: 1;
 }
+.ed-doulist-btn {
+  margin-top: 16rpx;
+  padding: 18rpx 28rpx;
+  border-radius: 16rpx;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--cl-brand);
+  background: #FAF8F3;
+  border: 1rpx solid var(--cl-line);
+}
+.ed-doulist-btn:active {
+  opacity: 0.78;
+}
 .ed-share-row {
   display: flex;
   align-items: center;
@@ -75,17 +89,32 @@
 .ed-share-title { display: block; font-size: 26rpx; font-weight: 600; color: #2D2D2B; }
 .ed-share-sub { display: block; margin-top: 4rpx; font-size: 22rpx; color: var(--cl-mute); }
 .ed-share-btn {
-  margin-top: 18rpx;
-  width: 100%;
-  height: 76rpx;
-  line-height: 76rpx;
-  border-radius: 999rpx;
-  font-size: 26rpx;
-  font-weight: 600;
-  color: var(--cl-brand);
+  margin: 20rpx 0 0;
+  padding: 0 28rpx;
+  width: 100% !important;
+  height: 80rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  border: 1rpx solid rgba(82, 102, 49, 0.22);
   background: var(--cl-soft);
+  color: var(--cl-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 1;
 }
 .ed-share-btn::after { border: none; }
+.ed-share-btn-hover {
+  opacity: 0.82;
+  transform: scale(0.985);
+}
+.ed-share-btn-ico {
+  font-size: 28rpx;
+  line-height: 1;
+}
 
 .ed-toolbar {
   display: flex;
@@ -93,10 +122,40 @@
   justify-content: space-between;
   margin: 36rpx 0 4rpx;
 }
+.ed-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+}
 .ed-link {
   font-size: 26rpx;
   font-weight: 600;
   color: var(--cl-brand);
+}
+.ed-link-muted {
+  color: var(--cl-sub);
+  font-weight: 500;
+}
+
+.ed-list {
+  position: relative;
+}
+.ed-row {
+  position: relative;
+  background: #FAF8F3;
+}
+.ed-row.is-drag-active {
+  background: #FFFFFF;
+  border-radius: 16rpx;
+  padding-left: 16rpx;
+  padding-right: 12rpx;
+  margin-left: -16rpx;
+  margin-right: -12rpx;
+  box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.14);
+  border-bottom-color: transparent;
+}
+.ed-row.is-drag-sibling {
+  transition: transform 0.16s ease;
 }
 
 .ed-index {
@@ -106,12 +165,38 @@
   font-size: 24rpx;
   color: var(--cl-mute);
 }
+.ed-drag-handle {
+  flex: 0 0 auto;
+  padding: 20rpx 12rpx 20rpx 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cl-mute);
+}
+.ed-drag-bars {
+  font-size: 32rpx;
+  line-height: 1;
+}
+.ed-row.is-drag-active .ed-drag-handle {
+  color: var(--cl-brand);
+}
 .ed-more {
   flex: 0 0 auto;
-  padding: 12rpx 20rpx;
+  padding: 12rpx 16rpx;
   font-size: 36rpx;
   color: var(--cl-sub);
   line-height: 1;
+}
+.ed-select-all {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 8rpx 0;
+}
+.ed-select-all-txt {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--cl-ink);
 }
 
 .ed-danger {

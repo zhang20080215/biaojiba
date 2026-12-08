@@ -77,3 +77,185 @@
   padding: 0 32rpx;
   height: 72rpx;
 }
+
+/* 豆列导入 */
+.dl-input-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.dl-input {
+  width: 100%;
+  padding-right: 60rpx;
+}
+.dl-clear {
+  position: absolute;
+  right: 14rpx;
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 44rpx;
+  text-align: center;
+  font-size: 32rpx;
+  color: var(--cl-mute);
+}
+.dl-wrap {
+  padding-top: 28rpx;
+}
+.dl-error {
+  margin-bottom: 20rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 16rpx;
+  background: #FDF0EE;
+  color: #C7361A;
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+.dl-card {
+  padding: 32rpx 28rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.dl-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--cl-ink);
+  line-height: 1.4;
+}
+.dl-meta {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--cl-sub);
+}
+.dl-desc {
+  display: -webkit-box;
+  margin-top: 16rpx;
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: var(--cl-sub);
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.dl-notices {
+  margin-top: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.dl-notice {
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: var(--cl-sub);
+}
+.dl-notice-warn {
+  color: #C7361A;
+}
+.dl-start-btn {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 28rpx;
+}
+.dl-progress-card,
+.dl-done-card {
+  text-align: center;
+}
+.dl-pct {
+  font-size: 64rpx;
+  font-weight: 700;
+  color: var(--cl-brand);
+  line-height: 1.1;
+}
+.dl-pct-unit {
+  font-size: 28rpx;
+  margin-left: 4rpx;
+}
+.dl-bar {
+  margin: 24rpx 0 20rpx;
+  height: 12rpx;
+  border-radius: 999rpx;
+  background: var(--cl-soft);
+  overflow: hidden;
+}
+.dl-bar-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: var(--cl-brand);
+  transition: width 0.25s ease;
+}
+.dl-progress-sub {
+  display: block;
+  font-size: 26rpx;
+  color: var(--cl-ink);
+  font-weight: 600;
+}
+.dl-tip {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 23rpx;
+  color: var(--cl-mute);
+}
+.dl-done-badge {
+  width: 80rpx;
+  height: 80rpx;
+  margin: 0 auto 16rpx;
+  border-radius: 50%;
+  background: var(--cl-soft);
+  color: var(--cl-brand);
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 80rpx;
+}
+.dl-done-title {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+.dl-done-num {
+  margin-top: 14rpx;
+  font-size: 56rpx;
+  font-weight: 700;
+  color: var(--cl-brand);
+}
+.dl-done-unit {
+  font-size: 26rpx;
+  font-weight: 500;
+  color: var(--cl-sub);
+  margin-left: 8rpx;
+}
+.dl-done-stats {
+  margin-top: 18rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  font-size: 24rpx;
+  color: var(--cl-sub);
+}
+.dl-done-actions {
+  margin-top: 32rpx;
+  display: flex;
+  gap: 20rpx;
+}
+.dl-done-actions .cl-btn {
+  flex: 1;
+}
+.dl-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.dl-guide-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+.dl-guide-item {
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: var(--cl-sub);
+}
