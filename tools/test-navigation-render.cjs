@@ -13,7 +13,7 @@ function compile(binary, args) {
 function nodes(tree) { return typeof tree === 'object' && tree ? [tree].concat((tree.children || []).flatMap(nodes)) : []; }
 async function main() {
   compile('wcc.exe', ['-o',output, ...routes.map(p => 'pages/' + p + '.wxml'), 'templates/hub.wxml','templates/hub-overlays.wxml']);
-  compile('wcsc.exe', ['-o',cssOutput, ...routes.map(p => 'pages/' + p + '.wxss'), 'styles/hub.wxss','styles/hub-icons.wxss','styles/hub-legacy.wxss','styles/theme.wxss','app.wxss']);
+  compile('wcsc.exe', ['-o',cssOutput, ...routes.map(p => 'pages/' + p + '.wxss'), 'styles/hub.wxss','styles/annual.wxss','styles/hub-icons.wxss','styles/hub-legacy.wxss','styles/theme.wxss','app.wxss']);
   const errors = [], sandbox = { window: {}, console: { log: e => errors.push(e), warn: e => errors.push(e) } };
   vm.createContext(sandbox); vm.runInContext(fs.readFileSync(output,'utf8'),sandbox);
   for (const [index,kind] of ['home','discover','records','profile'].entries()) {
@@ -169,23 +169,25 @@ async function main() {
         adNodes = nodes(render(f.page.data));
         assert.ok(!adNodes.some(n => n.attr && (n.attr.class || '').startsWith('hub-tab-ad')));
         assert.ok(adNodes.some(n => n.attr && n.attr.class === 'hub-major-tabs'), 'tabs markup does not change with the ad');
-        // 自定义分区：读取中 → 一份影单 + 待创建书单；云函数失败时只出重试
+        // 自定义分区：仅展示标准影单与书单（不含个人年度影单入口）
         f.page.setData({discoverSection:'custom', customState:'loading'});
-        assert.equal(nodes(render(f.page.data)).filter(n => n.attr && n.attr.class === 'hub-custom-card').length,2);
-        f.page.setData({customState:'ready', customCards:[
-          {type:'movie',noun:'影单',unit:'部',item:'电影',list:{_id:'l1',type:'movie',title:'周末片单',description:'周末窝在家里看',count:3,covers:['cloud://a.jpg','cloud://b.jpg']},canCreate:false},
-          {type:'book',noun:'书单',unit:'本',item:'图书',list:null,canCreate:true}]});
+        assert.equal(nodes(render(f.page.data)).filter(n => (n.attr?.class || '').split(' ').includes('hub-custom-card')).length,2);
+        const { buildCards } = require('../pages/customList/common.js');
+        f.page.setData({customState:'ready', customCards:buildCards([
+          {_id:'l1',type:'movie',title:'周末片单',description:'周末窝在家里看',count:3,covers:['cloud://a.jpg','cloud://b.jpg']}
+        ]).filter(c => c.format !== 'annual')});
         const customTree = render(f.page.data), customNodes = nodes(customTree), customText = JSON.stringify(customTree);
-        assert.equal(customNodes.filter(n => n.attr && n.attr.class === 'hub-custom-card').length,2);
+        assert.equal(customNodes.filter(n => (n.attr?.class || '').split(' ').includes('hub-custom-card')).length,2);
+        assert.equal(customNodes.filter(n => n.attr?.class === 'hub-custom-card annual-page').length,0);
         assert.equal(customNodes.filter(n => n.attr && n.attr.class === 'hub-custom-cover').length,2);
         assert.ok(customText.includes('周末片单') && customText.includes('周末窝在家里看') && customText.includes('创建书单') && customText.includes('管理影单'));
-        assert.ok(customText.includes('实验功能，每个用户可创建 1 个自定义影单和书单。'));
-        assert.ok(!customText.includes('从现有榜单里勾选'), 'only the experimental note sits under the section tabs');
+        assert.ok(customText.includes('标准影单') && !customText.includes('创建个人年度影单'));
+        assert.ok(!customNodes.some(n => n.attr?.bindtap === 'onCustomCreate' && n.attr['data-key'] === 'annual'));
         assert.equal(customNodes.filter(n => n.attr && n.attr.class === 'hub-muted hub-custom-desc').length,1);
         assert.equal(customNodes.filter(n => n.attr && n.attr.class === 'hub-search').length,0);
         f.page.setData({customState:'error', customError:'网络异常，请重试'});
         assert.ok(JSON.stringify(render(f.page.data)).includes('重新加载'));
-        assert.equal(nodes(render(f.page.data)).filter(n => n.attr && n.attr.class === 'hub-custom-card').length,0);
+        assert.equal(nodes(render(f.page.data)).filter(n => (n.attr?.class || '').split(' ').includes('hub-custom-card')).length,0);
         f.page.setData({discoverSection:'lists'});
       }
       if (kind === 'profile') {

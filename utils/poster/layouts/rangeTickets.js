@@ -18,7 +18,6 @@ const BOTTOM_PAD = 92;                          // 署名区域高度
 const GRID_BOTTOM = H - BOTTOM_PAD;             // 3:4 模式署名上方
 const MORE_H = 44;
 const MAX_TICKET_W = 290;
-const TITLE_FROM = 150;                         // 票宽够这么多才在片名下写日期；更窄的票只写片名（两行）+ 星星
 const STARS_FROM = 84;                          // 票宽够这么多才画星星
 
 function supports(kind) { return kind === 'range'; }
@@ -32,12 +31,13 @@ function coverFilms(model) { return picks(model); }
 
 function layoutOf(model) {
   const films = (model && Array.isArray(model.films)) ? model.films : [];
+  const opts = { hideTitle: !!(model && model.hideTitle), hideScore: !!(model && model.hideScore) };
   const list = topPicks(films, MAX_TICKETS);
   const more = films.length - list.length;
   const n = list.length;
   if (n < LONG_FROM) {
     const areaH = GRID_BOTTOM - GRID_TOP - (more > 0 ? MORE_H : 0);
-    const g = geometry(n, areaH);
+    const g = geometry(n, areaH, opts);
     return { list, more, g, height: H, areaH, scale: 1, outW: W, outH: H };
   }
   // 长票夹模式：升级 1242 高清宽度，按总数选择舒适列数（5 / 6 / 7 列），保证每张票清晰且 120 张总高 ≤ 6000
@@ -47,11 +47,12 @@ function layoutOf(model) {
   let w = MAX_TICKET_W;
   while (w > 40 && cols * w + (cols - 1) * gapOf(w) > areaW) w--;
   const gap = gapOf(w);
-  const parts = ticketParts(w);
+  const parts = ticketParts(w, opts);
+  const rowGap = (opts.hideTitle || opts.hideScore) ? Math.max(12, Math.round(gap * 0.85)) : gap;
   const gridW = cols * w + (cols - 1) * gap;
-  const gridH = rows * parts.h + (rows - 1) * gap;
+  const gridH = rows * parts.h + (rows - 1) * rowGap;
   const empty = cols * rows - n;
-  const g = { cols, rows, w, gap, empty, parts, gridW, gridH };
+  const g = { cols, rows, w, gap, rowGap, empty, parts, gridW, gridH };
   const height = Math.max(H, GRID_TOP + gridH + (more > 0 ? MORE_H + 16 : 0) + BOTTOM_PAD);
   const scale = HD_W / W;
   return { list, more, g, height, areaH: gridH, scale, outW: HD_W, outH: Math.round(height * scale) };
@@ -62,24 +63,25 @@ function measure(model) {
   return { width: L.outW, height: L.outH };
 }
 
-/** 小票（宽度不到 TITLE_FROM）票根上的字号：片名最多两行，下面一行星星，不写日期 */
-function smallStub(w) {
-  const fs = Math.max(12, Math.min(17, Math.round(w * 0.12)));
+/** 票根白底文字区尺寸：全宽统一为单行居中片名/日期 + 下方一行居中星星 */
+function stubMetrics(w, opts) {
+  const hideScore = !!(opts && opts.hideScore);
+  const fs = Math.max(12, Math.min(24, Math.round(w * 0.115)));
   const lh = Math.round(fs * 1.28);
-  const starSize = Math.max(10, Math.min(16, Math.round(w * 0.1)));
-  const stars = w >= STARS_FROM;
+  const starSize = Math.max(10, Math.min(20, Math.round(w * 0.095)));
+  const stars = !hideScore && w >= STARS_FROM;
   const pad = Math.round(fs * 0.55);
   const starGap = stars ? Math.round(fs * 0.45) : 0;
-  const h = pad + 2 * lh + starGap + (stars ? starSize : 0) + pad;
+  const h = pad + lh + starGap + (stars ? starSize : 0) + pad;
   return { fs, lh, starSize, stars, pad, starGap, h };
 }
 
 /** 一张票各段的高度（都随票宽走） */
-function ticketParts(w) {
+function ticketParts(w, opts) {
   const pad = Math.round(w * 0.07);
   const coverW = w - 2 * pad, coverH = Math.round(coverW * 1.42);
   const below = Math.round(w * 0.03), perf = Math.max(14, Math.round(w * 0.1));
-  const stub = w >= TITLE_FROM ? Math.round(w * 0.42) : smallStub(w).h;
+  const stub = stubMetrics(w, opts).h;
   return { w, pad, coverW, coverH, below, perf, stub, h: pad + coverH + below + perf + stub };
 }
 
@@ -87,24 +89,32 @@ function ticketParts(w) {
 function gapOf(w) { return Math.round(Math.max(14, w * 0.14)); }
 
 /** 试每种列数，取票最大的那种。票高随宽度不是连续的（够宽才写片名），所以从大往小一格格试 */
-function geometry(count, areaH) {
+function geometry(count, areaH, opts) {
   const areaW = W - 2 * SIDE;
   const n = Math.max(1, count);
   let best = null;
   for (let cols = 1; cols <= Math.min(n, 10); cols++) {
     const rows = Math.ceil(n / cols);
     let w = MAX_TICKET_W;
-    const fits = v => cols * v + (cols - 1) * gapOf(v) <= areaW && rows * ticketParts(v).h + (rows - 1) * gapOf(v) <= areaH;
+    const fits = v => cols * v + (cols - 1) * gapOf(v) <= areaW && rows * ticketParts(v, opts).h + (rows - 1) * gapOf(v) <= areaH;
     while (w > 40 && !fits(w)) w--;
     // 票差不多大时，选最后一行空位少的（排满最整齐），再一样就选更宽的
     const empty = cols * rows - n;
     const close = best && Math.abs(w - best.w) <= 4;
     if (!best || (w > best.w + 4) || (close && empty <= best.empty)) best = { cols, rows, w, gap: gapOf(w), empty };
   }
-  const parts = ticketParts(best.w);
+  const parts = ticketParts(best.w, opts);
   const gridW = best.cols * best.w + (best.cols - 1) * best.gap;
-  const gridH = best.rows * parts.h + (best.rows - 1) * best.gap;
-  return Object.assign(best, { parts, gridW, gridH });
+  let rowGap = best.gap;
+  if (best.rows > 1 && opts && (opts.hideTitle || opts.hideScore)) {
+    const baseGridH = best.rows * parts.h + (best.rows - 1) * best.gap;
+    const extra = areaH - baseGridH;
+    if (extra > 0) {
+      rowGap = best.gap + Math.min(Math.round(best.gap * 0.6), Math.floor(extra * 0.45 / (best.rows - 1)));
+    }
+  }
+  const gridH = best.rows * parts.h + (best.rows - 1) * rowGap;
+  return Object.assign(best, { rowGap, parts, gridW, gridH });
 }
 
 function drawPaper(ctx, x, y, t, P) {
@@ -118,41 +128,23 @@ function drawPaper(ctx, x, y, t, P) {
   kit.dashed(ctx, x + nr + 6, notchY, x + t.w - nr - 6, notchY, 2, P.paperFaint, 5, 5);
 }
 
-function drawStub(ctx, f, x, y, t, P, fontsReady, V) {
-  const left = x + t.pad, right = x + t.w - t.pad;
+function drawStub(ctx, f, x, y, t, P, fontsReady, V, model) {
   const top = y + t.h - t.stub;
-  const numSize = Math.max(14, Math.min(21, Math.round(t.w * 0.088)));
-  const starSize = Math.max(10, Math.min(18, Math.round(t.w * (t.w >= TITLE_FROM ? 0.07 : 0.1))));
-  const gap = Math.max(1, Math.round(starSize * 0.16));
-  const starsW = 5 * starSize + 4 * gap;
-  const showStars = f.rating > 0 && t.w >= STARS_FROM;
-
-  if (t.w >= TITLE_FROM) {
-    // 大票：片名一行，下面日期靠左、星星靠右
-    const line2 = top + t.stub * 0.68;
-    ctx.fillStyle = P.paperInk;
-    ctx.font = P.f(600 + P.fw, Math.max(17, Math.min(26, Math.round(t.w * 0.105))));
-    ctx.fillText(text.ellipsis(f.title || V.untitled, right - left, s => ctx.measureText(s).width), left, top + t.stub * 0.27);
-    ctx.fillStyle = P.paperSoft;
-    ctx.font = P.n(500 + P.fw, numSize, fontsReady);
-    text.drawTabular(ctx, f.md, left, line2);
-    if (showStars) kit.stars(ctx, right - starsW, line2 - starSize / 2, f.rating, starSize, gap, P.paperAccent, P.paperFaint);
-    return;
-  }
-  // 小票：放不下日期，片名优先——最多两行、居中，星星在最下面一行（同一排的票星星对齐）
   const cx = x + t.w / 2;
-  const sm = smallStub(t.w);
+  const sm = stubMetrics(t.w, model);
+  const showStars = !model.hideScore && f.rating > 0 && sm.stars;
   const sGap = Math.max(1, Math.round(sm.starSize * 0.16));
   const sW = 5 * sm.starSize + 4 * sGap;
-  ctx.fillStyle = P.paperInk;
-  ctx.font = P.f(600 + P.fw, sm.fs);
-  const lines = text.wrapLines(f.title || V.untitled, t.w - 2 * Math.max(4, Math.round(t.pad * 0.6)), 2, s => ctx.measureText(s).width);
-  const titleTop = top + sm.pad + (2 - lines.length) * sm.lh / 2;
+  const maxW = t.w - 2 * Math.max(4, Math.round(t.pad * 0.6));
+  ctx.fillStyle = model.hideTitle ? P.paperSoft : P.paperInk;
+  ctx.font = model.hideTitle ? P.n(500 + P.fw, sm.fs, fontsReady) : P.f(600 + P.fw, sm.fs);
+  const label = text.ellipsis(model.hideTitle ? f.md : (f.title || V.untitled), maxW, s => ctx.measureText(s).width);
+  const titleY = showStars ? top + sm.pad + sm.lh / 2 : top + t.stub / 2;
   ctx.textAlign = 'center';
-  lines.forEach((ln, i) => ctx.fillText(ln, cx, titleTop + sm.lh * (i + 0.5)));
+  ctx.fillText(label, cx, titleY);
   ctx.textAlign = 'left';
-  if (sm.stars && f.rating > 0) {
-    const starTop = top + sm.pad + 2 * sm.lh + sm.starGap;
+  if (showStars) {
+    const starTop = top + sm.pad + sm.lh + sm.starGap;
     kit.stars(ctx, cx - sW / 2, starTop, f.rating, sm.starSize, sGap, P.paperAccent, P.paperFaint);
   }
 }
@@ -200,11 +192,11 @@ function draw(ctx, model, covers, env) {
     // 最后一行不满时居中
     const shift = row === g.rows - 1 ? g.empty * (t.w + g.gap) / 2 : 0;
     const x = Math.round(left + shift + (i % g.cols) * (t.w + g.gap));
-    const y = gridY + row * (t.h + g.gap);
+    const y = gridY + row * (t.h + g.rowGap);
     drawPaper(ctx, x, y, t, P);
     kit.drawCover(ctx, (covers || {})[f.key] || null, x + t.pad, y + t.pad, t.coverW, t.coverH,
-      { r: Math.round(t.w * 0.025), shadow: false, hairline: false, title: f.title });
-    drawStub(ctx, f, x, y, t, P, fontsReady, V);
+      { r: Math.round(t.w * 0.025), shadow: false, hairline: false, title: model.hideTitle ? '' : f.title });
+    drawStub(ctx, f, x, y, t, P, fontsReady, V, model);
   });
 
   if (more > 0) {
@@ -215,7 +207,7 @@ function draw(ctx, model, covers, env) {
 
   // 4. 署名
   ctx.textBaseline = 'alphabetic';
-  kit.watermark(ctx, W / 2, pageH - 44, 1, P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
+  if (!model.hideWatermark) kit.watermark(ctx, W / 2, pageH - 44, 1, P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
   if (scale !== 1) ctx.restore();
 }
 

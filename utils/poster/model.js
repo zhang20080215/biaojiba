@@ -103,6 +103,17 @@ function ordinalOf(all, entry) {
   return i < 0 ? null : i + 1;
 }
 
+// 先去重，再对绘制副本应用显示偏好。评分隐藏时也不从分数推导态度章。
+function dailyFilm(entry, options, vocab) {
+  const source = options.hideScore ? { ...entry, rating: 0 } : entry;
+  const film = toFilm(source, options.hideScore || options.hideRatings, vocab);
+  if (options.hideTitle) {
+    film.title = '';
+    film.hideTitle = true;
+  }
+  return film;
+}
+
 /** 单部海报 */
 function fromDailySingle(entry, opts) {
   const o = opts || {};
@@ -110,7 +121,8 @@ function fromDailySingle(entry, opts) {
   return {
     kind: 'single',
     vocab,
-    film: toFilm(entry || {}, !!o.hideRatings, vocab),
+    film: dailyFilm(entry || {}, o, vocab),
+    hideWatermark: !!o.hideWatermark,
     ordinal: typeof o.ordinal === 'number' && o.ordinal > 0 ? o.ordinal : null,
     serial: serialOf(o.ordinal)
   };
@@ -126,6 +138,7 @@ function fromDailyRange(list, opts) {
   const vocab = vocabOf(o.vocab);
   const raw = (list || []).slice();
   const deduped = (o.dedupe ? o.dedupe(raw) : raw).slice().sort(byDateTs);
+  // 票夹超出容量时仍按原评分选片，显示开关只影响票面。
   const films = deduped.map(e => toFilm(e, false, vocab));
 
   // 观影日按原始记录算：同一部片重看的那天也是观影日
@@ -168,6 +181,9 @@ function fromDailyRange(list, opts) {
 
   return {
     kind: 'range',
+    hideTitle: !!o.hideTitle,
+    hideScore: !!o.hideScore,
+    hideWatermark: !!o.hideWatermark,
     vocab,
     mode: isMonth ? 'month' : 'year',
     year,

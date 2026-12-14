@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="288" viewBox="0 0 336 144">
+  <defs>
+    <linearGradient id="paperBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EDF4FB"/>
+      <stop offset=".52" stop-color="#FAFBFC"/>
+      <stop offset="1" stop-color="#FBF2EC"/>
+    </linearGradient>
+    <radialGradient id="mistBlue" cx=".12" cy=".15" r=".75">
+      <stop offset="0" stop-color="#D4E6F7" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#D4E6F7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blush" cx=".92" cy=".18" r=".68">
+      <stop offset="0" stop-color="#FCECE3" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#FCECE3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="slateCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#365975"/>
+      <stop offset="1" stop-color="#223B50"/>
+    </linearGradient>
+    <linearGradient id="ivoryCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F2F6FA"/>
+    </linearGradient>
+    <linearGradient id="warmGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E6BA6E"/>
+      <stop offset="1" stop-color="#C28B44"/>
+    </linearGradient>
+  </defs>
+  <rect width="336" height="144" fill="url(#paperBg)"/>
+  <rect width="336" height="144" fill="url(#mistBlue)"/>
+  <rect width="336" height="144" fill="url(#blush)"/>
+  <!-- Soft translucent ribbon -->
+  <path d="M90 144 Q210 132 336 18 L336 72 Q220 136 142 144 Z" fill="#DCEAF7" opacity=".55"/>
+  <!-- Back slate-blue ticket -->
+  <g transform="translate(216 24) rotate(-12 32 48)">
+    <rect width="64" height="94" rx="7" fill="url(#slateCard)" opacity=".92"/>
+    <rect x="8" y="10" width="48" height="50" rx="3" fill="#FFFFFF" opacity=".14"/>
+    <line x1="10" y1="70" x2="54" y2="70" stroke="#DCEAF7" stroke-opacity=".45" stroke-dasharray="3 3" stroke-width="1.2"/>
+    <line x1="12" y1="80" x2="44" y2="80" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="1.6"/>
+  </g>
+  <!-- Front frosted paper 3x3 annual award card -->
+  <g transform="translate(240 20) rotate(9 35 50)">
+    <rect x="3" y="5" width="70" height="98" rx="8" fill="#29475F" opacity=".12"/>
+    <rect width="70" height="98" rx="8" fill="url(#ivoryCard)" stroke="#C6D7E6" stroke-width="1.4"/>
+    <!-- 3x3 mini grid motif inside card -->
+    <g transform="translate(9 10)">
+      <rect x="0" y="0" width="15" height="19" rx="2" fill="#DCEAF7"/>
+      <rect x="18.5" y="0" width="15" height="19" rx="2" fill="#29475F"/>
+      <rect x="37" y="0" width="15" height="19" rx="2" fill="#F5DFD3"/>
+      <rect x="0" y="22" width="15" height="19" rx="2" fill="#E6EFF6"/>
+      <rect x="18.5" y="22" width="15" height="19" rx="2" fill="#F3D6B4"/>
+      <rect x="37" y="22" width="15" height="19" rx="2" fill="#C9DCEC"/>
+      <rect x="0" y="44" width="15" height="19" rx="2" fill="#547492" opacity=".75"/>
+      <rect x="18.5" y="44" width="15" height="19" rx="2" fill="#E8EEF5"/>
+      <rect x="37" y="44" width="15" height="19" rx="2" fill="#DCEAF7"/>
+      <!-- Star on center tile -->
+      <path fill="url(#warmGold)" d="M26 26l1.7 3.4 3.8.5-2.7 2.6.6 3.8L26 34.5l-3.4 1.8.6-3.8-2.7-2.6 3.8-.5z"/>
+    </g>
+    <!-- Footer lines -->
+    <line x1="10" y1="80" x2="60" y2="80" stroke="#57728A" stroke-opacity=".28" stroke-dasharray="3 3" stroke-width="1.2"/>
+    <line x1="16" y1="89" x2="54" y2="89" stroke="#29475F" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- Delicate slate & gold accents -->
+  <path fill="#C28B44" opacity=".62" d="M204 28q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7"/>
+  <circle cx="316" cy="24" r="2" fill="#547492" opacity=".45"/>
+  <circle cx="198" cy="112" r="1.8" fill="#547492" opacity=".35"/>
+  <circle cx="322" cy="108" r="1.6" fill="#C28B44" opacity=".45"/>
+</svg>

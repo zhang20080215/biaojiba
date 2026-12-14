@@ -1,3 +1,5 @@
+@import "../../styles/annual.wxss";
+
 /* 自建影单 / 书单三页共用样式。--cl-brand / --cl-soft 由页面按类型内联注入 */
 page {
   background: #FAF8F3;
@@ -145,3 +147,39 @@ page {
   color: var(--cl-mute);
   line-height: 1.7;
 }
+
+/* 只给年度影单使用手札配色。 */
+.cl-page.annual-page,
+.cl-card.annual-page {
+  --cl-ink: var(--ink);
+  --cl-sub: var(--body);
+  --cl-mute: var(--muted);
+  --cl-line: var(--rule);
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+.annual-page .cl-bottom {
+  background: rgba(250,251,252,.97);
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+.annual-page .cl-btn,
+.annual-page .cl-row-action {
+  font-size: 25rpx;
+  font-weight: 400;
+  border-radius: 10rpx;
+}
+.annual-page .cl-row-action {
+  font-size: 24rpx;
+  padding: 16rpx 20rpx;
+}
+.annual-page .cl-btn-disabled {
+  color: #8393A0;
+  background: #E7ECF0;
+}
+.annual-page .cl-row-title { font-weight: 400; font-size: 29rpx; }
+.annual-page .cl-row-sub { color: var(--muted); font-size: 23rpx; }
+.annual-page .cl-row-cover { border-radius: 6rpx; background: var(--wash); }
+.annual-page .cl-check { border: 2rpx solid #A1B3C3; }
+.annual-page .cl-check.on { border-color: var(--accent); }
+.annual-page .cl-check.off { background: #E5EBF0; border-color: #E5EBF0; }

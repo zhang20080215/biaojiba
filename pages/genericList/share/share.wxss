@@ -1,3 +1,4 @@
+@import "../../../styles/annualVisibility.wxss";
 /* 通用榜单海报页：主题色由 share.wxml 内联 style（--brand-primary/--brand-soft/--brand-rgb）按 ?theme= 传入 */
 
 /* pages/douban/share/share.wxss */
@@ -130,6 +131,258 @@
 .share-card.poster-wall {
   display: flex;
   flex-direction: column;
+}
+
+.annual-share-page {
+  --annual-ink: #263F55;
+  background: #F6F7F9;
+  color: var(--annual-ink);
+}
+
+.annual-share-page .immersive-top,
+.annual-share-page .content-wrap {
+  padding-left: 28rpx;
+  padding-right: 28rpx;
+}
+
+.annual-mode-switch {
+  display: flex;
+  gap: 6rpx;
+  margin-top: 22rpx;
+  padding: 6rpx;
+  border-radius: 16rpx;
+  background: #E9EBEF;
+}
+
+.annual-mode {
+  width: auto !important;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  padding: 0 6rpx;
+  border-radius: 11rpx;
+  background: transparent;
+  color: #53697C;
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 2.45;
+}
+
+.annual-mode.is-active {
+  background: var(--annual-ink);
+  color: #FFF;
+}
+
+.annual-mode::after,
+.annual-page-button::after {
+  border: none;
+}
+
+.annual-palette {
+  display: flex;
+  padding: 18rpx 0 10rpx;
+}
+.annual-swatch {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #566A7B;
+  font-size: 22rpx;
+  padding: 8rpx 0;
+  gap: 9rpx;
+}
+.annual-swatch-dot {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1rpx rgba(28,54,78,.12);
+}
+.annual-swatch.selected {
+  color: var(--annual-ink);
+  font-weight: 600;
+}
+.annual-swatch.selected .annual-swatch-dot {
+  box-shadow: inset 0 0 0 1rpx rgba(28,54,78,.1), 0 0 0 4rpx #F6F7F9, 0 0 0 7rpx var(--annual-ink);
+}
+.annual-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-top: 1rpx solid rgba(64,98,125,.12);
+}
+.annual-framing {
+  display: flex;
+  align-items: center;
+  color: var(--annual-ink);
+  margin-right: auto;
+  min-height: 70rpx;
+  font-size: 24rpx;
+}
+.annual-display-row .annual-visibility { gap: 22rpx; }
+.framing-icon {
+  width: 24rpx;
+  height: 20rpx;
+  margin-right: 14rpx;
+  border: 2rpx solid currentColor;
+  border-radius: 5rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.framing-icon::before {
+  content: "";
+  width: 8rpx;
+  height: 8rpx;
+  border: 2rpx solid currentColor;
+  border-radius: 50%;
+}
+.framing-arrow {
+  margin: 0 18rpx 6rpx 20rpx;
+  width: 13rpx;
+  height: 13rpx;
+  border-right: 2rpx solid currentColor;
+  border-bottom: 2rpx solid currentColor;
+  transform: rotate(45deg);
+}
+.expanded .framing-arrow {
+  margin-bottom: -6rpx;
+  transform: rotate(225deg);
+}
+
+.annual-preview {
+  position: relative;
+  margin-top: 8rpx;
+  border-radius: 4rpx;
+  overflow: hidden;
+  background: #FAFBFC;
+  box-shadow: 0 8rpx 26rpx rgba(38, 63, 85, 0.09);
+}
+
+.annual-preview-image {
+  width: 100%;
+  display: block;
+}
+
+.annual-preview-status {
+  min-height: 440rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 16rpx;
+  color: #53697C;
+  font-size: 25rpx;
+}
+
+.annual-preview-status.is-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(250, 251, 252, 0.9);
+}
+
+.annual-save-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+.annual-pagination {
+  flex: 0 0 382rpx;
+  display: flex;
+  align-items: center;
+  background: #E7EEF5;
+  border-radius: 14rpx;
+  color: var(--annual-ink);
+}
+.annual-page-count {
+  flex: 0 0 auto;
+  min-width: 102rpx;
+  text-align: center;
+  font-size: 24rpx;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.annual-save-row .save-btn {
+  flex: 1;
+  min-width: 0;
+  width: auto !important;
+  margin: 0;
+  padding-left: 8rpx;
+  padding-right: 8rpx;
+  font-size: 26rpx;
+}
+
+.annual-cover-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 12rpx;
+  color: #53697C;
+  font-size: 22rpx;
+}
+
+/* 微信 v2 默认给普通按钮 184px 宽，会挤压页码和取景提示。 */
+.annual-page-button {
+  width: auto !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0 18rpx;
+  border-radius: 12rpx;
+  background: #E6EDF4;
+  color: var(--annual-ink);
+  font-size: 22rpx;
+  line-height: 2.3;
+}
+
+.annual-pagination .annual-step {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 25rpx;
+  line-height: 88rpx;
+  font-weight: 500;
+  color: var(--annual-ink);
+  background: transparent;
+}
+.annual-pagination .annual-step[disabled] {
+  color: #8697A6;
+  background: transparent;
+}
+
+.annual-share-page .save-btn-container {
+  padding-left: 28rpx;
+  padding-right: 28rpx;
+  background: #F6F7F9;
+}
+
+.annual-share-page .save-btn {
+  width: 100%;
+  border-radius: 14rpx;
+  box-shadow: none;
+  background: var(--annual-ink);
+}
+
+.notes-focus-row {
+  color: #53697C;
+  font-size: 23rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+
+.notes-focus-name {
+  width: 224rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-focus-row slider {
+  flex: 1;
+  margin: 12rpx 24rpx;
 }
 
 .share-card.text-list-card {

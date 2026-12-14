@@ -109,7 +109,8 @@ test('自己写失败 self=false，前端要回滚；只有兄弟失败 self 仍
 test('页面不再直接改、删云函数可能写过的标记', () => {
   const fs = require('fs');
   ['douban', 'genericList', 'scenic', 'province', 'city'].forEach(p => {
-    const src = fs.readFileSync(path.join(__dirname, `../pages/${p}/list/list.js`), 'utf8');
+    const source = p === 'genericList' ? 'createListPage.js' : 'list.js';
+    const src = fs.readFileSync(path.join(__dirname, `../pages/${p}/list/${source}`), 'utf8');
     assert.ok(!/collection\('Marks'\)\.doc\([^)]*\)\.update/.test(src), `${p} update`);
     assert.ok(!/collection\('Marks'\)\.where\([^)]*\)\.remove/.test(src), `${p} remove`);
     assert.ok(src.includes('markSync.save('), p);

@@ -1,15 +1,51 @@
-<view class="cl-page" style="--cl-brand:{{meta.brand}};--cl-soft:{{meta.soft}}">
-  <view class="in-card">
-    <view class="in-label">{{meta.noun}}名称</view>
-    <input class="in-input" value="{{title}}" maxlength="{{titleMax}}" placeholder="{{mode === 'create' ? '我的' + meta.noun : ''}}" placeholder-class="in-placeholder" bindinput="onTitleInput" focus="{{mode === 'create'}}" confirm-type="next" />
-    <view class="in-count">{{title.length}} / {{titleMax}}</view>
+<import src="../../../templates/annualAward.wxml" />
+<view class="cl-page {{format === 'annual' ? 'annual-page' : ''}}" style="--cl-brand:var(--accent, {{meta.brand}});--cl-soft:var(--wash, {{meta.soft}})">
+  <view wx:if="{{loadingNote}}" class="cl-empty">读取中…</view>
+  <view wx:elif="{{noteError}}" class="cl-empty">{{noteError}}<view><text class="cl-retry" bindtap="loadItemNote">重新加载</text></view></view>
+  <view wx:else class="in-card {{mode === 'item' ? 'in-note-card' : ''}}">
+    <view wx:if="{{mode === 'item'}}" class="in-movie-title">{{movieTitle}}</view>
+    <block wx:if="{{mode === 'item' && (hasAward || !localNote)}}">
+      <view class="in-award-heading" bindtap="onToggleAwards">
+        <text>个人奖项 · 可多选</text>
+        <text class="cl-muted">{{showAwards ? '收起' : '调整奖项'}}</text>
+      </view>
+      <view wx:if="{{showAwards}}" class="in-awards in-choice-grid">
+        <view wx:for="{{awardOptions}}" wx:key="id" class="in-choice {{item.selected ? 'chosen' : item.disabled ? 'taken' : ''}}" data-id="{{item.id}}" bindtap="onPickAward"><template is="annualAward" data="{{name:item.name}}" /></view>
+      </view>
+      <view wx:elif="{{chosenIds.length}}" class="in-awards annual-summary">
+        <block wx:for="{{awardOptions}}" wx:key="id">
+          <template wx:if="{{item.selected}}" is="annualAward" data="{{name:item.name}}" />
+        </block>
+      </view>
+      <text wx:else class="annual-summary">暂未选择</text>
+      <view wx:if="{{showAwards}}" class="cl-muted in-help">每个奖项可选一部电影，灰色奖项已有获奖电影</view>
+    </block>
+    <block wx:if="{{!hasAward}}">
+      <view class="in-label {{mode === 'item' ? 'in-label-gap' : ''}}">{{mode === 'award' ? '奖项名称' : mode === 'item' ? '自定义标签' : listLabel + '名称'}}<text wx:if="{{mode === 'item'}}" class="in-optional">（选填）</text></view>
+      <input class="in-input" value="{{title}}" maxlength="{{titleMax}}" placeholder="{{mode === 'award' ? '输入奖项名称' : mode === 'item' ? '如最想和朋友一起看' : mode === 'create' ? defaultTitle : ''}}" placeholder-class="in-placeholder" bindinput="onTitleInput" focus="{{mode === 'create'}}" confirm-type="{{mode === 'award' ? 'done' : 'next'}}" />
+      <view class="in-count">{{title.length}} / {{titleMax}}</view>
+    </block>
+    <block wx:if="{{mode === 'item' && localNote}}">
+      <view class="in-label in-label-gap">评分<text class="in-optional">（选填）</text></view>
+      <picker mode="selector" range="{{ratingOptions}}" value="{{noteRating * 2}}" bindchange="onRatingChange">
+        <view class="in-input in-rating-picker">
+          <text class="{{noteRating ? 'in-rating-value' : 'in-optional'}}">{{ratingOptions[noteRating * 2]}}</text>
+          <text class="in-optional">›</text>
+        </view>
+      </picker>
+      <view class="in-label in-label-gap">评语<text class="in-optional">（选填）</text></view>
+      <textarea class="in-textarea in-review-textarea" value="{{noteReview}}" maxlength="{{reviewMax}}" placeholder="写下你看完后的感受" placeholder-class="in-placeholder" bindinput="onReviewInput" />
+      <view class="in-count">{{noteReview.length}} / {{reviewMax}}</view>
+    </block>
 
-    <view class="in-label in-label-gap">说明语<text class="in-optional">（选填）</text></view>
-    <textarea class="in-textarea" value="{{description}}" maxlength="{{descMax}}" placeholder="一句话说说这份{{meta.noun}}，打开时显示在标题下面" placeholder-class="in-placeholder" auto-height bindinput="onDescInput" />
-    <view class="in-count">{{description.length}} / {{descMax}}</view>
+    <block wx:if="{{mode !== 'award'}}">
+      <view class="in-label in-label-gap">{{mode === 'item' ? '描述' : '说明语'}}<text class="in-optional">（选填）</text></view>
+      <textarea class="in-textarea {{mode === 'item' ? 'in-note-textarea' : ''}}" value="{{description}}" maxlength="{{descMax}}" placeholder="{{mode === 'item' ? '写下你选择这部电影的理由' : '一句话说说这份' + meta.noun + '，打开时显示在标题下面'}}" placeholder-class="in-placeholder" auto-height="{{mode !== 'item'}}" bindinput="onDescInput" />
+      <view class="in-count">{{description.length}} / {{descMax}}</view>
+    </block>
   </view>
 
-  <view class="cl-bottom">
+  <view wx:if="{{!loadingNote && !noteError}}" class="cl-bottom">
     <view class="cl-btn in-submit {{saving ? 'cl-btn-disabled' : ''}}" bindtap="onSubmit">{{saving ? '保存中…' : mode === 'create' ? '创建并挑选' + meta.item : '保存'}}</view>
   </view>
 </view>

@@ -1,19 +1,24 @@
 // 管理一份自建影单 / 书单：改名、调整顺序、移除条目（单个 / 批量）、删除整份清单，
 // 以及去「添加」页（从榜单勾选 / 按名字搜索）。
 const imageCacheManager = require('../../../utils/imageCacheManager.js');
-const { MAX_ITEMS, TYPE_META, callList, listUrl, infoUrl, markDirty, subLine } = require('../common.js');
+const { awardIdsOf, annualHeading, annualAwards, setAnnualNavigation, MAX_ITEMS, TYPE_META, callList, listUrl, infoUrl, markDirty, subLine } = require('../common.js');
 
 Page({
   data: {
     listId: '',
     type: 'movie',
+    format: 'standard',
     meta: TYPE_META.movie,
     title: '',
     description: '',
     items: [],
+    awards: [],
+    sortingAwards: false,
+    filledAwards: 0,
     count: 0,
     maxItems: MAX_ITEMS,
     isPublic: false,
+    localList: false,
     loading: true,
     selecting: false,
     selectedMap: {},
@@ -42,6 +47,10 @@ Page({
     this._stopAutoScroll();
   },
 
+  onHide() {
+    if (this.data.dragging) this.onDragCancel();
+  },
+
   onPageScroll(e) {
     this._scrollTop = (e && e.scrollTop) || 0;
   },
@@ -61,12 +70,24 @@ Page({
         return;
       }
       const type = list.type === 'book' ? 'book' : 'movie';
-      const items = (res.movies || []).map(it => ({
+      const movies = (res.movies || []).map(it => ({
         _id: String(it._id),
         title: it.title,
+        awardId: it.awardId || '',
+        awardIds: awardIdsOf(it),
+        noteTitle: list.format === 'annual' ? annualAwards(it).join(' · ') : it.noteTitle || '',
+        noteDescription: it.noteDescription || '',
+        noteRating: it.noteRating || 0,
+        noteReview: it.noteReview || '',
         sub: subLine(it, type),
         thumb: imageCacheManager.getThumbnailUrl(it.cover, 'list'),
       }));
+      const filmForAward = new Map();
+      movies.forEach(movie => {
+        movie.awardIds.forEach(id => filmForAward.set(id, movie));
+      });
+      const awards = (list.awards || []).map(award => ({ ...award, _id: award.id, movie: filmForAward.get(award.id) || null }));
+      const items = list.local ? movies.filter(movie => !movie.awardId) : movies;
       const validIds = new Set(items.map(it => it._id));
       let selectedMap = {};
       if (this.data.selecting) {
@@ -78,22 +99,30 @@ Page({
       const allSelected = this.data.selecting && items.length > 0 && selectedCount === items.length;
       this.setData({
         type,
+        format: list.format || 'standard',
         meta: TYPE_META[type],
         title: list.title,
+        annualTitle: list.format === 'annual' ? annualHeading(list.title) : {},
         description: list.description || '',
         isPublic: !!list.isPublic,
+        localList: !!list.local,
+        syncLabel: list.syncLabel || '',
+        maxItems: list.max || MAX_ITEMS,
+        awards,
+        emptyAwards: awards.filter(award => !award.movie),
+        filledAwards: awards.filter(award => award.movie).length,
         items,
-        count: items.length,
+        count: movies.length,
         loading: false,
         selectedMap,
         selectedCount,
         allSelected,
       });
-      wx.setNavigationBarTitle({ title: `管理${TYPE_META[type].noun}` });
-      // 刚创建的空清单：直接引导去添加
-      if (this._fresh && !items.length) {
+      if (list.format === 'annual') setAnnualNavigation(wx);
+      wx.setNavigationBarTitle({ title: list.format === 'annual' ? '管理个人年度影单' : `管理${TYPE_META[type].noun}` });
+      if (this._fresh) {
         this._fresh = false;
-        this.onAddFromRanking();
+        if (!list.local && !movies.length) this.onAddFromRanking();
       }
     } catch (e) {
       this.setData({ loading: false });
@@ -101,11 +130,115 @@ Page({
     }
   },
 
+  async onAnnualSync() {
+    const { listId, syncLabel } = this.data;
+    if (syncLabel !== '版本冲突') return this.load();
+    try {
+      const remote = await callList('resolveAnnualSync', { listId });
+      const name = remote.title ? '使用云端「' + remote.title + '」' + remote.count + ' 部' : '同步云端删除记录';
+      const { tapIndex } = await wx.showActionSheet({
+        itemList: [name, '保留本机版本并同步至云端']
+      });
+      const choice = tapIndex === 0 ? 'cloud' : 'device';
+      const answer = await wx.showModal({
+        title: '确认同步版本',
+        content: choice === 'cloud' ? '本机将采用云端版本，当前本机版本会先备份。' :
+          '本机版本将替换云端版本，原云端版本会先备份到本机。',
+        confirmText: '确认同步'
+      });
+      if (!answer.confirm) return;
+      await callList('resolveAnnualSync', { listId, choice, rev: remote.rev });
+      markDirty(listId);
+      if (choice === 'cloud') wx.redirectTo({ url: '/pages/customList/index/index' });
+      else await this.load();
+    } catch (err) {
+      if (!/cancel/.test(err.errMsg || '')) wx.showToast({ title: err.message || '同步失败，请重试', icon: 'none' });
+    }
+  },
+
   // 名称 + 说明语在表单页 info 里改，保存后返回这里由 onShow 重拉
   onRename() {
     if (this.data.loading) return;
-    const { listId, type, title, description } = this.data;
-    wx.navigateTo({ url: infoUrl({ _id: listId, type, title, description }) });
+    const { listId, type, format, title, description } = this.data;
+    wx.navigateTo({ url: infoUrl({ _id: listId, type, format, title, description }) });
+  },
+
+  onEditItemNote(e) {
+    if (this.data.format !== 'annual' || this.data.selecting || this.data.dragging) return;
+    const itemId = encodeURIComponent(e.currentTarget.dataset.id);
+    wx.navigateTo({ url: `/pages/customList/info/info?listId=${this.data.listId}&itemId=${itemId}` });
+  },
+
+  onRenameAward(e) {
+    this.renameAward(e.currentTarget.dataset.awardId);
+  },
+
+  renameAward(id) {
+    const awardId = encodeURIComponent(id);
+    wx.navigateTo({ url: `/pages/customList/info/info?listId=${this.data.listId}&awardId=${awardId}` });
+  },
+
+  onPickAward(e) {
+    const id = e.currentTarget.dataset.awardId;
+    const award = this.data.awards.find(item => item.id === id);
+    if (!award) return;
+    if (!award.movie && this.data.count >= this.data.maxItems) {
+      wx.showToast({ title: `已达 ${this.data.maxItems} 部上限，请先移除电影`, icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: `/pages/customList/add/add?listId=${this.data.listId}&type=movie&awardId=${encodeURIComponent(id)}` });
+  },
+
+  async onExtraAward(e) {
+    const { listId, awards, emptyAwards } = this.data;
+    const award = emptyAwards[Number(e.detail.value)];
+    const source = awards.find(item => item.id === e.currentTarget.dataset.awardId);
+    if (!award || !source || !source.movie || this._assigning) return;
+    this._assigning = true;
+    try {
+      await callList('assignAward', { listId, awardId: award.id, movie: source.movie });
+      markDirty(listId);
+      await this.load();
+      wx.showToast({ title: '已添加奖项', icon: 'success' });
+    } catch (error) {
+      wx.showToast({ title: error.message, icon: 'none' });
+    } finally {
+      this._assigning = false;
+    }
+  },
+
+  onAwardMore(e) {
+    const awardId = e.currentTarget.dataset.awardId;
+    wx.showActionSheet({
+      itemList: ['修改奖项名称', '清空奖项电影'],
+      success: ({ tapIndex }) => {
+        if (tapIndex === 0) this.renameAward(awardId);
+        if (tapIndex === 1) this.clearAward(awardId);
+      },
+    });
+  },
+
+  clearAward(awardId) {
+    const award = this.data.awards.find(item => item.id === awardId);
+    if (!award || !award.movie) return;
+    wx.showModal({
+      title: '清空奖项电影',
+      content: awardIdsOf(award.movie).length > 1
+        ? `仅取消《${award.movie.title}》的「${award.name}」，保留其他奖项和文案？`
+        : `移除《${award.movie.title}》及它在这份影单里的文案？`,
+      confirmText: '清空',
+      success: async res => {
+        if (!res.confirm) return;
+        const { listId } = this.data;
+        try {
+          await callList('clearAward', { listId, awardId, id: award.movie._id });
+          markDirty(listId);
+          await this.load();
+        } catch (error) {
+          wx.showToast({ title: error.message, icon: 'none' });
+        }
+      },
+    });
   },
 
   onAddFromRanking() {
@@ -121,19 +254,21 @@ Page({
   },
 
   goAdd(mode) {
-    if (this.data.count >= MAX_ITEMS) {
-      wx.showToast({ title: `已达上限 ${MAX_ITEMS} 条`, icon: 'none' });
+    if (this.data.loading) return;
+    const { count, maxItems, meta } = this.data;
+    if (count >= maxItems) {
+      wx.showToast({ title: `已达 ${maxItems} ${meta.unit}上限`, icon: 'none' });
       return;
     }
     wx.navigateTo({ url: `/pages/customList/add/add?listId=${this.data.listId}&type=${this.data.type}&mode=${mode}` });
   },
 
   onViewList() {
-    const url = listUrl({ _id: this.data.listId, type: this.data.type, title: this.data.title });
+    const url = listUrl({ _id: this.data.listId, type: this.data.type, title: this.data.title, format: this.data.format });
     // 从列表页「编辑」进来的，返回即可回到列表页
     const pages = getCurrentPages();
     const prev = pages[pages.length - 2];
-    if (prev && prev.route === TYPE_META[this.data.type].listPage.slice(1) && prev.data && prev.data.listId === this.data.listId) {
+    if (prev && prev.route === url.split('?')[0].slice(1) && prev.data && prev.data.listId === this.data.listId) {
       wx.navigateBack();
       return;
     }
@@ -145,9 +280,11 @@ Page({
     const idx = this.data.items.findIndex(i => i._id === id);
     if (idx < 0) return;
     const actions = [];
-    if (idx > 0) actions.push({ label: '移到最前', run: () => this.move(id, 'top') });
-    if (idx > 0) actions.push({ label: '上移一位', run: () => this.move(id, 'up') });
-    if (idx < this.data.items.length - 1) actions.push({ label: '下移一位', run: () => this.move(id, 'down') });
+    if (!this.data.localList) {
+      if (idx > 0) actions.push({ label: '移到最前', run: () => this.move(id, 'top') });
+      if (idx > 0) actions.push({ label: '上移一位', run: () => this.move(id, 'up') });
+      if (idx < this.data.items.length - 1) actions.push({ label: '下移一位', run: () => this.move(id, 'down') });
+    }
     actions.push({ label: `移出${this.data.meta.noun}`, run: () => this.remove([id]) });
     wx.showActionSheet({
       itemList: actions.map(a => a.label),
@@ -183,39 +320,53 @@ Page({
     });
   },
 
+  async onToggleAwardSort() {
+    if (!this.data.localList || this.data.dragging || this.data.selecting) return;
+    if (this._moveQueue) await this._moveQueue;
+    this.setData({ sortingAwards: !this.data.sortingAwards });
+    wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+  },
+
   async moveToIndex(fromIdx, toIdx, extraData) {
-    const items = this.data.items.slice();
+    const { sortingAwards, listId } = this.data;
+    const items = (sortingAwards ? this.data.awards : this.data.items).slice();
     if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) {
       if (extraData) this.setData(extraData);
       return;
     }
     const [it] = items.splice(fromIdx, 1);
     items.splice(toIdx, 0, it);
-    this.setData(extraData ? { ...extraData, items } : { items });
+    const patch = sortingAwards ? { awards: items, emptyAwards: items.filter(award => !award.movie) } : { items };
+    this.setData({ ...extraData, ...patch });
     return this._enqueueMove(async () => {
       try {
-        await callList('moveItem', { listId: this.data.listId, id: it._id, toIndex: toIdx });
-        markDirty(this.data.listId);
+        if (sortingAwards) {
+          const saved = await callList('moveAward', { listId, awardId: it.id, toIndex: toIdx });
+          if (saved?.syncLabel) this.setData({ syncLabel: saved.syncLabel });
+        } else await callList('moveItem', { listId, id: it._id, toIndex: toIdx });
+        markDirty(listId);
       } catch (e) {
         wx.showToast({ title: e.message, icon: 'none' });
-        this.load();
+        await this.load();
       }
     });
   },
 
   // ─── 拖拽排序（按住右侧「☰」手柄触发，不影响正常列表滚动） ───
   onDragStart(e) {
-    if (this.data.selecting || this.data.items.length < 2) return;
+    const rows = this.data.sortingAwards ? this.data.awards : this.data.items;
+    if (this.data.dragging || this.data.selecting || rows.length < 2) return;
     const idx = Number(e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.index);
     const touch = e.touches && e.touches[0];
-    if (!Number.isInteger(idx) || idx < 0 || idx >= this.data.items.length || !touch) return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= rows.length || !touch) return;
+    this._dragCount = rows.length;
     this._dragFromIdx = idx;
     this._dragIdx = idx;
     this._dragStartY = touch.clientY;
     this._lastClientY = touch.clientY;
     this._dragStartScrollTop = this._scrollTop || 0;
     this._dragRowH = this._dragRowH || 81;
-    this._maxScrollTop = Math.max(this._scrollTop || 0, this.data.items.length * this._dragRowH);
+    this._maxScrollTop = Math.max(this._scrollTop || 0, rows.length * this._dragRowH);
     this._lastOffsetY = 0;
     this.setData({
       dragging: true,
@@ -228,11 +379,11 @@ Page({
     if (wx.createSelectorQuery) {
       try {
         const q = wx.createSelectorQuery();
-        q.select('.ed-row').boundingClientRect();
+        q.select(this.data.sortingAwards ? '.ed-sort-row' : '.ed-row').boundingClientRect();
         if (q.selectViewport) q.selectViewport().scrollOffset();
         q.select('.cl-page').boundingClientRect();
         q.exec(res => {
-          if (!Array.isArray(res)) return;
+          if (!this.data.dragging || this._dragFromIdx !== idx || !Array.isArray(res)) return;
           const rowRect = res[0];
           const viewport = q.selectViewport ? res[1] : null;
           const pageRect = q.selectViewport ? res[2] : res[1];
@@ -247,6 +398,7 @@ Page({
           if (pageRect && pageRect.height > 0) {
             this._maxScrollTop = Math.max(0, Math.ceil(pageRect.height - (this._windowH || 667)));
           }
+          this._updateDragPosition();
         });
       } catch (err) {}
     }
@@ -254,7 +406,7 @@ Page({
 
   _updateDragPosition() {
     if (!this.data.dragging) return;
-    const itemsLen = this.data.items.length;
+    const itemsLen = this._dragCount;
     if (itemsLen < 2) return;
     const rowH = this._dragRowH || 81;
     const deltaY = (this._lastClientY - this._dragStartY) + ((this._scrollTop || 0) - this._dragStartScrollTop);
@@ -313,6 +465,11 @@ Page({
     this._autoScrollStep = 0;
   },
 
+  onDragCancel() {
+    this._dragIdx = this._dragFromIdx;
+    this.onDragEnd();
+  },
+
   onDragEnd() {
     this._stopAutoScroll();
     if (!this.data.dragging) return;
@@ -323,7 +480,7 @@ Page({
     this._lastOffsetY = 0;
     const resetDrag = { dragging: false, dragFromIdx: -1, dragIdx: -1, dragOffsetY: 0 };
     if (from >= 0 && to >= 0 && from !== to) {
-      this.moveToIndex(from, to, resetDrag);
+      return this.moveToIndex(from, to, resetDrag);
     } else {
       this.setData(resetDrag);
     }
@@ -335,8 +492,12 @@ Page({
       const res = await callList('removeItems', { listId: this.data.listId, ids });
       const drop = new Set(ids);
       const items = this.data.items.filter(i => !drop.has(i._id));
+      const awards = this.data.awards.map(award => award.movie && drop.has(award.movie._id) ? { ...award, movie: null } : award);
       this.setData({
         items,
+        awards,
+        syncLabel: res.syncLabel || this.data.syncLabel,
+        filledAwards: awards.filter(award => award.movie).length,
         count: res.count != null ? res.count : items.length,
         selecting: false,
         selectedMap: {},
@@ -411,14 +572,16 @@ Page({
     }
     return {
       title: `分享我的${this.data.meta.noun}《${this.data.title}》（${this.data.count} ${this.data.meta.unit}）`,
-      path: listUrl({ _id: this.data.listId, type: this.data.type, title: this.data.title })
+      path: listUrl({ _id: this.data.listId, type: this.data.type, title: this.data.title, format: this.data.format })
     };
   },
 
   onDeleteList() {
     wx.showModal({
       title: `删除${this.data.meta.noun}`,
-      content: `删除「${this.data.title}」后无法恢复（你的标记记录会保留）。删除后可以重新创建。`,
+      content: this.data.localList
+        ? `将从本机和云端删除「${this.data.title}」，你的日常观影记录会保留。`
+        : `删除「${this.data.title}」后无法恢复（你的标记记录会保留）。删除后可以重新创建。`,
       confirmText: '删除',
       confirmColor: '#E64340',
       success: async (r) => {

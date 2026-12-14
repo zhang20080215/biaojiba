@@ -37,7 +37,7 @@ function layout(ctx, model) {
   const f = model.film;
   const innerW = CARD_W - PAD_X * 2;
   const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 4 * Math.max(0, Array.from(s).length - 1); };
-  const fit = text.fitTitle(f.title || vocabOf(model.vocab).untitled, innerW, TITLE_SIZES, measureAt);
+  const fit = f.hideTitle ? { lines: [], size: 0 } : text.fitTitle(f.title || vocabOf(model.vocab).untitled, innerW, TITLE_SIZES, measureAt);
   const titleLH = Math.round(fit.size * 1.15);
 
   ctx.font = T.cn(400, NOTE_SIZE);
@@ -121,7 +121,7 @@ function draw(ctx, model, covers, env) {
 
   // 4. 完整竖版封面 + 真投影
   kit.drawCover(ctx, node, x + (CARD_W - L.coverW) / 2, y + COVER_TOP, L.coverW, L.coverH,
-    { r: 18, shadow: { color: 'rgba(0,0,0,0.42)', blur: 50, y: 26 }, hairline: false, title: f.title });
+    { r: 18, shadow: { color: 'rgba(0,0,0,0.42)', blur: 50, y: 26 }, hairline: false, title: f.hideTitle ? '' : f.title });
 
   // 5. 印章
   stamp(ctx, x + 40, y + 40, f.verdict, f.md, fontsReady);
@@ -192,7 +192,7 @@ function draw(ctx, model, covers, env) {
 
   // 9. 署名
   ctx.textBaseline = 'alphabetic';
-  kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
+  if (!model.hideWatermark) kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
 }
 
 module.exports = { supports, measure, draw, layout, stages: true };

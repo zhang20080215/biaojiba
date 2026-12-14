@@ -77,6 +77,27 @@ test('getVipStatus returns success:false on non-not_found DB error to protect VI
   assert.match(src, /if \(!notFound\)[\s\S]*return\s*\{\s*success:\s*false/);
 });
 
+test('adFree does not grant local Pro benefits without a paid status in storage', () => {
+  withWxMock(store => {
+    const previousGetApp = global.getApp;
+    const app = { globalData: { openid: '' } };
+    global.getApp = () => app;
+    try {
+      delete require.cache[require.resolve('../utils/adFree.js')];
+      const adFree = require('../utils/adFree.js');
+      assert.equal(adFree.isAdFree(), false);
+      app.globalData.openid = 'ozCMC7vB3JQinqbeqyXzY_7TwSMo';
+      assert.equal(adFree.isAdFree(), false);
+      assert.equal(adFree.getExpireAt(), null);
+      assert.equal(store[adFree.STORAGE_KEY], undefined);
+      app.globalData.openid = 'another-user';
+      assert.equal(adFree.isAdFree(), false);
+    } finally {
+      global.getApp = previousGetApp;
+    }
+  });
+});
+
 test('guess games bypass rewarded video for Pro VIP users', () => {
   const posterJs = fs.readFileSync(path.join(ROOT, 'pages/guess/poster/index.js'), 'utf8');
   assert.match(posterJs, /require\(['"]\.\.\/\.\.\/\.\.\/utils\/adConfig['"]\)/);

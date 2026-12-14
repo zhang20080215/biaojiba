@@ -45,8 +45,8 @@
             <view class="mode-tab {{posterMode === 'raw' ? 'is-active' : ''}}" bindtap="onPickMode" data-mode="raw">原始封面</view>
           </view>
         </view>
-        <view class="opt-row" wx:if="{{hasRatings}}">
-          <text class="opt-label">评分</text>
+        <view class="opt-row" wx:if="{{hasRatings && showRating && (singleStyle === 'classic' || singleStyle === 'receipt')}}">
+          <text class="opt-label">平台</text>
           <view class="douban-row" bindtap="onToggleRatings">
             <view class="douban-switch {{hideRatings ? 'is-on' : ''}}"><view class="douban-knob"></view></view>
             <text class="douban-label">隐藏豆瓣评分</text>
@@ -120,6 +120,18 @@
           </view>
         </view>
       </block>
+      <view class="opt-row display-row">
+        <text class="opt-label">显示</text>
+        <view class="douban-row" role="switch" aria-label="显示书名" aria-checked="{{showBookTitle}}" data-key="showBookTitle" bindtap="onDisplayTap">
+          <view class="douban-switch {{showBookTitle ? 'is-on' : ''}}"><view class="douban-knob"></view></view>书名
+        </view>
+        <view wx:if="{{singleBook || rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="douban-row" role="switch" aria-label="显示评分" aria-checked="{{showRating}}" data-key="showRating" bindtap="onDisplayTap">
+          <view class="douban-switch {{showRating ? 'is-on' : ''}}"><view class="douban-knob"></view></view>评分
+        </view>
+        <view class="douban-row" role="switch" aria-label="去除底部水印" aria-checked="{{hideWatermark}}" data-key="hideWatermark" bindtap="onDisplayTap">
+          <view class="douban-switch {{hideWatermark ? 'is-on' : ''}}"><view class="douban-knob"></view></view>去水印<text wx:if="{{!posterPro}}" class="pro-badge">PRO</text>
+        </view>
+      </view>
     </view>
 
     <view class="preview-slot" style="height: {{slotH}}px;">

@@ -43,7 +43,7 @@ function layout(ctx, model, hasCover) {
   if (hasCover) blocks.push({ type: 'dash' }, { type: 'img', h: IMG_MAX });
 
   const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 2 * Math.max(0, Array.from(s).length - 1); };
-  const fit = text.fitTitle(`《${f.title || vocabOf(model.vocab).untitled}》`, INNER_W, [44, 38, 32], measureAt);
+  const fit = f.hideTitle ? { lines: [], size: 0 } : text.fitTitle(`《${f.title || vocabOf(model.vocab).untitled}》`, INNER_W, [44, 38, 32], measureAt);
   const titleLH = Math.round(fit.size * 1.4);
   const meta = [f.year, f.director, (f.genres || []).join(' / ')].filter(Boolean).join(' · ');
   blocks.push({ type: 'dash' }, { type: 'film', fit, titleLH, meta, h: ROW_LH + 2 + fit.lines.length * titleLH + 4 + (meta ? 32 : 0) });
@@ -164,7 +164,7 @@ function draw(ctx, model, covers, env) {
 
   // 3. 署名
   ctx.textBaseline = 'alphabetic';
-  kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
+  if (!model.hideWatermark) kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
 }
 
 /** 红色橡皮章：双圈 + 态度词 + 日期，转 -14°，略透明像盖上去的 */

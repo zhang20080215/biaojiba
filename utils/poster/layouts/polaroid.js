@@ -64,7 +64,7 @@ function draw(ctx, model, covers, env) {
     const capX = FRAME_PAD + 4;
     const capW = note ? NOTE_X - FRAME_X - capX - 20 : FRAME_W - FRAME_PAD * 2 - 8;
     const capTop = FRAME_PAD + PHOTO_H + 30;
-    const title = f.title || vocabOf(model.vocab).untitled;
+    const title = f.hideTitle ? '' : f.title || vocabOf(model.vocab).untitled;
     const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 3 * Math.max(0, Array.from(s).length - 1); };
     const fit = text.fitTitle(title, capW, TITLE_SIZES, measureAt);
     ctx.textBaseline = 'middle';
@@ -75,7 +75,7 @@ function draw(ctx, model, covers, env) {
     if (dateText) {
       ctx.fillStyle = COLOR.ink2;
       ctx.font = T.num(500, 28, fontsReady);
-      text.drawSpaced(ctx, dateText, capX, capTop + 80 + 12 + 19, 1, 'left');
+      text.drawSpaced(ctx, dateText, capX, capTop + (f.hideTitle ? 72 : 111), 1, 'left');
     }
   });
 
@@ -90,7 +90,7 @@ function draw(ctx, model, covers, env) {
 
   // 5. 署名
   ctx.textBaseline = 'alphabetic';
-  kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
+  if (!model.hideWatermark) kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
 }
 
 function drawNote(ctx, note, f, serial, fontsReady) {

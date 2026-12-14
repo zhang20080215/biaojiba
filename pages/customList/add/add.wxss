@@ -31,6 +31,19 @@
   border-bottom-color: var(--cl-brand);
 }
 
+.ad-award-target {
+  display: flex;
+  flex-direction: column;
+  gap: 7rpx;
+  padding: 15rpx 4rpx 13rpx;
+}
+
+.ad-award-name {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+
 .ad-sources {
   white-space: nowrap;
   margin: 4rpx 0 16rpx;
@@ -259,3 +272,20 @@
   line-height: 1.6;
   color: var(--cl-sub);
 }
+
+.annual-page .ad-sticky {
+  background: linear-gradient(125deg, #E6F0F9, #FAFBFC 60%, #FCF4EF);
+  margin: 0 -42rpx;
+  padding: 22rpx var(--gutter) 20rpx;
+}
+.annual-page .ad-award-name { font-size: 34rpx; letter-spacing: 2rpx; font-weight: 400; }
+.annual-page .ad-tabs { padding: 18rpx 0; gap: 32rpx; flex-wrap: wrap; }
+.annual-page .ad-tab { font-size: 26rpx; border-bottom-width: 3rpx; font-weight: 400; }
+.annual-page .ad-tab.active { color: var(--accent); border-bottom-color: #7996B0; }
+.annual-page .ad-input,
+.annual-page .ad-source,
+.annual-page .dl-card { border-radius: 10rpx; font-weight: 400; box-shadow: none; }
+.annual-page .ad-link,
+.annual-page .dl-guide-title,
+.annual-page .dl-title { color: var(--accent); font-size: 26rpx; font-weight: 400; }
+.annual-page .ad-search-btn { padding: 0 30rpx; }

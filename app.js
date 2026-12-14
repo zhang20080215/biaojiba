@@ -1,6 +1,7 @@
 // app.js
 var adConfig = require('./utils/adConfig')
 var { track } = require('./utils/track')
+var { isPreviewAccount } = require('./utils/previewAccount')
 
 // 「免广告已开通」弹窗只弹一次。存的是 openid，同设备换号 / 撤销后重新加白都能再弹。
 var AD_FREE_NOTIFIED_KEY = 'ad_free_notified'
@@ -148,6 +149,9 @@ App({
       if (openid) {
         self.globalData.openid = openid
         self._openidAttempt = 0
+        if (isPreviewAccount(openid)) {
+          require('./utils/localAnnualList').syncExistingAnnualList().catch(() => {})
+        }
         // 「记录」tab 的白名单按 openid 判：tab 栏和记录页据此重算一次
         adConfig.notifyOpenidReady()
         return

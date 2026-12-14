@@ -1,13 +1,30 @@
+<import src="../../../templates/annualAward.wxml" />
+<import src="../../../templates/annualVisibility.wxml" />
 <!-- 通用榜单列表页（?theme=xxx 决定主题），走 enrichThemeMovies/generic_theme_movies 流水线的新主题共用 -->
-<view class="page-root" style="--brand-primary:{{cfg.brandPrimary}};--brand-soft:{{cfg.brandSoft}};--brand-rgb:{{cfg.shadowRgb}};--shadow-cta: 0 6rpx 14rpx rgba({{cfg.shadowRgb}}, 0.28);">
+<view class="page-root {{annualList ? 'annual-page annual-list-view' : ''}}" style="--brand-primary:{{cfg.brandPrimary}};--brand-soft:{{cfg.brandSoft}};--brand-rgb:{{cfg.shadowRgb}};--shadow-cta: 0 6rpx 14rpx rgba({{cfg.shadowRgb}}, 0.28);">
 
+  <view wx:if="{{immersive}}" class="annual-nav" style="padding-top:{{headerPadTop}}px">
+    <view class="annual-back" style="height:{{menuBtnHeight}}px" role="button" aria-label="返回" bindtap="onAnnualBack"></view>
+  </view>
   <!-- Hero 区（与 category 保持一致） -->
   <view class="hero-section">
     <view class="header">
       <view class="header-left">
-        <text class="app-name">{{cfg.title}}</text>
-        <text class="app-slogan">{{cfg.slogan}}</text>
-        <view class="hero-progress">
+        <block wx:if="{{annualList}}">
+          <view class="annual-head">
+            <view class="annual-heading"><text wx:if="{{annualTitle.year}}" class="annual-year">{{annualTitle.year}}</text>{{annualTitle.name}}</view>
+          </view>
+          <view wx:if="{{allCount}}" class="annual-display-row">
+            <text class="annual-list-count">{{allCount}} 部电影{{awardCount ? ' · ' + awardCount + ' 个奖项' : ''}}</text>
+            <template is="annualVisibility" data="{{visible:annualVisibility}}" />
+          </view>
+          <text wx:if="{{cfg.slogan}}" class="annual-summary">{{cfg.slogan}}</text>
+        </block>
+        <block wx:else>
+          <text class="app-name">{{cfg.title}}</text>
+          <text class="app-slogan">{{cfg.slogan}}</text>
+        </block>
+        <view class="hero-progress" wx:if="{{!localList}}">
           <view class="hero-progress-head">
             <text class="hero-progress-label">已看进度</text>
             <text class="hero-progress-percent">{{watchedProgressText}}</text>
@@ -22,7 +39,7 @@
 
   <!-- 统计 Tab 栏 -->
   <view class="sticky-top-group">
-    <view class="tabs-bar">
+    <view class="tabs-bar" wx:if="{{!localList}}">
       <view class="tab {{activeTab === 0 ? 'active' : ''}}" data-idx="0" bindtap="onTabChange">全部({{allCount}})</view>
       <view class="tab {{activeTab === 1 ? 'active' : ''}}" data-idx="1" bindtap="onTabChange">已看({{watchedCount}})</view>
       <view class="tab {{activeTab === 2 ? 'active' : ''}}" data-idx="2" bindtap="onTabChange">想看({{wishCount}})</view>
@@ -32,7 +49,7 @@
     <!-- 操作区域（吸顶） -->
     <view class="sticky-action-container">
       <view class="middle-action-section">
-        <view wx:if="{{userInfo}}" class="batch-options">
+        <view wx:if="{{userInfo && !localList}}" class="batch-options">
           <block wx:if="{{!isBatchEditing}}">
             <view class="icon-btn batch-icon" bindtap="onStartBatchEdit">批量标记</view>
           </block>
@@ -44,10 +61,10 @@
           </block>
         </view>
         <!-- 自建影单：编辑入口 + 空影单不出海报按钮；其它榜单维持原样 -->
-        <view class="action-right" wx:if="{{cfg.custom && !isBatchEditing}}">
-          <view class="icon-btn batch-icon" bindtap="onEditList" wx:if="{{isOwner}}">编辑影单</view>
+        <view class="action-right {{localList ? 'local-actions' : ''}}" wx:if="{{cfg.custom && !isBatchEditing}}">
+          <view class="icon-btn batch-icon" bindtap="onEditList" wx:if="{{isOwner}}"><view wx:if="{{annualList}}" class="annual-pen"></view>编辑影单</view>
           <view class="generate-card-wrapper" bindtap="onShareTap" wx:if="{{allCount > 0}}">
-            <view class="generate-card-btn">生成观影海报</view>
+            <view class="generate-card-btn"><view wx:if="{{annualList}}" class="annual-print"></view>{{annualList ? '生成海报' : '生成观影海报'}}</view>
           </view>
         </view>
         <view class="generate-card-wrapper" bindtap="onShareTap" wx:elif="{{!isBatchEditing}}">
@@ -59,20 +76,24 @@
 
   <!-- 电影列表区 -->
   <view class="movie-list">
-    <block wx:for="{{movies}}" wx:key="_id">
+    <block wx:for="{{movies}}" wx:key="rowKey">
       <view wx:if="{{infeedSlots[index]}}" class="ad-infeed-container">
         <ad-custom unit-id="{{adUnitIds.movielist_infeed}}" data-position="{{index}}" bindload="onInfeedAdLoad" binderror="onInfeedAdError"></ad-custom>
       </view>
       <view class="movie-row" bindtap="{{isBatchEditing ? 'onMovieCheck' : ''}}" data-movie-id="{{item._id}}">
-        <view wx:if="{{isBatchEditing}}" class="batch-checkbox-wrap">
-          <checkbox class="batch-checkbox" value="{{item._id}}" checked="{{item.checked}}" catchtap="onMovieCheck" data-movie-id="{{item._id}}" />
-        </view>
         <view class="movie-content {{isBatchEditing ? 'batch-editing' : ''}}">
+          <view wx:if="{{isBatchEditing}}" class="batch-checkbox-wrap">
+            <checkbox class="batch-checkbox" value="{{item._id}}" checked="{{item.checked}}" catchtap="onMovieCheck" data-movie-id="{{item._id}}" />
+          </view>
           <image class="movie-thumb" src="{{item.thumbCover || item.cover}}" lazy-load="true" mode="aspectFill" binderror="onImageError" data-movie-id="{{item._id}}" show-menu-by-longpress="false" />
           <view class="movie-info">
+            <view wx:if="{{annualList && item.noteTitle}}" class="annual-award">
+              <template is="annualAward" data="{{name:item.noteTitle}}" />
+            </view>
             <view class="movie-title">
-              <text class="movie-title-text" wx:if="{{cfg.showEdition}}">{{item.title}}</text>
+              <text class="movie-title-text" wx:if="{{cfg.showEdition || annualList}}">{{item.title}}</text>
               <text class="movie-title-text" wx:else>{{item.rank}}. {{item.title}}</text>
+              <text wx:if="{{annualList && item.year}}" class="annual-movie-year">{{item.year}}</text>
               <view class="movie-title-copy" catchtap="onCopyTitle" data-title="{{item.title}}" hover-class="movie-title-copy-hover" hover-stay-time="120">
                 <image class="movie-title-copy-icon" src="/images/icon-copy.svg" mode="aspectFit" />
               </view>
@@ -86,12 +107,15 @@
                 <text class="country-tag" wx:if="{{part.type === 'country'}}" wx:for="{{part.tags}}" wx:for-item="country" wx:key="*this">{{country}}</text>
               </block>
             </view>
-            <view class="movie-meta-row">
+            <view class="movie-meta-row" wx:if="{{!annualList || !localList || item.chips.length || (annualVisibility.rating && (item.noteRating || item.rating))}}">
+              <block wx:if="{{!annualList || annualVisibility.rating}}">
+              <text class="annual-movie-rating" wx:if="{{annualList && item.noteRating}}">我的评分 {{item.noteRating}} 星</text>
               <text class="movie-rating-star" wx:if="{{item.rating}}">{{cfg.ratingLabel}} {{item.rating}}<text class="movie-rating-votes" wx:if="{{item.ratingVotesText}}"> · {{item.ratingVotesText}}</text></text>
               <text class="movie-rating-star" wx:elif="{{cfg.showBangumiRating}}">豆瓣 暂无评分</text>
               <text class="movie-rating-star" wx:if="{{cfg.showBangumiRating}}">Bangumi {{item.bangumiRating || '暂无评分'}}</text>
+              </block>
               <text wx:for="{{item.chips}}" wx:for-item="chip" wx:key="type" class="movie-meta-chip {{chip.type}}">{{chip.text}}</text>
-              <view class="movie-action" wx:if="{{!isBatchEditing}}">
+              <view class="movie-action" wx:if="{{!isBatchEditing && !localList}}">
                 <block wx:if="{{markStatusMap[item._id] === 'watched'}}">
                   <view class="mark-tag watched" data-id="{{item._id}}" catchtap="onOpenMarkSheet">{{markDateMap[item._id]}}已看 ▾</view>
                 </block>
@@ -104,6 +128,14 @@
                 </block>
               </view>
             </view>
+            <view wx:if="{{annualList && annualVisibility.review && item.noteReview}}" class="annual-quote">
+              <text class="annual-quote-mark" aria-hidden="true">「</text>
+              <text class="annual-quote-text">{{item.noteReview}}<text class="annual-end-quote" aria-hidden="true">」</text></text>
+            </view>
+            <view wx:if="{{annualList && item.noteDescription && item.noteDescription !== item.noteReview}}" class="annual-movie-note-description">
+              <text class="annual-movie-note-label">选片理由</text>
+              <text>{{item.noteDescription}}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -113,8 +145,8 @@
   <!-- 自建影单空态 -->
   <view wx:if="{{cfg.custom && allCount === 0}}" class="custom-empty">
     <text class="custom-empty-title">{{listMissing ? '这份影单不存在，或仅创建者本人可见' : '影单还是空的'}}</text>
-    <text wx:if="{{isOwner && !listMissing}}" class="custom-empty-sub">从现有榜单挑，或者按片名搜索加入，最多 200 部</text>
-    <view wx:if="{{isOwner && !listMissing}}" class="custom-empty-btn" bindtap="onAddToList">添加电影</view>
+    <text wx:if="{{isOwner && !listMissing}}" class="custom-empty-sub">{{localList ? '为奖项选择电影' : '从现有榜单挑，或者按片名搜索加入'}}，最多 {{listMaxItems}} 部</text>
+    <view wx:if="{{isOwner && !listMissing}}" class="custom-empty-btn" bindtap="onAddToList">{{localList ? '去选电影' : '添加电影'}}</view>
   </view>
 
   <view class="custom-toast {{customToastVisible ? 'show' : ''}}">

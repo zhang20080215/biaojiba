@@ -1,9 +1,10 @@
 // 云函数：customList —— 用户自建影单 / 书单（单一入口，action 分发，同 syncDailyLog 的写法）
 //
 // 集合 custom_lists，一份清单一个文档（_id 由数据库生成，不含 openid，分享链接里带 listId 不泄露身份）：
-//   { openid, type: 'movie'|'book', title, description, items: [Item], count, rev, createdAt, updatedAt }
+//   { openid, type: 'movie'|'book', format: 'standard'|'annual', title, description, items: [Item], count, rev, createdAt, updatedAt }
 //   description 是用户写的说明语（≤ DESC_MAX 字，可空），列表页顶部替代主题 slogan 显示。
 //   Item = { _id, title, year, cover, rating, ratingCount, director|author, country, doubanId, from, markSource, addedAt }
+//   年度影单条目可以另外保存 noteTitle、noteDescription 和 awardIds（个人奖项编号）。
 //   items 数组顺序即展示顺序（新加的排在后面），读出时按下标补 rank。
 //
 // 条目 _id 是标记能否「跨榜单互通」的关键：
@@ -17,17 +18,17 @@
 // 写入一律「读-改-写 + rev 乐观锁」：where({_id, rev}) 命中 0 条说明被并发改过，重读重试。
 //
 // action（openid 一律取 wxContext，不接受前端传参）：
-//   mine                          —— 我的清单概要（两种类型），供入口页
-//   create   { type, title, description }
+//   mine                          —— 我的清单概要，供入口页
+//   create   { type, format, title, description }
 //   rename   { listId, title, description }  —— description 不传则不改；名称/说明语都过 msgSecCheck
+//   updateItemNote { listId, id, noteTitle, noteDescription, awardIds? } —— 年度影单的单片文字与个人奖项
 //   addItems { listId, items }    —— 去重 + 截到剩余容量；返回 added / skipped / overflow
 //   removeItems { listId, ids }
 //   moveItem { listId, id, to: 'top'|'up'|'down', toIndex?: number }
 //   remove   { listId }           —— 删除整份清单（不动标记记录）
 //   get（缺省）{ listId, openid, marksOnly } —— 列表页读路径，形状对齐 getThemeMovies
 //                                  （{ success, movies, marks, listVersion }）+ list 元信息。
-//                                  **只有创建者本人能读**（2026-10-28 定：自建清单是私人的，不对外分享）；
-//                                  别人拿着 listId 来读，回 PRIVATE，与「不存在」同一条提示，不泄露清单内容。
+//                                  默认仅创建者可读，开启 isPublic 后允许好友只读查看。
 //                                  marks 只含本清单条目的标记（按 id 精确查），不走 processMarks 的片名兜底
 //
 // 去重：_id / doubanId / 标准化标题+年份（书用作者），见 dedupeKeys。
@@ -48,10 +49,12 @@ const db = cloud.database();
 const _ = db.command;
 
 const COLLECTION = 'custom_lists';
-const QUOTA = { movie: 1, book: 1 };
+const QUOTA = { movie: 1, annual: 1, book: 1 };
 const MAX_ITEMS = 200;
 const TITLE_MAX = 20;
 const DESC_MAX = 40;
+const NOTE_TITLE_MAX = 24;
+const NOTE_DESC_MAX = 500;
 const MAX_LIMIT = 100;
 const COVER_DIR = 'custom_list_covers';
 const TYPES = ['movie', 'book'];
@@ -62,6 +65,7 @@ const DOULIST_COVER_BUDGET_MS = 10000;
 
 const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const listFormat = doc => doc.type === 'movie' && doc.format === 'annual' ? 'annual' : 'standard';
 
 // 名称和说明语会随分享链接给别人看，属于用户发布内容，提交前过一遍微信内容安全。
 // 只拦明确判 risky 的；接口本身出错（未开权限 / 用户 2 小时内未访问等）不挡用户，只记日志。
@@ -320,6 +324,7 @@ function summarize(doc) {
     return {
         _id: doc._id,
         type: doc.type,
+        format: listFormat(doc),
         title: doc.title,
         description: doc.description || '',
         count: items.length,
@@ -348,19 +353,26 @@ const actions = {
     async create({ openid, event }) {
         const type = event.type;
         if (!TYPES.includes(type)) return { success: false, error: '未知清单类型' };
-        await ensureCollection();
-        const count = (await db.collection(COLLECTION).where({ openid, type }).count()).total;
-        if (count >= QUOTA[type]) {
-            return { success: false, code: 'QUOTA', error: `每人只能创建 ${QUOTA[type]} 份${type === 'book' ? '书单' : '影单'}` };
+        const format = event.format === undefined ? 'standard' : event.format;
+        if (!['standard', 'annual'].includes(format) || (format === 'annual' && type !== 'movie')) {
+            return { success: false, error: '未知清单格式' };
         }
-        const title = clip(event.title, TITLE_MAX) || DEFAULT_TITLE[type];
+        const quotaKey = format === 'annual' ? 'annual' : type;
+        const noun = { movie: '标准影单', annual: '个人年度影单', book: '书单' }[quotaKey];
+        await ensureCollection();
+        const docs = await readAll(db.collection(COLLECTION).where({ openid, type }).field({ type: true, format: true }));
+        if (docs.filter(doc => listFormat(doc) === format).length >= QUOTA[quotaKey]) {
+            return { success: false, code: 'QUOTA', error: `每人只能创建 ${QUOTA[quotaKey]} 份${noun}` };
+        }
+        const defaultTitle = format === 'annual' ? `${new Date().getFullYear()} 个人年度影单` : DEFAULT_TITLE[type];
+        const title = clip(event.title, TITLE_MAX) || defaultTitle;
         const description = clip(event.description, DESC_MAX);
         if (!(await checkText(openid, [title, description].filter(Boolean).join('\n')))) return TEXT_REJECTED;
         const now = new Date();
         const res = await db.collection(COLLECTION).add({
-            data: { openid, type, title, description, items: [], count: 0, rev: 0, createdAt: now, updatedAt: now }
+            data: { openid, type, format, title, description, items: [], count: 0, rev: 0, createdAt: now, updatedAt: now }
         });
-        return { success: true, listId: res._id, list: { _id: res._id, type, title, description, count: 0, max: MAX_ITEMS, covers: [] } };
+        return { success: true, listId: res._id, list: { _id: res._id, type, format, title, description, count: 0, max: MAX_ITEMS, covers: [] } };
     },
 
     async rename({ openid, event }) {
@@ -422,6 +434,44 @@ const actions = {
             max: MAX_ITEMS,
             addedIds: accepted.map(i => i._id)
         };
+    },
+
+    async updateItemNote({ openid, event }) {
+        const id = String(event.id || '');
+        if (!id || typeof event.noteTitle !== 'string' || typeof event.noteDescription !== 'string') {
+            return { success: false, error: '请填写有效的电影标题和描述' };
+        }
+        const doc = await getOwnDoc(event.listId, openid);
+        if (listFormat(doc) !== 'annual') return { success: false, code: 'ANNUAL_ONLY', error: '仅个人年度影单支持编辑单片标题和描述' };
+        const noteTitle = clip(event.noteTitle, NOTE_TITLE_MAX);
+        const noteDescription = clip(event.noteDescription, NOTE_DESC_MAX);
+        // 老客户端只更新文字时保留奖项。名称由客户端预设，云端只接受 20 个固定编号。
+        let awardIds;
+        if (event.awardIds !== undefined) {
+            if (!Array.isArray(event.awardIds) || event.awardIds.length > 20 ||
+                event.awardIds.some(id => typeof id !== 'string' || !/^award-([1-9]|1\d|20)$/.test(id))) {
+                return { success: false, code: 'INVALID_AWARD', error: '请选择有效的个人奖项' };
+            }
+            awardIds = [...new Set(event.awardIds)];
+        }
+        if (!(await checkText(openid, [noteTitle, noteDescription].filter(Boolean).join('\n')))) {
+            return { success: false, code: 'SEC_CHECK', error: '标题或描述含有不适宜的内容，请修改后再试' };
+        }
+        await mutateList(event.listId, openid, current => {
+            const items = (current.items || []).slice();
+            const index = items.findIndex(item => String(item._id) === id);
+            if (index < 0) throw codeErr('ITEM_NOT_FOUND', '这部电影已不在影单中');
+            const item = items[index];
+            if (awardIds && items.some((other, i) => i !== index &&
+                (other.awardIds || []).some(award => awardIds.includes(award)))) {
+                throw codeErr('AWARD_TAKEN', '奖项已被其他电影选用，请重新选择');
+            }
+            const sameAwards = !awardIds || (item.awardIds || []).join(',') === awardIds.join(',');
+            if (sameAwards && (item.noteTitle || '') === noteTitle && (item.noteDescription || '') === noteDescription) return null;
+            items[index] = { ...item, noteTitle, noteDescription, ...(awardIds ? { awardIds } : {}) };
+            return { items };
+        });
+        return { success: true, noteTitle, noteDescription, ...(awardIds ? { awardIds } : {}) };
     },
 
     async removeItems({ openid, event }) {
@@ -625,19 +675,19 @@ const actions = {
         const isBook = doc.type === 'book';
         // 标记只读调用者自己的（列表页传的 openid 必须等于真实身份，防止读别人的标记）
         const openid = event.openid && event.openid === callerOpenid ? callerOpenid : '';
-        const itemIds = (doc.items || []).map(i => String(i._id));
+        const items = doc.items || [];
+        const itemIds = items.map(i => String(i._id));
         const marks = openid && itemIds.length
             ? await readMarksFor(isBook ? 'BookMarks' : 'Marks', isBook ? 'bookId' : 'movieId', openid, itemIds)
             : [];
         const listVersion = `${doc._id}:${doc.rev || 0}`;
-        if (event.marksOnly) return { success: true, movies: [], marks, listVersion };
-        const movies = (doc.items || []).map((it, i) => ({ ...it, rank: i + 1 }));
+        const movies = event.marksOnly ? [] : items.map((it, i) => ({ ...it, rank: i + 1 }));
         return {
             success: true,
             movies,
             marks,
             listVersion,
-            list: { _id: doc._id, type: doc.type, title: doc.title, description: doc.description || '', count: movies.length, max: MAX_ITEMS, isOwner, isPublic: !!doc.isPublic }
+            list: { _id: doc._id, type: doc.type, format: listFormat(doc), title: doc.title, description: doc.description || '', count: items.length, max: MAX_ITEMS, isOwner, isPublic: !!doc.isPublic }
         };
     }
 };

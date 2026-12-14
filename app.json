@@ -9,6 +9,7 @@
     "pages/imdb/list/list",
     "pages/oscar/list/list",
     "pages/genericList/list/list",
+    "pages/genericList/annual/annual",
     "pages/genericList/share/share",
     "pages/boxoffice/list/list",
     "pages/doubanBooks/list/list",

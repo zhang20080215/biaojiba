@@ -1,0 +1,7 @@
+<template name="annualAward">
+  <view class="award-pair">
+    <image class="award-wheat" src="/images/annual-wheat.svg" mode="aspectFit" aria-hidden="true" />
+    <text class="award-text">{{name}}</text>
+    <image class="award-wheat award-wheat-right" src="/images/annual-wheat.svg" mode="aspectFit" aria-hidden="true" />
+  </view>
+</template>

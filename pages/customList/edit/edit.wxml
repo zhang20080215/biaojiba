@@ -1,25 +1,27 @@
-<view class="cl-page" style="--cl-brand:{{meta.brand}};--cl-soft:{{meta.soft}}">
+<import src="../../../templates/annualAward.wxml" />
+<view class="cl-page {{format === 'annual' ? 'annual-page' : ''}}" style="--cl-brand:var(--accent, {{meta.brand}});--cl-soft:var(--wash, {{meta.soft}})">
   <view class="ed-head">
     <view class="ed-title-row" bindtap="onRename" hover-class="ed-pressed">
-      <text class="ed-title">{{title || '…'}}</text>
+      <view wx:if="{{format === 'annual'}}" class="annual-heading"><text wx:if="{{annualTitle.year}}" class="annual-year">{{annualTitle.year}}</text>{{annualTitle.name}}</view>
+      <text wx:else class="ed-title">{{title || '…'}}</text>
       <text class="ed-rename">编辑信息</text>
     </view>
-    <text class="ed-desc {{description ? '' : 'ed-desc-empty'}}" bindtap="onRename">{{description || '还没有说明语，点这里写一句'}}</text>
+    <text wx:if="{{format !== 'annual' || description}}" class="ed-desc {{description ? '' : 'ed-desc-empty'}}" bindtap="onRename">{{description || '还没有说明语，点这里写一句'}}</text>
     <view class="ed-count-row">
-      <text class="cl-muted">{{count}} / {{maxItems}} {{meta.unit}}</text>
-      <view class="ed-progress"><view style="width:{{count * 100 / maxItems}}%"></view></view>
+      <text class="cl-muted">{{localList ? filledAwards + ' / ' + awards.length + ' 个奖项已选片' : count + ' / ' + maxItems + ' ' + meta.unit}}</text>
+      <view class="ed-progress"><view style="width:{{localList && awards.length ? filledAwards * 100 / awards.length : count >= maxItems ? 100 : count * 100 / maxItems}}%"></view></view>
     </view>
-    <view class="ed-add">
+    <view wx:if="{{!loading && !localList}}" class="ed-add">
       <view class="cl-btn {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddFromRanking">从榜单添加</view>
       <view class="cl-btn cl-btn-ghost {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddBySearch">搜索{{meta.verb}}添加</view>
     </view>
-    <view wx:if="{{type === 'movie'}}" class="ed-doulist-btn {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddFromDoulist">从豆瓣豆列导入（最多前 {{maxItems}} 部）</view>
-    <view class="ed-share-row">
+    <view wx:if="{{!loading && type === 'movie' && !localList}}" class="ed-doulist-btn {{count >= maxItems ? 'cl-btn-disabled' : ''}}" bindtap="onAddFromDoulist">从豆瓣豆列导入（最多前 {{maxItems}} 部）</view>
+    <view wx:if="{{!loading && !localList}}" class="ed-share-row">
       <view class="ed-share-info">
         <text class="ed-share-title">允许好友查看（只读分享）</text>
         <text class="ed-share-sub">{{isPublic ? '已开启，好友打开后可照着标记' : '开启后可将这份清单转发给微信好友'}}</text>
       </view>
-      <switch checked="{{isPublic}}" color="#526631" bindchange="onTogglePublic" />
+      <switch checked="{{isPublic}}" color="{{format === 'annual' ? '#6386A4' : '#526631'}}" bindchange="onTogglePublic" />
     </view>
     <button wx:if="{{isPublic}}" class="ed-share-btn" hover-class="ed-share-btn-hover" open-type="share">
       <text class="ed-share-btn-ico">↗</text>
@@ -27,8 +29,41 @@
     </button>
   </view>
 
-  <view class="ed-toolbar" wx:if="{{items.length}}">
-    <text class="cl-muted">{{selecting ? '点选要移除的条目' : (items.length > 1 ? '按住「☰」拖拽排序，或点「⋯」' : '点「⋯」移除')}}</text>
+  <view wx:if="{{localList && !selecting}}" class="ed-toolbar ed-sort-tools">
+    <text class="cl-muted">{{sortingAwards ? '按住右侧手柄拖动，松手自动保存' : '奖项顺序同步至影单和封面'}}</text>
+    <text class="ed-link" role="button" bindtap="onToggleAwardSort">{{sortingAwards ? '完成排序' : '拖拽排序'}}</text>
+  </view>
+  <view wx:if="{{localList && !sortingAwards}}" class="ed-awards">
+    <view wx:for="{{awards}}" wx:key="id" class="ed-award {{item.movie ? '' : 'ed-award-empty'}}">
+      <image wx:if="{{item.movie}}" class="ed-award-cover" src="{{item.movie.thumb}}" mode="aspectFill" lazy-load />
+      <view class="cl-row-body">
+        <view class="ed-award-heading">
+          <view class="ed-award-name"><template is="annualAward" data="{{name:item.name}}" /></view>
+          <text wx:if="{{item.movie}}" class="ed-award-link ed-award-more" data-award-id="{{item.id}}" bindtap="onAwardMore" role="button" aria-label="{{item.name}}更多操作">⋯</text>
+          <text wx:else class="ed-award-link" data-award-id="{{item.id}}" bindtap="onRenameAward" role="button" aria-label="修改{{item.name}}名称">改名</text>
+        </view>
+        <block wx:if="{{item.movie}}">
+          <view class="ed-award-film">
+            <text class="cl-row-title">{{item.movie.title}}</text>
+            <text wx:if="{{item.movie.noteRating}}" class="cl-muted">{{item.movie.noteRating}} 星</text>
+          </view>
+          <text wx:if="{{item.movie.noteReview}}" class="cl-row-sub ed-review">「{{item.movie.noteReview}}」</text>
+          <text wx:elif="{{item.movie.noteDescription}}" class="cl-row-sub">{{item.movie.noteDescription}}</text>
+          <view class="ed-award-actions">
+            <text class="ed-award-link" data-id="{{item.movie._id}}" bindtap="onEditItemNote">编辑文案</text>
+            <picker wx:if="{{emptyAwards.length}}" mode="selector" range="{{emptyAwards}}" range-key="name" data-award-id="{{item.id}}" bindchange="onExtraAward">
+              <view class="ed-award-link">添加奖项</view>
+            </picker>
+            <text class="ed-award-link" data-award-id="{{item.id}}" bindtap="onPickAward">更换电影</text>
+          </view>
+        </block>
+      </view>
+      <view wx:if="{{!item.movie}}" class="cl-row-action" data-award-id="{{item.id}}" bindtap="onPickAward">选择电影</view>
+    </view>
+  </view>
+
+  <view class="ed-toolbar" wx:if="{{items.length && !sortingAwards}}">
+    <text class="cl-muted">{{selecting ? '点选要移除的条目' : localList ? '旧影单中未分配奖项的电影' : (items.length > 1 ? '按住「☰」拖拽排序，或点「⋯」' : '点「⋯」移除')}}</text>
     <view class="ed-toolbar-actions">
       <text wx:if="{{selecting}}" class="ed-link" bindtap="onToggleSelectAll">{{allSelected ? '取消全选' : '全选'}}</text>
       <text class="ed-link {{selecting ? 'ed-link-muted' : ''}}" bindtap="onToggleSelecting">{{selecting ? '取消' : '批量移除'}}</text>
@@ -36,45 +71,64 @@
   </view>
 
   <view class="ed-list {{dragging ? 'is-dragging' : ''}}">
-    <view wx:for="{{items}}" wx:key="_id"
-          class="cl-row ed-row {{dragging && index === dragFromIdx ? 'is-drag-active' : ''}} {{dragging && index !== dragFromIdx ? 'is-drag-sibling' : ''}}"
+    <view wx:for="{{sortingAwards ? awards : items}}" wx:key="_id"
+          class="cl-row ed-row {{sortingAwards ? 'ed-sort-row' : ''}} {{dragging && index === dragFromIdx ? 'is-drag-active' : ''}} {{dragging && index !== dragFromIdx ? 'is-drag-sibling' : ''}}"
           style="{{dragging && index === dragFromIdx ? 'transform:translateY(' + dragOffsetY + 'px) scale(1.015);z-index:20;' : (dragging && dragFromIdx < dragIdx && index > dragFromIdx && index <= dragIdx ? 'transform:translateY(-' + dragRowH + 'px);' : (dragging && dragFromIdx > dragIdx && index >= dragIdx && index < dragFromIdx ? 'transform:translateY(' + dragRowH + 'px);' : ''))}}"
           data-id="{{item._id}}" bindtap="onToggleItem">
       <view wx:if="{{selecting}}" class="cl-check {{selectedMap[item._id] ? 'on' : ''}}">{{selectedMap[item._id] ? '✓' : ''}}</view>
       <text class="ed-index">{{index + 1}}</text>
-      <image class="cl-row-cover" src="{{item.thumb}}" mode="aspectFill" lazy-load />
-      <view class="cl-row-body">
-        <text class="cl-row-title">{{item.title}}</text>
-        <text class="cl-row-sub">{{item.sub}}</text>
-      </view>
-      <view wx:if="{{!selecting && items.length > 1}}"
+      <block wx:if="{{sortingAwards}}">
+        <image wx:if="{{item.movie}}" class="ed-sort-thumb" src="{{item.movie.thumb}}" mode="aspectFill" />
+        <view wx:else class="ed-sort-thumb ed-sort-blank"></view>
+        <view class="cl-row-body">
+          <view class="ed-award-name"><template is="annualAward" data="{{name:item.name}}" /></view>
+          <text class="cl-row-sub">{{item.movie ? item.movie.title : '待选片'}}</text>
+        </view>
+      </block>
+      <block wx:else>
+        <image class="cl-row-cover" src="{{item.thumb}}" mode="aspectFill" lazy-load />
+        <view class="cl-row-body">
+          <text class="cl-row-title">{{item.title}}</text>
+          <view wx:if="{{format === 'annual' && item.noteTitle}}" class="ed-award-name"><template is="annualAward" data="{{name:item.noteTitle}}" /></view>
+          <text wx:elif="{{format === 'annual' && (item.noteRating || item.noteReview || item.noteDescription)}}" class="cl-row-sub">{{item.noteRating ? item.noteRating + ' 星' : item.noteReview ? '「' + item.noteReview + '」' : item.noteDescription}}</text>
+          <text wx:else class="cl-row-sub">{{item.sub}}</text>
+        </view>
+        <view wx:if="{{format === 'annual' && !selecting}}" class="cl-row-action" data-id="{{item._id}}" catchtap="onEditItemNote" role="button" aria-label="编辑{{item.title}}的文案">{{item.noteTitle || item.noteRating || item.noteReview || item.noteDescription ? '编辑文案' : '选奖项'}}</view>
+      </block>
+      <view wx:if="{{sortingAwards || (!localList && !selecting && items.length > 1)}}"
             class="ed-drag-handle"
+            aria-label="拖动调整{{sortingAwards ? item.name : item.title}}的位置"
             data-index="{{index}}"
             catchtouchstart="onDragStart"
             catchtouchmove="onDragMove"
             catchtouchend="onDragEnd"
-            catchtouchcancel="onDragEnd">
+            catchtouchcancel="onDragCancel">
         <text class="ed-drag-bars">☰</text>
       </view>
-      <view wx:if="{{!selecting}}" class="ed-more" data-id="{{item._id}}" catchtap="onItemMore">⋯</view>
+      <view wx:if="{{!selecting && !sortingAwards}}" class="ed-more" data-id="{{item._id}}" catchtap="onItemMore">⋯</view>
     </view>
   </view>
 
-  <view wx:if="{{!loading && !items.length}}" class="cl-empty">{{meta.noun}}还是空的<view>{{type === 'movie' ? '从榜单勾选、搜索片名，或从豆瓣豆列导入' : '从榜单里勾选，或搜索' + meta.verb + '加进来'}}</view></view>
+  <view wx:if="{{!loading && !localList && !items.length}}" class="cl-empty">{{meta.noun}}还是空的<view>{{type === 'movie' ? '从榜单勾选、搜索片名，或从豆瓣豆列导入' : '从榜单里勾选，或搜索' + meta.verb + '加进来'}}</view></view>
 
-  <view class="ed-danger" bindtap="onDeleteList" wx:if="{{!loading}}">删除这份{{meta.noun}}</view>
+  <view class="ed-danger" bindtap="onDeleteList" wx:if="{{!loading && !sortingAwards}}">删除这份{{meta.noun}}</view>
 
   <view class="cl-bottom">
-    <block wx:if="{{selecting}}">
+    <block wx:if="{{sortingAwards}}">
+      <text class="cl-bottom-info">松手后自动保存</text>
+      <view class="cl-btn" bindtap="onToggleAwardSort">完成排序</view>
+    </block>
+    <block wx:elif="{{selecting}}">
       <view class="ed-select-all" bindtap="onToggleSelectAll">
         <view class="cl-check {{allSelected ? 'on' : ''}}">{{allSelected ? '✓' : ''}}</view>
         <text class="ed-select-all-txt">{{allSelected ? '取消全选' : '全选'}}</text>
-        <text class="cl-muted">({{selectedCount}}/{{count}})</text>
+        <text class="cl-muted">({{selectedCount}}/{{items.length}})</text>
       </view>
       <view class="cl-btn {{selectedCount ? '' : 'cl-btn-disabled'}}" style="{{selectedCount ? 'background:#E64340' : ''}}" bindtap="onRemoveSelected">移除选中</view>
     </block>
     <block wx:else>
-      <text class="cl-bottom-info">标记、生成海报请到清单页</text>
+      <text wx:if="{{localList}}" class="cl-bottom-info" bindtap="onAnnualSync">{{syncLabel === '版本冲突' ? '版本冲突 · 选择版本 ›' : syncLabel === '已同步' ? '已同步至云端' : syncLabel + ' · 重试 ›'}}</text>
+      <text wx:else class="cl-bottom-info">标记、生成海报请到清单页</text>
       <view class="cl-btn" bindtap="onViewList">查看{{meta.noun}}</view>
     </block>
   </view>

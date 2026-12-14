@@ -1,5 +1,6 @@
 const { drawCover, fillRoundRect, roundRectPath, line, barcode, filmHoles, SHADOW } = require('./poster/kit');
 const { cn, serif, mono } = require('./poster/tokens');
+const { OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCardMovies, drawOverviewCard } = require('./doubanAnnualPosterCards');
 
 const WIDTH = 1080;
 const HEIGHT = 1440;
@@ -9,7 +10,7 @@ const XHS_HEIGHT = 1660;
 const THEMES = {
   editorial: {
     id: 'editorial',
-    name: '纸质特刊',
+    name: '暖纸',
     swatch: '#F3EDE0',
     bgTop: '#FCF9F2',
     bgBottom: '#F3EDE0',
@@ -32,7 +33,7 @@ const THEMES = {
   },
   darkroom: {
     id: 'darkroom',
-    name: '暗房胶片',
+    name: '暗房',
     swatch: '#1A191F',
     filmHoles: true,
     bgTop: '#141317',
@@ -56,7 +57,7 @@ const THEMES = {
   },
   celadon: {
     id: 'celadon',
-    name: '松烟青瓷',
+    name: '青瓷',
     swatch: '#2A6B54',
     bgTop: '#F3F7F2',
     bgBottom: '#E5EDE5',
@@ -79,7 +80,7 @@ const THEMES = {
   },
   klein: {
     id: 'klein',
-    name: '克莱因蓝',
+    name: '靛蓝',
     swatch: '#1D4ED8',
     bgTop: '#F5F7FC',
     bgBottom: '#E8EEF8',
@@ -102,7 +103,7 @@ const THEMES = {
   },
   midnight: {
     id: 'midnight',
-    name: '黑胶午夜',
+    name: '午夜',
     swatch: '#0F172A',
     bgTop: '#10182B',
     bgBottom: '#080D18',
@@ -125,7 +126,7 @@ const THEMES = {
   },
   rosewood: {
     id: 'rosewood',
-    name: '玫瑰复古',
+    name: '玫瑰',
     swatch: '#9F2B47',
     bgTop: '#FCF5F3',
     bgBottom: '#F3E5E2',
@@ -148,7 +149,7 @@ const THEMES = {
   },
   arctic: {
     id: 'arctic',
-    name: '北欧雪村',
+    name: '雪村',
     swatch: 'linear-gradient(135deg, #FAF8F4 0%, #DCE8F2 65%, #C83A2B 100%)',
     bgTop: '#FAF8F4',
     bgBottom: '#E9F0F6',
@@ -264,6 +265,8 @@ function getVocab(review) {
   const v = (review && review.vocab) || {};
   const mediaType = v.mediaType || 'movie';
   return {
+    sourceId: v.sourceId || '',
+    sourceName: v.sourceName || '',
     mediaType,
     unit: v.unit || '部',
     itemNoun: v.itemNoun || '部作品',
@@ -633,8 +636,9 @@ function planEditorialWall(review) {
   };
 }
 
-// Deterministic size: 1242x1660 (3:4) for <= ~112 movies; dynamically extends vertically up to 16x32 (512 movies)
-function computeOverviewSize(review) {
+// Deterministic size: 1242x1660 (3:4) for split cards & <= ~112 movies; overview extends vertically up to 16x32 (512 movies)
+function computeOverviewSize(review, _style = 'editorial', cardId = 'overview') {
+  if (isSplitCard(cardId)) return { width: XHS_WIDTH, height: XHS_HEIGHT };
   const plan = planEditorialWall(review);
   return { width: plan.outW, height: plan.outH };
 }
@@ -1300,7 +1304,18 @@ function drawDarkroomPoster(ctx, review, covers, options) {
 }
 
 function drawAnnualOverview(ctx, review, covers = {}, style = 'editorial', options = {}) {
+  if (options && isSplitCard(options.card)) {
+    const theme = THEMES[style] || THEMES.editorial;
+    return drawOverviewCard(ctx, theme, review, covers, options.card, options, {
+      WIDTH, HEIGHT, XHS_WIDTH, XHS_HEIGHT,
+      drawBackground, drawFooter, drawSectionHead, strokeRoundRect, truncateText, wrapLines, getVocab, getStatItems
+    });
+  }
   return drawEditorialPoster(ctx, review, covers, options, style);
 }
 
-module.exports = { WIDTH, HEIGHT, XHS_WIDTH, XHS_HEIGHT, MAX_WALL_COLS, MAX_WALL_ROWS, MAX_WALL_POSTERS, THEMES, OVERVIEW_PALETTES, computeOverviewSize, drawAnnualOverview };
+module.exports = {
+  WIDTH, HEIGHT, XHS_WIDTH, XHS_HEIGHT, MAX_WALL_COLS, MAX_WALL_ROWS, MAX_WALL_POSTERS,
+  THEMES, OVERVIEW_PALETTES, OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCardMovies,
+  computeOverviewSize, drawAnnualOverview
+};

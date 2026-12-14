@@ -83,21 +83,21 @@ function dashAt(ctx, y, P) {
   return y + DASH_H;
 }
 
-function drawTableHead(ctx, y, P, V) {
+function drawTableHead(ctx, y, P, V, model) {
   const mid = y + TH_H / 2;
   ctx.fillStyle = P.ink;
   ctx.font = P.f(600 + P.fw, 21);
   text.drawSpaced(ctx, '#', X0, mid, 0, 'left');
   text.drawSpaced(ctx, '日期', X0 + COL_DATE, mid, 3, 'left');
-  text.drawSpaced(ctx, V.titleCol, X0 + COL_TITLE, mid, 3, 'left');
-  text.drawSpaced(ctx, '评分', X1, mid, 3, 'right');
+  if (!model.hideTitle) text.drawSpaced(ctx, V.titleCol, X0 + COL_TITLE, mid, 3, 'left');
+  if (!model.hideScore) text.drawSpaced(ctx, '评分', X1, mid, 3, 'right');
   return y + TH_H;
 }
 
-function drawRows(ctx, rule, L, y, P, fontsReady, V) {
+function drawRows(ctx, rule, L, y, P, fontsReady, V, model) {
   const titleX = X0 + COL_TITLE;
   const starX = X1 - STARS_W;
-  const titleMax = starX - 36 - titleX;
+  const titleMax = (model.hideScore ? X1 : starX - 36) - titleX;
   let prevM = -1;
   L.rows.forEach((f, i) => {
     if (L.groupByMonth) {
@@ -128,11 +128,13 @@ function drawRows(ctx, rule, L, y, P, fontsReady, V) {
     text.drawTabular(ctx, f.md, X0 + COL_DATE, mid);
     ctx.fillStyle = P.ink;
     ctx.font = P.f(500 + P.fw, 26);
-    const title = text.ellipsis(f.title || V.untitled, titleMax, s => ctx.measureText(s).width);
-    ctx.fillText(title, titleX, mid);
+    const title = model.hideTitle ? '' : text.ellipsis(f.title || V.untitled, titleMax, s => ctx.measureText(s).width);
+    if (title) ctx.fillText(title, titleX, mid);
     const end = titleX + ctx.measureText(title).width + 14;
-    kit.dashed(rule, end, mid + 2, f.rating > 0 ? starX - 14 : X1, mid + 2, 1.5, P.faint, 1.5, 6);
-    if (f.rating > 0) kit.stars(ctx, starX, mid - STAR / 2, f.rating, STAR, STAR_GAP, P.accent, P.faint);
+    const showStars = !model.hideScore && f.rating > 0;
+    const stop = showStars ? starX - 14 : X1;
+    if (end < stop) kit.dashed(rule, end, mid + 2, stop, mid + 2, 1.5, P.faint, 1.5, 6);
+    if (showStars) kit.stars(ctx, starX, mid - STAR / 2, f.rating, STAR, STAR_GAP, P.accent, P.faint);
     y += L.rowH;
   });
   if (L.more > 0) {
@@ -203,13 +205,13 @@ function draw(ctx, model, covers, env) {
     : drawTitleBlock(pen, X0, X1, y + PROJECTOR_MID, title, model.spanText, P, fontsReady);
   // 虚线太细，经不起油墨处理：直接画在底层 ctx，不进离屏层
   y = dashAt(ctx, y + HEAD_H, P);
-  y = dashAt(ctx, drawTableHead(pen, y, P, V), P);
-  y = dashAt(ctx, drawRows(pen, ctx, L, y, P, fontsReady, V), P);
+  y = dashAt(ctx, drawTableHead(pen, y, P, V, model), P);
+  y = dashAt(ctx, drawRows(pen, ctx, L, y, P, fontsReady, V, model), P);
   y = dashAt(ctx, drawTotal(pen, model, y, P, fontsReady, V), P) + CODE_GAP;
   drawCode(pen, model, y, P, fontsReady);
   // 署名：条码下面
   pen.textBaseline = 'alphabetic';
-  kit.watermark(pen, W / 2, y + 136, 1, e.inked ? P.soft : P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
+  if (!model.hideWatermark) kit.watermark(pen, W / 2, y + 136, 1, e.inked ? P.soft : P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
   if (layer) {
     // 大字晕得开，小字只能轻压，不然笔画糊成一团；浅字压在深底上显粗，阈值抬一点；抬过 0.25 细横线（片名「一一」）就断了
     const small = { radius: 1, strength: 0.16, threshold: P.deep ? 0.24 : 0.2 };

@@ -182,6 +182,18 @@ page {
 }
 .douban-switch.is-on .douban-knob { transform: translateX(32rpx); }
 .douban-label { font-size: 25rpx; color: #8C8474; }
+.display-row .douban-row { padding: 16rpx 0; margin-right: 28rpx; font-size: 25rpx; gap: 10rpx; }
+.display-row .douban-row:last-child { margin-right: 0; }
+.pro-badge {
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(135deg, #F3D79E, #CFA356);
+  color: #1A1610;
+  font-size: 16rpx;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.5rpx;
+}
 
 /* 背景色卡：色点(渐变) + 名称，对齐豆瓣 TOP250 海报页 */
 .theme-row {

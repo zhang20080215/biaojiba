@@ -99,6 +99,36 @@ function fakeSdk() {
   return sdk;
 }
 
+test('年度最佳每次完播才保存，取消、无广告和连点不能放行，Pro 免广告', async () => {
+  const sdk = fakeSdk();
+  const page = { route: 'pages/genericList/share/share', _requireRewardedSave: true,
+    data: { userInfo: { _openid: 'annual_test' } }, setData(p) { Object.assign(this.data, p); } };
+  const s = sandbox({ sdk, pages: [page] });
+  const gate = s.load('utils/rewardedSaveGate.js');
+  const cfg = s.load('utils/adConfig.js');
+  const unit = cfg.getAdUnitId('save_image_rewarded');
+  cfg.getGrayPercentage = () => 0;
+  gate.syncHint(page, '');
+  assert.equal(page.data.needRewardedAd, true);
+  for (const ended of [true, false, true]) {
+    const before = sdk.shows;
+    const grant = gate.ensureGrant(page);
+    assert.equal(await gate.ensureGrant(page), false);
+    for (let i = 0; i < 100 && sdk.shows === before; i++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(sdk.shows, before + 1);
+    sdk.ad(unit).close({ isEnded: ended });
+    assert.equal(await grant, ended);
+  }
+  sdk.mode = 'nofill';
+  assert.equal(await gate.ensureGrant(page), false);
+  assert.match(s.toasts.at(-1), /请稍后重试/);
+  const before = sdk.shows;
+  cfg.isAdFree = () => true;
+  assert.equal(await gate.ensureGrant(page), true);
+  assert.equal(page.data.needRewardedAd, false);
+  assert.equal(sdk.shows, before);
+});
+
 test('showForReward only reports watched when the video reached the end', async () => {
   const sdk = fakeSdk(); const page = { route: 'pages/category/category' };
   const s = sandbox({ sdk, pages: [page] });

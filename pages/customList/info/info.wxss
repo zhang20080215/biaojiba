@@ -11,6 +11,40 @@
   font-weight: 600;
   color: var(--cl-ink);
 }
+.in-movie-title {
+  margin-bottom: 28rpx;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--cl-ink);
+  word-break: break-all;
+}
+.in-note-card {
+  padding: 32rpx;
+  border: 1rpx solid #E8E1D5;
+  border-radius: 18rpx;
+  box-shadow: none;
+}
+.in-note-card .in-movie-title {
+  padding-bottom: 24rpx;
+  border-bottom: 1rpx solid #E8E1D5;
+}
+.in-textarea.in-note-textarea {
+  height: 260rpx;
+  line-height: 1.65;
+}
+.in-textarea.in-review-textarea {
+  height: 200rpx;
+  line-height: 1.65;
+}
+.in-rating-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.in-rating-value {
+  font-weight: 600;
+  color: var(--cl-brand);
+}
 .in-label-gap {
   margin-top: 36rpx;
 }
@@ -52,3 +86,70 @@
 .in-submit {
   flex: 1;
 }
+
+.annual-page .in-card {
+  padding: 28rpx 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.annual-page .in-movie-title {
+  font-size: 34rpx;
+  font-weight: 400;
+  letter-spacing: 2rpx;
+  border-bottom-color: var(--rule);
+}
+.annual-page .in-label,
+.annual-page .in-rating-value {
+  color: var(--accent);
+  font-size: 25rpx;
+  font-weight: 400;
+}
+.annual-page .in-input,
+.annual-page .in-textarea {
+  background: rgba(255,255,255,.76);
+  border: 1rpx solid var(--rule);
+  border-radius: 10rpx;
+  font-size: 27rpx;
+  color: var(--ink);
+}
+.annual-page .in-placeholder { color: #7B8E9F; }
+.annual-page .in-count { margin-top: 8rpx; }
+.annual-page .in-label-gap { margin-top: 20rpx; }
+
+.in-award-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--accent);
+  font-size: 25rpx;
+  padding: 10rpx 0;
+}
+.in-awards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 16rpx;
+}
+.in-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.in-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14rpx;
+  font-size: 24rpx;
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: 10rpx;
+  word-break: break-word;
+}
+.in-choice.chosen { background: var(--accent); color: #FFF; }
+.in-choice.chosen .award-wheat { filter: brightness(1.65); }
+.in-choice.taken .award-wheat { opacity: .48; }
+.in-choice.taken { color: #87929A; background: #EDF0F2; }
+.in-help { margin: 18rpx 0 28rpx; font-size: 22rpx; }

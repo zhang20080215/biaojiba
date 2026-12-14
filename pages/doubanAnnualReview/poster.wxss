@@ -151,6 +151,25 @@ page {
   box-sizing: border-box;
 }
 .palette-active { border-color: var(--gold); background: var(--gold-soft); color: var(--ink); font-weight: 700; }
+.card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 54rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid var(--line);
+  background: #101013;
+  color: var(--muted);
+  font-size: 22rpx;
+  box-sizing: border-box;
+}
+.card-active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 700;
+}
 .palette-swatch {
   width: 22rpx;
   height: 22rpx;
@@ -191,6 +210,24 @@ page {
 }
 .save-note-link { color: var(--gold); }
 .compact-toggle { margin-top: 2rpx; background: #101013; }
+.display-switches {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24rpx;
+}
+.display-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 6rpx 0;
+}
+.display-name {
+  font-size: 23rpx;
+  color: var(--ink);
+}
 .title-input-wrap {
   flex: 1;
   min-width: 0;
@@ -295,6 +332,30 @@ page {
 .poster-status { display: block; margin-top: 14rpx; font-size: 25rpx; color: var(--muted); }
 
 .studio-actions { margin-top: 22rpx; }
+.action-split {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+.action-split .split-btn {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 16rpx;
+  font-size: 26rpx;
+  white-space: nowrap;
+}
+.action-split .split-btn-wide {
+  flex: 1.45;
+}
+.share-btn {
+  border-color: var(--line);
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 78rpx;
+  font-size: 25rpx;
+}
 .primary-button, .secondary-button {
   display: block;
   width: 100%;

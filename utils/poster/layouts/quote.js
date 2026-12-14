@@ -107,7 +107,7 @@ function draw(ctx, model, covers, env) {
   const serialW = model.serial ? 260 : 0;
   const tx = X0 + COVER_W + 32, tw = X1 - tx - serialW - 20;
   const measureAt = size => { ctx.font = T.cn(900, size); return s => ctx.measureText(s).width + 2 * Math.max(0, Array.from(s).length - 1); };
-  const fit = text.fitTitle(f.title || vocabOf(model.vocab).untitled, tw, [48, 40, 34], measureAt);
+  const fit = text.fitTitle(f.hideTitle ? '' : f.title || vocabOf(model.vocab).untitled, tw, [48, 40, 34], measureAt);
   ctx.fillStyle = ink.ink;
   ctx.font = T.cn(900, fit.size);
   text.drawSpaced(ctx, text.ellipsis(fit.lines[0], tw, measureAt(fit.size)), tx, ROW_Y + 34, 2, 'left');
@@ -115,9 +115,9 @@ function draw(ctx, model, covers, env) {
   if (meta) {
     ctx.fillStyle = ink.ink2;
     ctx.font = T.cn(400, 24);
-    ctx.fillText(text.ellipsis(meta, tw, s => ctx.measureText(s).width), tx, ROW_Y + 34 + 30 + 20);
+    ctx.fillText(text.ellipsis(meta, tw, s => ctx.measureText(s).width), tx, ROW_Y + (f.hideTitle && f.rating ? 58 : 84));
   }
-  if (f.rating > 0) kit.stars(ctx, tx, ROW_Y + 134, f.rating, 32, 6, COLOR.acc, mode === 'light' ? COLOR.starOff : 'rgba(255,255,255,0.25)');
+  if (f.rating > 0) kit.stars(ctx, tx, ROW_Y + (f.hideTitle ? 98 : 134), f.rating, 32, 6, COLOR.acc, mode === 'light' ? COLOR.starOff : 'rgba(255,255,255,0.25)');
 
   if (model.serial) {
     ctx.fillStyle = ink.ink;
@@ -130,7 +130,7 @@ function draw(ctx, model, covers, env) {
 
   // 5. 署名
   ctx.textBaseline = 'alphabetic';
-  kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
+  if (!model.hideWatermark) kit.watermark(ctx, W / 2, H - 52, 1, ink.wm);
 }
 
 module.exports = { supports, supportsModel, measure, draw, clausesOf, stages: true };

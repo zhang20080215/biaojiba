@@ -2,12 +2,12 @@
 // 清单本身由云函数 customList 存取（集合 custom_lists），展示与标记复用通用榜单页：
 //   影单 → pages/genericList/list/list?theme=customMovie&listId=xxx
 //   书单 → pages/genericBookList/list/list?theme=customBook&listId=xxx
+const { AWARDS, awardIdsOf, annualHeading, annualAwards, setAnnualNavigation } = require('../../utils/annualView.js');
 const catalog = require('../../utils/themeCatalog.js');
-
-const MAX_ITEMS = 200;
-// 名称 / 说明语长度上限，与云函数 customList 的 TITLE_MAX / DESC_MAX 一致
-const TITLE_MAX = 20;
-const DESC_MAX = 40;
+const {
+  MAX_ITEMS, TITLE_MAX, DESC_MAX, NOTE_TITLE_MAX, NOTE_DESC_MAX, NOTE_REVIEW_MAX,
+  normalizeNoteRating, callLocalAnnualList,
+} = require('../../utils/localAnnualList.js');
 
 const TYPE_META = {
   movie: {
@@ -27,6 +27,10 @@ const TYPE_META = {
 };
 
 async function callList(action, data) {
+  if (action !== 'mine') {
+    const local = await callLocalAnnualList(action, data);
+    if (local) return local;
+  }
   const res = await wx.cloud.callFunction({ name: 'customList', data: { action, ...(data || {}) } });
   const result = res && res.result;
   if (!result || !result.success) {
@@ -34,41 +38,53 @@ async function callList(action, data) {
     err.code = result && result.code;
     throw err;
   }
+  if (action === 'mine') {
+    const local = await callLocalAnnualList(action);
+    if (local) return { ...result, lists: [local, ...(result.lists || [])] };
+  }
   return result;
 }
 
 function listUrl(list) {
   const meta = TYPE_META[list.type];
-  return `${meta.listPage}?theme=${meta.theme}&listId=${list._id}&title=${encodeURIComponent(list.title || '')}`;
+  const annual = list.type === 'movie' && list.format === 'annual';
+  const page = annual ? '/pages/genericList/annual/annual' : meta.listPage;
+  return `${page}?theme=${meta.theme}&listId=${list._id}&title=${encodeURIComponent(list.title || '')}${annual ? '&format=annual' : ''}`;
 }
 
-// 入口卡：影单、书单各一张，没有就给「创建」。「我的」入口页和分类页「自定义」分区共用
+const CARD_META = [
+  { key: 'movie', type: 'movie', format: 'standard', label: '标准影单' },
+  { key: 'annual', type: 'movie', format: 'annual', label: '个人年度影单' },
+  { key: 'book', type: 'book', format: 'standard', label: '书单' },
+];
+
+// 独立入口共用。旧影单没有 format，按标准影单显示。
 function buildCards(lists, quota) {
-  return ['movie', 'book'].map(type => {
+  return CARD_META.map(({ key, type, format, label }) => {
     const meta = TYPE_META[type];
-    const mine = (lists || []).filter(l => l.type === type);
+    const mine = (lists || []).filter(l => l.type === type && (l.format || 'standard') === format);
     return {
-      type,
+      key, type, format, label,
       noun: meta.noun,
       unit: meta.unit,
       item: meta.item,
       brand: meta.brand,
       soft: meta.soft,
       list: mine[0] || null,
-      canCreate: mine.length < ((quota && quota[type]) || 1),
+      canCreate: mine.length < ((quota && quota[key]) || 1),
     };
   });
 }
 
 // 创建 / 修改「名称 + 说明语」都走表单页 info（showModal 只能放一个输入框）
-function promptCreate(type) {
+function promptCreate(type, format) {
   if (!TYPE_META[type]) return;
-  wx.navigateTo({ url: `/pages/customList/info/info?type=${type}` });
+  wx.navigateTo({ url: `/pages/customList/info/info?type=${type}${format === 'annual' ? '&format=annual' : ''}` });
 }
 
 function infoUrl(list) {
   const q = v => encodeURIComponent(v || '');
-  return `/pages/customList/info/info?listId=${list._id}&type=${list.type}&title=${q(list.title)}&description=${q(list.description)}`;
+  return `/pages/customList/info/info?listId=${list._id}&type=${list.type}&title=${q(list.title)}&description=${q(list.description)}${list.format === 'annual' ? '&format=annual' : ''}`;
 }
 
 // 编辑过清单后，通知已打开的列表页 onShow 时重拉（按 listId 各记一份，影单书单互不覆盖；
@@ -145,4 +161,26 @@ function snapshotFromSearch(c, type) {
     : { ...base, director: c.director || '' };
 }
 
-module.exports = { MAX_ITEMS, TITLE_MAX, DESC_MAX, TYPE_META, callList, listUrl, buildCards, promptCreate, infoUrl, markDirty, subLine, rankingSources, snapshotFromRanking, snapshotFromSearch };
+function snapshotFromDaily(movie) {
+  const doubanId = String(movie.doubanId || '');
+  const douban = movie.platformRatings.find(rating => rating.label === '豆瓣');
+  return {
+    _id: doubanId ? `cm_${doubanId}` : `daily_${movie.date}_${movie.ts}`,
+    title: movie.title,
+    year: movie.year,
+    cover: movie.poster,
+    doubanId,
+    director: movie.director,
+    rating: (douban && Number(douban.value)) || 0,
+    noteRating: normalizeNoteRating(movie.rating),
+    noteReview: movie.note,
+    from: 'daily',
+  };
+}
+
+module.exports = {
+  MAX_ITEMS, TITLE_MAX, DESC_MAX, NOTE_TITLE_MAX, NOTE_DESC_MAX, NOTE_REVIEW_MAX, normalizeNoteRating,
+  AWARDS, awardIdsOf, annualHeading, annualAwards, setAnnualNavigation,
+  TYPE_META, callList, listUrl, buildCards, promptCreate, infoUrl, markDirty, subLine, rankingSources,
+  snapshotFromRanking, snapshotFromSearch, snapshotFromDaily,
+};

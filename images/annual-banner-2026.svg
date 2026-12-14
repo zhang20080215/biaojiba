@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="288" viewBox="0 0 336 144">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0D0D0F"/>
+      <stop offset=".55" stop-color="#17151A"/>
+      <stop offset="1" stop-color="#272018"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".88" cy=".22" r=".72">
+      <stop offset="0" stop-color="#DFC18A" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#DFC18A" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#0D0D0F" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F5E2B8"/>
+      <stop offset=".55" stop-color="#DFC18A"/>
+      <stop offset="1" stop-color="#B08A4F"/>
+    </linearGradient>
+    <linearGradient id="cardDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#232128"/>
+      <stop offset="1" stop-color="#131216"/>
+    </linearGradient>
+  </defs>
+  <rect width="336" height="144" fill="url(#bg)"/>
+  <rect width="336" height="144" fill="url(#glow)"/>
+  <!-- Subtle 35mm filmstrip sprockets on far right -->
+  <g fill="#DFC18A" opacity=".16">
+    <rect x="322" y="10" width="7" height="10" rx="1.5"/>
+    <rect x="322" y="28" width="7" height="10" rx="1.5"/>
+    <rect x="322" y="46" width="7" height="10" rx="1.5"/>
+    <rect x="322" y="64" width="7" height="10" rx="1.5"/>
+    <rect x="322" y="82" width="7" height="10" rx="1.5"/>
+    <rect x="322" y="100" width="7" height="10" rx="1.5"/>
+    <rect x="322" y="118" width="7" height="10" rx="1.5"/>
+  </g>
+  <!-- Soft golden light arc -->
+  <path d="M120 144 Q230 132 336 22 L336 74 Q235 138 158 144 Z" fill="#DFC18A" opacity=".08"/>
+  <!-- Back magazine page -->
+  <g transform="translate(216 24) rotate(-11 32 48)">
+    <rect width="64" height="92" rx="6" fill="#1C1A21" stroke="#DFC18A" stroke-opacity=".35" stroke-width="1.2"/>
+    <line x1="10" y1="18" x2="46" y2="18" stroke="#DFC18A" stroke-opacity=".45" stroke-width="1.4"/>
+    <line x1="10" y1="26" x2="36" y2="26" stroke="#F3EFE6" stroke-opacity=".28" stroke-width="1.2"/>
+    <rect x="10" y="36" width="44" height="32" rx="3" fill="#DFC18A" fill-opacity=".12"/>
+  </g>
+  <!-- Front editorial cover card -->
+  <g transform="translate(238 22) rotate(8 34 48)">
+    <rect x="3" y="4" width="68" height="96" rx="7" fill="#000" opacity=".42"/>
+    <rect width="68" height="96" rx="7" fill="url(#cardDark)" stroke="url(#foil)" stroke-width="1.6"/>
+    <!-- Crimson seal dot + header rule -->
+    <circle cx="14" cy="14" r="3.2" fill="#D1493A"/>
+    <line x1="22" y1="14" x2="56" y2="14" stroke="#DFC18A" stroke-opacity=".65" stroke-width="1.4"/>
+    <line x1="10" y1="22" x2="58" y2="22" stroke="#DFC18A" stroke-opacity=".28" stroke-width="1"/>
+    <!-- Gold 2026 emblem -->
+    <text x="34" y="47" text-anchor="middle" font-family="Georgia,serif" font-size="18" font-weight="700" fill="url(#foil)" letter-spacing="1">2026</text>
+    <!-- Mini bar chart motif -->
+    <g fill="#DFC18A" opacity=".78">
+      <rect x="14" y="69" width="5" height="10" rx="1.5" opacity=".45"/>
+      <rect x="22" y="63" width="5" height="16" rx="1.5" opacity=".65"/>
+      <rect x="30" y="56" width="5" height="23" rx="1.5" fill="#D1493A"/>
+      <rect x="38" y="61" width="5" height="18" rx="1.5" opacity=".75"/>
+      <rect x="46" y="66" width="5" height="13" rx="1.5" opacity=".55"/>
+    </g>
+    <line x1="12" y1="84" x2="56" y2="84" stroke="#F3EFE6" stroke-opacity=".22" stroke-width="1"/>
+  </g>
+  <!-- Tiny champagne sparkles -->
+  <path fill="#F5E2B8" opacity=".82" d="M204 28q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8m104 82q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7"/>
+  <circle cx="196" cy="108" r="1.5" fill="#DFC18A" opacity=".55"/>
+  <circle cx="222" cy="16" r="1.4" fill="#F5E2B8" opacity=".65"/>
+</svg>

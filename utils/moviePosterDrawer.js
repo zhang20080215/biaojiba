@@ -80,37 +80,41 @@ const MAX_MOVIES = 300;    // 绘制上限；分享页超出时按日期取前 3
 
 const HEAD_TOP = 72;       // 抬头上沿（设计稿 1080 宽的坐标，画的时候整体放大 s 倍）
 const FOOT_H = 92;         // 底部署名带
-const RICH_FROM = 150;     // 格宽（设计稿坐标）够这么多才写「片名 + 日期 + 星级」
-const TITLE_FROM = 76;     // 够这么多才写片名，再窄就是纯封面墙
+const RICH_FROM = 150;     // 格宽（设计稿坐标）够这么多才写「片名 + 星级」
+const TITLE_FROM = 36;     // 够这么多才写片名，保证 200 部以内打开「片名」开关时均可见
 
 // ============ 布局：三种模式（画布始终 3:4）============
 //   n === 1        cover —— 海报满幅做背景 + 蒙版 + 悬浮文字（同「全网评分查询」详情）
 //   n === 2 / 3    rows  —— 纵向排列：海报在左、文案在右
 //   n >= 4         grid  —— 试每种列数，取封面最大的；差不多大时选最后一行空位少的（排满最整齐）
-function tileTitleSize(w, s) { return Math.round(clamp(w * 0.115, 15 * s, 26 * s)); }
+function tileTitleSize(w, s) { return Math.round(clamp(w * 0.115, 10 * s, 26 * s)); }
 function tileMetaSize(w, s) { return Math.round(clamp(w * 0.09, 13 * s, 20 * s)); }
 
 // 格宽决定一格写什么；票高随宽度不是连续的，所以 gridGeometry 从大往小一格格试
-function tileOf(w, s) {
+function tileOf(w, s, opts) {
+  const hideTitle = !!(opts && opts.hideTitle);
+  const hideScore = !!(opts && opts.hideScore);
   const tier = w >= RICH_FROM * s ? 'rich' : w >= TITLE_FROM * s ? 'titled' : 'bare';
-  const titleH = Math.round(12 * s) + tileTitleSize(w, s);
-  const textH = tier === 'rich' ? titleH + Math.round(14 * s) + tileMetaSize(w, s) + Math.round(6 * s)
-    : tier === 'titled' ? titleH + Math.round(6 * s) : 0;
+  const titleH = hideTitle ? 0 : Math.round(12 * s) + tileTitleSize(w, s);
+  const starsH = tier === 'rich' && !hideScore ? Math.round(14 * s) + tileMetaSize(w, s) : 0;
+  const textH = tier === 'rich'
+    ? (titleH + starsH ? titleH + starsH + Math.round(6 * s) : 0)
+    : tier === 'titled' ? (titleH ? titleH + Math.round(6 * s) : 0) : 0;
   return { tier, textH, posterH: Math.round(w * 1.42), colGap: Math.round(Math.max(10 * s, w * 0.12)), rowGap: Math.round(Math.max(12 * s, w * 0.14)) };
 }
 
-function gridGeometry(n, s, areaW, areaH) {
+function gridGeometry(n, s, areaW, areaH, opts) {
   let best = null;
   for (let cols = 1; cols <= Math.min(n, 18); cols++) {
     const rows = Math.ceil(n / cols);
     const fits = v => {
-      const t = tileOf(v, s);
+      const t = tileOf(v, s, opts);
       return cols * v + (cols - 1) * t.colGap <= areaW && rows * (t.posterH + t.textH) + (rows - 1) * t.rowGap <= areaH;
     };
     let w = Math.round(areaW);
     while (w > 40 && !fits(w)) w--;
     const empty = cols * rows - n;
-    const t = tileOf(w, s);
+    const t = tileOf(w, s, opts);
     const gridW = cols * w + (cols - 1) * t.colGap;
     const tol = Math.min(6 * s, Math.max(2 * s, w * 0.04));
     const close = best && Math.abs(w - best.cellW) <= tol;
@@ -119,7 +123,7 @@ function gridGeometry(n, s, areaW, areaH) {
       best = { cols, rows, cellW: w, empty, gridW };
     }
   }
-  const t = tileOf(best.cellW, s);
+  const t = tileOf(best.cellW, s, opts);
   return Object.assign(best, t, {
     COLGAP: t.colGap, ROWGAP: t.rowGap,
     gridW: best.cols * best.cellW + (best.cols - 1) * t.colGap,
@@ -133,7 +137,7 @@ function modeFor(n) {
   return 'grid';
 }
 
-function computeLayout(count) {
+function computeLayout(count, opts) {
   const n = Math.max(1, count | 0);
   const mode = modeFor(n);
   const W = n >= WIDE_FROM ? POSTER_W_XL : POSTER_W;
@@ -157,7 +161,7 @@ function computeLayout(count) {
     return { mode, W, H, M, PAD, s, HEADER, FOOTER, innerW, areaTop, areaBottom, availH, cols: 1, rows: n, n, headX: PAD };
   }
 
-  const g = gridGeometry(n, s, innerW, availH);
+  const g = gridGeometry(n, s, innerW, availH, opts);
   // 抬头的左缘跟网格对齐；格子很少、网格比抬头窄太多时网格居中，抬头用固定边距
   const left = Math.round((W - g.gridW) / 2);
   const headX = left <= 200 * s ? left : Math.round(96 * s);
@@ -389,7 +393,12 @@ class MoviePosterDrawer {
     this.covers = coverNodes || {};
     const ctx = this.ctx;
     const d = data || {};
-    const movies = (d.movies || []).slice(0, MAX_MOVIES);
+    const hideScore = layout === 'rating' ? false : !!d.hideScore;
+    this.hideTitle = !!d.hideTitle;
+    this.hideWatermark = !!d.hideWatermark;
+    this.showCompactScore = layout === 'rating' ? false : d.hideScore === false;
+    const movies = (d.movies || []).slice(0, MAX_MOVIES).map(m => hideScore
+      ? { ...m, rating: 0, platformRatings: [] } : m);
     this.fontsReady = !!d.fontsReady;
     this.customTitle = String(d.customTitle || '').trim().slice(0, 20);
     this.periodLead = String(d.periodLead || '');   // 「2026年度」/「2026年6月」，有则长图标题不再从日期推
@@ -403,7 +412,7 @@ class MoviePosterDrawer {
       if (layout === 'rating') { this._drawSectionPoster(movies, computeRatingLayout(movies)); return; }
       if (layout === 'calendar') { this._drawCalendarPoster(movies, computeCalendarLayout(movies)); return; }
     }
-    const L = computeLayout(movies.length || 1);
+    const L = computeLayout(movies.length || 1, { hideTitle: this.hideTitle, hideScore });
 
     // cover 模式：海报即背景，独立走一套绘制（不画渐变底/头部/水印）
     if (L.mode === 'cover') {
@@ -503,7 +512,7 @@ class MoviePosterDrawer {
     // 4) 内容准备
     const watchDate = m.watchDateText || '';
     ctx.font = `800 ${titleSize}px sans-serif`;
-    const titleLines = this._wrapLines(m.title || this.V.untitled, tw, 2);
+    const titleLines = this.hideTitle ? [] : this._wrapLines(m.title || this.V.untitled, tw, 2);
     const dirText = String(m.byline || '');            // 署名行：电影「导演 xxx」/ 书「作者 xxx」
     const genres = (m.tags || []).slice(0, 4);         // 标签胶囊：电影类型 / 阅读进度
     const hasDG = !!(dirText || genres.length);        // 署名 + 标签（同一行）
@@ -781,7 +790,8 @@ class MoviePosterDrawer {
         const x = gridX + col * (L.cellW + L.gap);
         const y = top + L.secPad + row * (L.coverH + L.titleH + L.rowGap);
         this._drawShadowCover(m, x, y, L.cellW, L.coverH, Math.max(6, Math.round(L.cellW * 0.05)), s);
-        if (L.titled) {
+        if (sec.kind === 'month') this._compactScore(m, x, y, L.cellW, L.coverH);
+        if (L.titled && !this.hideTitle) {
           const fs = sectionTitleSize(L.cellW);
           ctx.font = P.f(500, fs);
           ctx.fillStyle = C.ink;
@@ -837,6 +847,7 @@ class MoviePosterDrawer {
       const pad = Math.round(5 * s);
       this._dayChip(x + pad, y + pad, String(d), s, 'left');
       if (list.length > 4) this._dayChip(x + L.cellW - pad, y + pad, `+${list.length - 4}`, s, 'right');
+      if (this.hideTitle) continue;
       const first = list[0].title || this.V.untitled;
       const label = list.length > 1 ? `${first} 等${list.length}${this.V.unit}` : first;
       ctx.font = P.f(500, Math.round(19 * s));
@@ -924,6 +935,7 @@ class MoviePosterDrawer {
         ctx.fillText(this.V.emoji, cx + cw / 2, cy + ch / 2);
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
+      this._compactScore(m, cx, cy, cw, ch);
     });
     ctx.restore();
     // 细描边
@@ -931,6 +943,24 @@ class MoviePosterDrawer {
     ctx.lineWidth = 2;
     ctx.strokeStyle = this._rgba(C.borderRgb, C.isDark ? 0.28 : 0.35);
     ctx.stroke();
+  }
+
+  // 月份分区、日历和窄网格没有独立的星级行。
+  _compactScore(m, x, y, w, h) {
+    if (!this.showCompactScore || !m.rating) return;
+    const ctx = this.ctx;
+    const size = Math.min(21, Math.floor(w * 0.25));
+    const label = '★ ' + m.rating;
+    ctx.save();
+    ctx.font = this.P.f(600, size);
+    const width = Math.min(w - 6, ctx.measureText(label).width + 12);
+    const top = y + h - size - 14;
+    kit.fillRoundRect(ctx, x + w - width - 3, top, width, size + 10, 6, 'rgba(0,0,0,0.68)');
+    ctx.fillStyle = '#FFE1A3';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + w - width / 2 - 3, top + size / 2 + 5, width - 6);
+    ctx.restore();
   }
 
   // 带阴影的圆角封面（长图版式共用）
@@ -944,7 +974,7 @@ class MoviePosterDrawer {
     ctx.fillStyle = C.ph2;
     ctx.fill();
     ctx.restore();
-    this._drawCover(this.covers[m.key], x, y, w, h, r, m.title);
+    this._drawCover(this.covers[m.key], x, y, w, h, r, this.hideTitle ? '' : m.title);
   }
 
   // ============ 2~3 部：纵向排列，海报左、文案右 ============
@@ -973,7 +1003,7 @@ class MoviePosterDrawer {
     // 先量出整块文字的高度，和封面上下居中
     const titleSize = Math.round(44 * s), titleLH = Math.round(56 * s);
     ctx.font = P.f(700, titleSize);
-    const titleLines = this._wrapLines(m.title || this.V.untitled, tw, 2);
+    const titleLines = this.hideTitle ? [] : this._wrapLines(m.title || this.V.untitled, tw, 2);
     const metaSize = Math.round(25 * s), rowGap = Math.round(20 * s);
     const meta = [mdOf(m.date), m.year].filter(Boolean).join(' · ');
     const hasStars = Number(m.rating) > 0;
@@ -1019,28 +1049,25 @@ class MoviePosterDrawer {
   _drawTile(x, y, L, m) {
     const ctx = this.ctx, C = this.C, P = this.P, s = L.s, w = L.cellW;
     this._drawShadowCover(m, x, y, w, L.posterH, Math.max(6, Math.round(w * 0.05)), s);
+    if (L.tier !== 'rich') this._compactScore(m, x, y, w, L.posterH);
     if (L.tier === 'bare') return;
 
     const size = tileTitleSize(w, s);
-    const titleY = y + L.posterH + Math.round(12 * s) + size;
+    const titleY = y + L.posterH + (this.hideTitle ? 0 : Math.round(12 * s) + size);
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.font = P.f(600, size);
     ctx.fillStyle = C.ink;
-    ctx.fillText(this._truncate(m.title || this.V.untitled, w), x + w / 2, titleY);
+    if (!this.hideTitle) ctx.fillText(this._truncate(m.title || this.V.untitled, w), x + w / 2, titleY);
     ctx.textAlign = 'left';
     if (L.tier !== 'rich') return;
 
     const meta = tileMetaSize(w, s);
     const mid = titleY + Math.round(14 * s) + meta / 2;
-    ctx.textBaseline = 'middle';
-    ctx.font = P.n(500, meta, this.fontsReady);
-    ctx.fillStyle = C.inkSoft;
-    text.drawTabular(ctx, mdOf(m.date), x, mid);
     if (Number(m.rating) > 0) {
-      const star = Math.round(clamp(w * 0.08, 12 * s, 20 * s)), gap = Math.max(1, Math.round(star * 0.16));
-      kit.stars(ctx, x + w - 5 * star - 4 * gap, mid - star / 2, Number(m.rating), star, gap, C.star, C.starEmpty);
+      const star = Math.round(clamp(w * 0.095, 12 * s, 20 * s)), gap = Math.max(1, Math.round(star * 0.16));
+      const starsW = 5 * star + 4 * gap;
+      kit.stars(ctx, x + (w - starsW) / 2, mid - star / 2, Number(m.rating), star, gap, C.star, C.starEmpty);
     }
-    ctx.textBaseline = 'alphabetic';
   }
 
   // 封面（object-fit: cover 进圆角矩形；无节点画占位）
@@ -1184,6 +1211,7 @@ class MoviePosterDrawer {
 
   // 署名水印（白字版，用于 cover 海报底部）
   _drawWatermarkWhite(cx, cy, s) {
+    if (this.hideWatermark) return;
     const ctx = this.ctx;
     const text = kit.WATERMARK;
     // 署名是次要信息：压低不透明度 + 减一档字重，并微微偏向品牌色（呼应 tint），
@@ -1208,6 +1236,7 @@ class MoviePosterDrawer {
   }
 
   _drawWatermark(cx, s) {
+    if (this.hideWatermark) return;
     const P = this.P;
     this.ctx.textBaseline = 'alphabetic';
     kit.watermark(this.ctx, cx, this.h - Math.round(44 * s), s, P.wm, P.accent, (w, size) => P.f(w, size));

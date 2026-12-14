@@ -5,7 +5,7 @@ Page({
   data: {
     loading: true,
     error: '',
-    cards: buildCards([], null),
+    cards: buildCards([], null).filter(c => c.format !== 'annual'),
     maxItems: MAX_ITEMS,
   },
 
@@ -16,27 +16,28 @@ Page({
   async load() {
     try {
       const res = await callList('mine');
-      this.setData({ loading: false, error: '', cards: buildCards(res.lists || [], res.quota) });
+      this.setData({ loading: false, error: '', cards: buildCards(res.lists || [], res.quota).filter(c => c.format !== 'annual') });
     } catch (e) {
       this.setData({ loading: false, error: e.message });
     }
   },
 
-  findCard(type) {
-    return this.data.cards.find(c => c.type === type);
+  findCard(key) {
+    return this.data.cards.find(c => c.key === key);
   },
 
   onOpen(e) {
-    const card = this.findCard(e.currentTarget.dataset.type);
+    const card = this.findCard(e.currentTarget.dataset.key);
     if (card && card.list) wx.navigateTo({ url: listUrl(card.list) });
   },
 
   onEdit(e) {
-    const card = this.findCard(e.currentTarget.dataset.type);
+    const card = this.findCard(e.currentTarget.dataset.key);
     if (card && card.list) wx.navigateTo({ url: `/pages/customList/edit/edit?listId=${card.list._id}` });
   },
 
   onCreate(e) {
-    promptCreate(e.currentTarget.dataset.type);
+    const card = this.findCard(e.currentTarget.dataset.key);
+    if (card && card.canCreate) promptCreate(card.type, card.format);
   },
 });

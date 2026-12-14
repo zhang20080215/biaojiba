@@ -574,6 +574,39 @@ test('cached covers are present in the very first rendered lists, and unchanged 
   assert.equal(patches.slice(before).filter(k => k.includes('themes')).length, 0, 'same covers do not trigger another render');
 });
 
+test('首页年度报告独立受控，个人年度影单按需打开或创建', async () => {
+  const requests = [];
+  let result = { success: true, lists: [{ _id: 'ordinary', type: 'movie', title: '周末' }] };
+  const f = fixture('home', { callFunction(req) {
+    if (req.name !== 'customList') return { result: { success: false } };
+    requests.push(req.data.action);
+    return { result };
+  } });
+  f.page.onLoad();
+  f.page.onShow();
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 0);
+  f.page.onOpenAnnualReport();
+  assert.equal(f.navigations.length, 0);
+  await Promise.all([f.page.onOpenAnnualList(), f.page.onOpenAnnualList()]);
+  assert.deepEqual(requests, ['mine']);
+  assert.deepEqual(f.navigations.map(n => n.url), ['/pages/customList/info/info?type=movie&format=annual']);
+  result.lists.push({ _id: 'annual1', type: 'movie', format: 'annual', title: '2026 光影' });
+  f.page.setData({ showAnnualBanner: true });
+  f.page.onOpenAnnualReport();
+  await f.page.onOpenAnnualList();
+  assert.equal(f.navigations[1].url, '/pages/doubanAnnualReview/index');
+  assert.equal(f.navigations[2].url, '/pages/genericList/annual/annual?theme=customMovie&listId=annual1&title=' + encodeURIComponent('2026 光影') + '&format=annual');
+  result = { success: false, error: '网络异常' };
+  await f.page.onOpenAnnualList();
+  assert.equal(f.navigations.length, 3, '读取失败不能误跳到创建页');
+  assert.match(f.toasts.at(-1), /重试/);
+  result = { success: true, lists: [] };
+  await f.page.onOpenAnnualList();
+  assert.equal(f.navigations.length, 4);
+  f.page.onUnload();
+});
+
 test('discover custom section loads own lists once and routes open, manage and create', async () => {
   const requests = []; let fail = true;
   const f = fixture('discover', {
@@ -591,13 +624,15 @@ test('discover custom section loads own lists once and routes open, manage and c
   assert.equal(requests.length, 2, 'concurrent reloads share one request');
   assert.equal(requests[1].action, 'mine');
   assert.equal(f.page.data.customState, 'ready');
+  assert.equal(f.page.data.customCards.map(c => c.key).join(','), 'movie,book');
   const [movie, book] = f.page.data.customCards;
   assert.equal(movie.list.title, '周末片单');
+  assert.equal(movie.label, '标准影单');
   assert.equal(book.list, null); assert.equal(book.canCreate, true);
-  const tap = type => ({ currentTarget: { dataset: { type } } });
+  const tap = key => ({ currentTarget: { dataset: { key } } });
   f.page.onCustomOpen(tap('movie')); f.page.onCustomEdit(tap('movie')); f.page.onCustomOpen(tap('book'));
   assert.deepEqual(f.navigations.map(n => n.url), ['/pages/genericList/list/list?theme=customMovie&listId=l1&title=' + encodeURIComponent('周末片单'), '/pages/customList/edit/edit?listId=l1']);
-  f.page.onCustomCreate(tap('book')); f.page.onCustomCreate(tap('movie'));
+  f.page.onCustomCreate(tap('book')); f.page.onCustomCreate(tap('annual')); f.page.onCustomCreate(tap('movie'));
   assert.equal(f.navigations[2].url, '/pages/customList/info/info?type=book', 'create goes to the name + description form; an existing list cannot be created again');
   assert.equal(f.navigations.length, 3);
   // 回到分类页时静默刷新：失败不清掉已有卡片

@@ -1,9 +1,16 @@
-<view class="cl-page ad-page" style="--cl-brand:{{meta.brand}};--cl-soft:{{meta.soft}}">
+<import src="../../../templates/annualAward.wxml" />
+<view class="cl-page ad-page {{annualList ? 'annual-page' : ''}}" style="--cl-brand:var(--accent, {{meta.brand}});--cl-soft:var(--wash, {{meta.soft}})">
   <view class="ad-sticky">
+    <view wx:if="{{awardName}}" class="ad-award-target">
+      <view class="ad-award-name"><template is="annualAward" data="{{name:awardName}}" /></view>
+      <text wx:if="{{replacingTitle}}" class="cl-muted">当前电影 · {{replacingTitle}}</text>
+    </view>
     <view class="ad-tabs">
+      <view wx:if="{{awardId && existingItems.length}}" class="ad-tab {{tab === 'existing' ? 'active' : ''}}" data-tab="existing" bindtap="onTab">已选电影</view>
       <view class="ad-tab {{tab === 'rank' ? 'active' : ''}}" data-tab="rank" bindtap="onTab">从榜单挑</view>
+      <view wx:if="{{localList}}" class="ad-tab {{tab === 'daily' ? 'active' : ''}}" data-tab="daily" bindtap="onTab">每日电影</view>
       <view class="ad-tab {{tab === 'search' ? 'active' : ''}}" data-tab="search" bindtap="onTab">搜索{{meta.verb}}</view>
-      <view wx:if="{{type === 'movie'}}" class="ad-tab {{tab === 'doulist' ? 'active' : ''}}" data-tab="doulist" bindtap="onTab">豆列导入</view>
+      <view wx:if="{{type === 'movie' && !localList}}" class="ad-tab {{tab === 'doulist' ? 'active' : ''}}" data-tab="doulist" bindtap="onTab">豆列导入</view>
     </view>
 
     <block wx:if="{{tab === 'rank'}}">
@@ -12,9 +19,15 @@
       </scroll-view>
       <view class="ad-filter-row">
         <input class="ad-input" placeholder="在当前榜单里筛选{{meta.verb}}" value="{{rankFilter}}" bindinput="onRankFilter" confirm-type="search" />
-        <text class="ad-link" bindtap="onSelectAllVisible" wx:if="{{rankItems.length}}">全选</text>
+        <text class="ad-link" bindtap="onSelectAllVisible" wx:if="{{rankItems.length && !awardId}}">全选</text>
       </view>
     </block>
+
+    <text wx:elif="{{tab === 'existing'}}" class="cl-muted">同一部电影可获多个奖项，共用评分和文案</text>
+    <view wx:elif="{{tab === 'daily'}}" class="ad-filter-row">
+      <input class="ad-input" placeholder="搜索片名或观影日期" value="{{dailyFilter}}" bindinput="onDailyFilter" confirm-type="search" />
+      <text class="ad-link" bindtap="onSelectAllVisible" wx:if="{{dailyItems.length && !awardId}}">全选</text>
+    </view>
 
     <view wx:elif="{{tab === 'search'}}" class="ad-filter-row">
       <input class="ad-input" placeholder="输入{{meta.verb}}，搜索豆瓣" value="{{keyword}}" bindinput="onKeywordInput" bindconfirm="onSearch" confirm-type="search" focus="{{tab === 'search'}}" />
@@ -30,16 +43,18 @@
     </view>
   </view>
 
-  <!-- 榜单勾选 -->
-  <block wx:if="{{tab === 'rank'}}">
-    <view wx:if="{{rankLoading}}" class="cl-empty">正在读取榜单…</view>
-    <view wx:elif="{{!rankItems.length}}" class="cl-empty">{{rankFilter ? '没有匹配的条目' : '这个榜单暂无数据'}}</view>
-    <view wx:for="{{rankItems}}" wx:key="_id" class="cl-row" data-id="{{item._id}}" bindtap="onRankToggle">
+  <!-- 榜单 / 每日电影勾选 -->
+  <block wx:if="{{tab === 'rank' || tab === 'daily' || tab === 'existing'}}">
+    <view wx:if="{{tab === 'daily' && dailyError}}" class="cl-empty">{{dailyError}}<view><text class="cl-retry" bindtap="loadDailyMovies">重新加载</text></view></view>
+    <view wx:elif="{{tab === 'daily' ? dailyLoading : tab === 'rank' && rankLoading}}" class="cl-empty">{{tab === 'daily' ? '正在读取每日电影…' : '正在读取榜单…'}}</view>
+    <view wx:elif="{{tab === 'daily' ? !dailyItems.length : tab === 'rank' && !rankItems.length}}" class="cl-empty">{{tab === 'daily' ? (dailyFilter ? '没有匹配的记录' : '还没有每日电影记录') : (rankFilter ? '没有匹配的条目' : '这个榜单暂无数据')}}</view>
+    <view wx:for="{{tab === 'existing' ? existingItems : tab === 'daily' ? dailyItems : rankItems}}" wx:key="_id" class="cl-row" data-id="{{item._id}}" bindtap="onPickToggle">
       <view class="cl-check {{item.added ? 'off' : selectedMap[item._id] ? 'on' : ''}}">{{item.added || selectedMap[item._id] ? '✓' : ''}}</view>
       <image class="cl-row-cover" src="{{item.thumb}}" mode="aspectFill" lazy-load />
       <view class="cl-row-body">
-        <text class="cl-row-title">{{item.rank}}. {{item.title}}</text>
-        <text class="cl-row-sub">{{item.added ? '已在清单' : item.sub}}</text>
+        <text class="cl-row-title">{{tab !== 'rank' ? item.title : item.rank + '. ' + item.title}}</text>
+        <text class="cl-row-sub">{{item.awardHint || (item.added ? '已在清单' : item.sub)}}</text>
+        <text wx:if="{{tab === 'daily' && item.reviewPreview && !item.added}}" class="cl-row-sub">{{item.reviewPreview}}</text>
       </view>
     </view>
   </block>
@@ -53,10 +68,10 @@
       <image class="cl-row-cover" src="{{item.thumb}}" mode="aspectFill" lazy-load referrer-policy="no-referrer" />
       <view class="cl-row-body">
         <text class="cl-row-title">{{item.title}}</text>
-        <text class="cl-row-sub">{{item.sub}}</text>
+        <text class="cl-row-sub">{{item.awardHint || item.sub}}</text>
       </view>
-      <view wx:if="{{item.added}}" class="cl-row-action done">已加入</view>
-      <view wx:else class="cl-row-action" data-id="{{item.doubanId}}" bindtap="onAddSearchItem">{{addingId === item.doubanId ? '加入中' : '+ 加入'}}</view>
+      <view wx:if="{{item.added}}" class="cl-row-action done">{{awardId ? '已选' : '已加入'}}</view>
+      <view wx:else class="cl-row-action" data-id="{{item.doubanId}}" bindtap="onAddSearchItem">{{addingId === item.doubanId ? '保存中' : awardId ? '选这部' : '+ 加入'}}</view>
     </view>
   </block>
 
@@ -117,7 +132,7 @@
   </block>
 
   <view class="cl-bottom">
-    <text class="cl-bottom-info">清单 {{count}} / {{maxItems}}，还能加 {{room}} {{meta.unit}}</text>
-    <view wx:if="{{tab === 'rank'}}" class="cl-btn {{selectedCount ? '' : 'cl-btn-disabled'}}" bindtap="onAddSelected">加入{{selectedCount ? '（' + selectedCount + '）' : ''}}</view>
+    <text class="cl-bottom-info">{{awardId ? '选择一部电影' : '清单 ' + count + ' / ' + maxItems + '，还能加 ' + room + ' ' + meta.unit}}</text>
+    <view wx:if="{{tab === 'rank' || tab === 'daily' || tab === 'existing'}}" class="cl-btn {{selectedCount ? '' : 'cl-btn-disabled'}}" bindtap="onAddSelected">{{awardId ? '确认选择' : '加入' + (selectedCount ? '（' + selectedCount + '）' : '')}}</view>
   </view>
 </view>

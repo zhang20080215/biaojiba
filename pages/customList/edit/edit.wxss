@@ -54,6 +54,7 @@
   border-radius: 999rpx;
   background: var(--cl-brand);
 }
+
 .ed-add {
   display: flex;
   gap: 20rpx;
@@ -205,3 +206,135 @@
   font-size: 26rpx;
   color: #C7361A;
 }
+
+.annual-page .ed-review {
+  color: var(--body);
+  margin: 8rpx 0 0 -1em;
+  padding-left: 1em;
+  text-indent: -1em;
+  line-height: 1.6;
+}
+.annual-page .ed-head {
+  padding: 30rpx 0 34rpx;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 1rpx solid var(--rule);
+}
+.annual-page .ed-rename { padding: 10rpx 0; }
+.annual-page .ed-desc {
+  color: var(--muted);
+  font-size: 24rpx;
+  line-height: 1.65;
+  word-break: break-word;
+}
+.annual-page .ed-count-row { margin-top: 26rpx; }
+.annual-page .ed-progress { height: 5rpx; background: var(--rule); }
+.annual-page .ed-progress view { background: #7996B0; }
+
+/* 本机影单按奖项排列，空项仅保留名称和选片入口。 */
+.ed-award {
+  display: flex;
+  gap: 26rpx;
+  padding: 30rpx 0 20rpx;
+  border-bottom: 1rpx solid var(--rule);
+}
+.ed-award-cover {
+  flex: 0 0 auto;
+  width: 136rpx;
+  height: 194rpx;
+  border-radius: 6rpx;
+  background: var(--wash);
+  align-self: center;
+}
+.ed-award-heading,
+.ed-award-film,
+.ed-award-actions {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+.ed-award-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  line-height: 1.45;
+  color: var(--muted);
+  word-break: break-word;
+}
+.ed-sort-row .ed-award-name { flex: none; }
+.ed-sort-row .award-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-award-link {
+  flex: 0 0 auto;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: var(--accent);
+  padding: 14rpx 0;
+}
+.ed-award-heading .ed-award-link { margin: -14rpx 0; color: var(--muted); }
+.ed-award-film .cl-muted { flex-shrink: 0; font-size: 22rpx; }
+.ed-award-actions { gap: 40rpx; }
+.ed-award-heading .ed-award-more {
+  padding: 12rpx 16rpx;
+  margin: -18rpx -14rpx -18rpx 0;
+  font-size: 34rpx;
+}
+.ed-award .cl-row-sub {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-word;
+}
+.ed-award-empty {
+  padding: 24rpx 0;
+  align-items: center;
+}
+.ed-award-empty .ed-award-name { flex: 0 1 auto; color: var(--ink); font-size: 27rpx; }
+
+/* 云端年度影单仍使用可拖拽的等高条目。 */
+.annual-page .ed-share-title,
+.annual-page .ed-share-btn,
+.annual-page .ed-doulist-btn,
+.annual-page .ed-link,
+.annual-page .ed-select-all-txt {
+  font-size: 25rpx;
+  font-weight: 400;
+  border-color: var(--rule);
+  border-radius: 10rpx;
+}
+.annual-page .ed-doulist-btn,
+.annual-page .ed-row { background: transparent; }
+.annual-page .ed-row { gap: 12rpx; padding: 24rpx 0; }
+.annual-page .ed-row.is-drag-active { background: #F2F7FB; margin: 0; box-shadow: none; }
+.annual-page .ed-row .cl-row-cover { width: 76rpx; height: 108rpx; }
+.annual-page .ed-row .cl-row-action { background: transparent; padding: 16rpx 8rpx; }
+.annual-page .ed-index { width: 32rpx; text-align: left; }
+.annual-page .ed-toolbar { gap: 12rpx; margin-top: 26rpx; }
+.annual-page .ed-toolbar-actions { flex-shrink: 0; }
+.annual-page .ed-danger { color: #995851; font-size: 24rpx; padding: 15rpx 0; }
+.annual-page .ed-sort-tools {
+  margin: 0;
+  padding: 6rpx 0;
+  border-bottom: 1rpx solid var(--rule);
+}
+.ed-sort-tools .ed-link { padding: 20rpx 0 20rpx 12rpx; flex-shrink: 0; }
+.ed-sort-tools .cl-muted { font-size: 22rpx; }
+.annual-page .ed-sort-row {
+  height: 118rpx;
+  box-sizing: border-box;
+  padding: 0;
+  gap: 20rpx;
+}
+.ed-sort-thumb {
+  flex-shrink: 0;
+  width: 54rpx;
+  height: 78rpx;
+  border-radius: 4rpx;
+  background: var(--wash);
+}
+.ed-sort-blank { background: transparent; border: 1rpx dashed #B5C9D9; box-sizing: border-box; }
+.ed-sort-row .ed-drag-handle { height: 100%; padding: 0; width: 88rpx; color: var(--muted); }
+.ed-sort-row .ed-drag-bars { font-size: 30rpx; }
+.annual-page .ed-sort-row.is-drag-active { box-shadow: 0 10rpx 36rpx rgba(36,62,84,.12); }

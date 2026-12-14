@@ -1,3 +1,5 @@
+@import "./annual.wxss";
+
 /* Four root pages share the existing warm palette and theme preferences. */
 /* 强调色/浅底直接取全局主题（styles/theme.wxss 的 brand-accent / brand-tint），与豆瓣等内容页同一份，不再各自维护 */
 /* 底部 tab 是自定义组件（custom-tab-bar，position: fixed 浮在页面上），微信不会像原生 tabBar 那样把页面高度让出来，
@@ -140,15 +142,28 @@
 .hub-flagship-sub { display: block; margin-top: 8rpx; font-size: 22rpx; line-height: 1.45; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hub-flagship-cta { flex-shrink: 0; padding: 0 24rpx; height: 58rpx; line-height: 58rpx; border-radius: 999rpx; font-size: 24rpx; font-weight: 600; color: #FFFFFF; background: var(--hub-accent); }
 
-/* 12 月年度报告焕彩横条 */
-.hub-annual-banner { position: relative; overflow: hidden; margin-top: 16rpx; height: 144rpx; border-radius: 20rpx; background: #19182E; box-shadow: 0 8rpx 22rpx rgba(34, 24, 68, 0.20); }
-.hub-annual-bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
-.hub-annual-body { position: relative; z-index: 2; height: 100%; box-sizing: border-box; padding: 16rpx 26rpx; display: flex; flex-direction: column; justify-content: center; }
-.hub-annual-kicker { display: flex; align-items: center; gap: 10rpx; }
-.hub-annual-badge { flex-shrink: 0; font-size: 18rpx; font-weight: 700; line-height: 1.45; padding: 1rpx 12rpx; border-radius: 999rpx; color: #FFFFFF; background: linear-gradient(120deg, rgba(124, 92, 255, 0.88), rgba(244, 114, 182, 0.88)); border: 1rpx solid rgba(255, 255, 255, 0.28); }
-.hub-annual-cta { font-size: 19rpx; font-weight: 600; color: #FFF1C2; letter-spacing: 0.5rpx; }
-.hub-annual-title { margin-top: 6rpx; font-size: 28rpx; font-weight: 800; line-height: 1.25; color: #FFFFFF; letter-spacing: 0.5rpx; text-shadow: 0 2rpx 10rpx rgba(14, 12, 34, 0.45); white-space: nowrap; }
-.hub-annual-sub { margin-top: 5rpx; font-size: 18rpx; font-weight: 400; line-height: 1.25; color: rgba(246, 244, 255, 0.90); text-shadow: 0 1rpx 8rpx rgba(14, 12, 34, 0.65); white-space: nowrap; }
+/* 首页年度入口。报告未开放时，影单自然占满这一行。 */
+.hub-annual-row { display: flex; gap: 14rpx; margin-top: 16rpx; }
+.hub-annual-banner {
+  position: relative; overflow: hidden; flex: 1; min-width: 0; height: 144rpx; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; padding-left: 22rpx;
+  border-radius: 20rpx; color: #F3EFE6; background: #0D0D0F;
+  border: 1rpx solid rgba(223, 193, 138, 0.24);
+  box-shadow: 0 6rpx 16rpx rgba(13, 13, 15, 0.16);
+}
+.hub-annual-bg { position: absolute; right: 0; top: 0; width: 100%; height: 100%; }
+.hub-annual-list {
+  color: #182732; background: #FAFBFC;
+  border: 1rpx solid rgba(78, 105, 130, 0.18);
+  box-shadow: 0 6rpx 16rpx rgba(41, 71, 95, 0.08);
+}
+.hub-annual-list .hub-annual-bg { width: 336rpx; }
+.hub-annual-title, .hub-annual-sub { position: relative; line-height: 1.4; white-space: nowrap; text-shadow: 0 2rpx 8rpx rgba(13, 13, 15, 0.45); }
+.hub-annual-title { font-size: 27rpx; font-weight: 700; }
+.hub-annual-sub { margin-top: 9rpx; font-size: 21rpx; color: #DFC18A; }
+.hub-annual-list .hub-annual-title,
+.hub-annual-list .hub-annual-sub { text-shadow: none; }
+.hub-annual-list .hub-annual-sub { color: #57728A; }
 
 /* 影迷玩法紧凑三格：替代原三张整宽卡，省出首屏空间给主力榜单 */
 .hub-games-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14rpx; margin-top: 14rpx; }
@@ -272,6 +287,11 @@
 /* 分类页「自定义」分区：自建影单 / 书单卡（封面叠放 + 标题 + 条数，下方「管理」） */
 .hub-custom-intro { margin: 0 4rpx 4rpx; }
 .hub-custom-card { background: var(--bg-card); border: 1rpx solid var(--line-subtle); border-radius: 24rpx; overflow: hidden; }
+.hub-custom-card.annual-page { --hub-accent: var(--accent); --hub-soft: var(--wash); border-color: var(--rule); border-radius: 14rpx; }
+.annual-page .hub-custom-cover { border-radius: 6rpx; box-shadow: none; }
+.annual-page .hub-custom-kind { color: var(--muted); background: transparent; padding: 0; font-size: 22rpx; }
+.annual-page .hub-custom-text .hub-row-title { color: var(--ink); font-weight: 400; letter-spacing: 1rpx; }
+.annual-page .hub-custom-text .hub-muted { color: var(--muted); }
 .hub-custom-main { display: flex; align-items: center; gap: 24rpx; padding: 28rpx 24rpx; }
 .hub-custom-covers { display: flex; flex-shrink: 0; }
 .hub-custom-cover { width: 72rpx; height: 102rpx; border-radius: 10rpx; background: var(--hub-soft); box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, .08); flex-shrink: 0; }

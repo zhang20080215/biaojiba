@@ -1,5 +1,6 @@
 const toast = require('../../../utils/dailyToast.js');
 const rewardedSaveGate = require('../../../utils/rewardedSaveGate.js');
+const adConfig = require('../../../utils/adConfig.js');
 const MoviePosterDrawer = require('../../../utils/moviePosterDrawer.js');
 const CanvasHelper = require('../../../utils/canvasHelper.js');
 const { ensureCoverNodes } = require('../../../utils/posterCovers.js');
@@ -16,6 +17,7 @@ const { getNavMetrics, getWindowInfoCompat, formatDateCN, todayStr, flattenMovie
 //      和三套背景（对齐豆瓣 TOP250 海报页），这部分是上线已久的旧逻辑。
 const MODE_STORAGE_KEY = 'moviePosterMode';   // 'xhs'(小红书 3:4) | 'raw'(原始海报比例)
 const HIDE_RATINGS_KEY = 'moviePosterHideRatings';   // 单部海报是否隐藏全部平台评分（豆瓣/IMDb/烂番茄）
+const DISPLAY_KEY = 'moviePosterDisplay';
 const LAYOUT_STORAGE_KEY = 'moviePosterLayout';       // 范围版式：'whole' | 'month' | 'rating' | 'calendar'(仅月度)
 const LAYOUTS = ['whole', 'month', 'rating', 'calendar'];
 // 单部海报的版式（utils/poster 注册表：票根 / 杂志 / … / 经典）；经典 = 原来的封面海报，比例开关只对它生效
@@ -74,6 +76,10 @@ Page({
     posterMode: 'xhs',
     hasRatings: false,   // 单部电影是否有平台评分（决定是否显示开关）
     hideRatings: false,  // 单部电影是否隐藏全部平台评分
+    showFilmTitle: true,
+    showRating: true,
+    posterPro: false,
+    hideWatermark: false,
 
     // 范围海报
     rangeMode: 'month',  // 'year' | 'month'；每次进来都是月度，年度封面多、出图慢，要的人自己切
@@ -102,7 +108,51 @@ Page({
   _destroyed: false,
 
   safeSetData(obj) { if (!this._destroyed) this.setData(obj); },
-  onUnload() { this._destroyed = true; },
+  onUnload() {
+    this._destroyed = true;
+    adConfig.offAdFreeChange(this._onPosterProChange);
+  },
+
+  onShow() { this.syncPosterPro(); },
+
+  syncPosterPro() {
+    const posterPro = adConfig.isAdFree();
+    if (this._destroyed || posterPro === this.data.posterPro) return;
+    const hideWatermark = posterPro && !!this._preferNoWatermark;
+    const redraw = this.data.hideWatermark !== hideWatermark && this._rendered;
+    this.setData({ posterPro, hideWatermark });
+    if (redraw) {
+      this._previewTemp = '';
+      if (this.data.ready) {
+        this.setData({ ready: false });
+        this.generatePoster();
+      } else this._displayDirty = true;
+    }
+  },
+
+  onDisplayTap(e) {
+    const key = e.currentTarget.dataset.key;
+    if (!this.data.ready || this.data.isGenerating || !['showFilmTitle', 'showRating', 'hideWatermark'].includes(key)) return;
+    if (key === 'showRating' && !this._isSingle && this._style() === 'classic' && this.data.posterLayout === 'rating') return;
+    if (key === 'hideWatermark' && !adConfig.isAdFree()) {
+      wx.showModal({
+        title: 'Pro 会员专享',
+        content: '开通 Pro 会员即可去除海报底部水印，并享全站免广告权益。',
+        confirmText: '去开通 Pro',
+        cancelText: '暂不开通',
+        success: res => {
+          if (res.confirm) wx.navigateTo({ url: '/pages/vip/index?from=poster_watermark' });
+        }
+      });
+      return;
+    }
+    const value = !this.data[key];
+    if (key === 'hideWatermark') this._preferNoWatermark = value;
+    this.setData({ [key]: value, ready: false });
+    const { showRating, showFilmTitle } = this.data;
+    try { wx.setStorageSync(DISPLAY_KEY, { showRating, showFilmTitle, hideWatermark: this._preferNoWatermark }); } catch (_) {}
+    this.generatePoster();
+  },
 
   onLoad(options) {
     const nav = getNavMetrics();
@@ -113,14 +163,20 @@ Page({
     let posterMode = 'xhs';
     let posterLayout = 'whole';
     let hideRatings = false;
+    let display = {};
     try {
       const savedMode = wx.getStorageSync(MODE_STORAGE_KEY);
       if (savedMode === 'xhs' || savedMode === 'raw') posterMode = savedMode;
       const savedLayout = wx.getStorageSync(LAYOUT_STORAGE_KEY);
       if (LAYOUTS.indexOf(savedLayout) >= 0) posterLayout = savedLayout;
       hideRatings = !!wx.getStorageSync(HIDE_RATINGS_KEY);
+      display = wx.getStorageSync(DISPLAY_KEY) || {};
     } catch (e) {}
     this._hideRatings = hideRatings;
+    this._preferNoWatermark = display.hideWatermark === true;
+    this._onPosterProChange = () => this.syncPosterPro();
+    adConfig.onAdFreeChange(this._onPosterProChange);
+    const posterPro = adConfig.isAdFree();
     wx.setNavigationBarTitle({ title: '分享观影海报' });
 
     // 首屏只发一次 setData：canvas 是原生组件，其相邻 wx:if 文本节点若在首次渲染前
@@ -132,6 +188,10 @@ Page({
       posterMode,
       posterLayout,
       rangeMode: 'month',
+      showFilmTitle: display.showFilmTitle !== false,
+      showRating: display.showRating !== false,
+      posterPro,
+      hideWatermark: posterPro && this._preferNoWatermark,
       hideRatings
     };
 
@@ -501,7 +561,9 @@ Page({
       ensureFonts(),
       Promise.race([this._loadOrdinal(), new Promise(r => setTimeout(() => r(null), ORDINAL_WAIT))])
     ]);
-    const model = posterModel.fromDailySingle(this._singleEntry, { ordinal, hideRatings: this._hideRatings });
+    const model = posterModel.fromDailySingle(this._singleEntry, {
+      ordinal, hideRatings: this._hideRatings, ...this._displayOptions()
+    });
     const key = model.film.key;
     const tints = { [key]: await prepareTint(this._coverNodes[key]) };
     const layout = posterIndex.get(style);
@@ -513,12 +575,22 @@ Page({
     return { layout, model, env };
   },
 
+  _displayOptions() {
+    const lockScore = !this._isSingle && this._style() === 'classic' && this.data.posterLayout === 'rating';
+    return {
+      hideTitle: !this.data.showFilmTitle,
+      hideScore: lockScore ? false : !this.data.showRating,
+      hideWatermark: this.data.hideWatermark && adConfig.isAdFree()
+    };
+  },
+
   // 范围海报新版式的数据：这段时间的记录
   _rangeModel() {
     const { rangeMode, rangeYear, rangeMonth } = this.data;
     return posterModel.fromDailyRange(this._rangeRaw || [], {
       mode: rangeMode, year: rangeYear, month: rangeMonth,
       dedupe: dedupeMovies,
+      ...this._displayOptions(),
       customTitle: this.posterData ? this.posterData.customTitle : ''
     });
   },
@@ -583,6 +655,7 @@ Page({
   },
 
   async generatePoster() {
+    this._previewTemp = '';
     try {
       const canvas = await new Promise((resolve, reject) => {
         wx.createSelectorQuery().in(this).select('#movieCard').fields({ node: true, size: true }).exec(res => {
@@ -627,7 +700,7 @@ Page({
         next.layout.draw(ctx, next.model, this._coverNodes, next.env);
       } else {
         const drawer = new MoviePosterDrawer(canvas, ctx, this._canvasW, this._canvasH);
-        drawer.draw(this.posterData, this._coverNodes, this.data.receiptPalette, this._layout());
+        drawer.draw({ ...this.posterData, ...this._displayOptions() }, this._coverNodes, this.data.receiptPalette, this._layout());
       }
 
       await new Promise(resolve => {
@@ -636,6 +709,10 @@ Page({
       if (this._destroyed) return;
       const res = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
       if (this._destroyed) return;
+      if (this._displayDirty) {
+        this._displayDirty = false;
+        return this.generatePoster();
+      }
       this._previewTemp = res.tempFilePath;
       this.safeSetData({ ready: true });
       if (this._titleDirty) { this._titleDirty = false; this.onTitleCommit(); }
@@ -668,10 +745,13 @@ Page({
   },
 
   async saveImage() {
-    if (this.data.isGenerating || this.data.empty) return;
+    this.syncPosterPro();
+    if (this.data.isGenerating || this.data.empty || !this.data.ready) return;
     if (!this._previewTemp) { toast.show(this, '图片还没生成好'); return; }
+    const path = this._previewTemp;
     const hasGrant = await rewardedSaveGate.ensureGrant(this);
-    if (!hasGrant) return;
+    this.syncPosterPro();
+    if (!hasGrant || this._destroyed || !this.data.ready || path !== this._previewTemp) return;
     try {
       this.setData({ isGenerating: true });
       await wx.saveImageToPhotosAlbum({ filePath: this._previewTemp });
@@ -696,9 +776,9 @@ Page({
   onShareAppMessage() {
     const movies = (this.posterData && this.posterData.movies) || [];
     let title = '我的每日观影海报，来标记吧做同款';
-    if (this._isSingle && movies[0] && movies[0].title) {
+    if (this._isSingle && this.data.showFilmTitle && movies[0] && movies[0].title) {
       title = `刚看完《${movies[0].title}》，分享我的电影票根`;
-    } else if (movies.length > 0) {
+    } else if (!this._isSingle && movies.length > 0) {
       const period = this.data.rangeMode === 'year'
         ? `${this.data.rangeYear} 年`
         : `${this.data.rangeMonth} 月`;
@@ -713,7 +793,7 @@ Page({
 
   onShareTimeline() {
     const movies = (this.posterData && this.posterData.movies) || [];
-    const title = this._isSingle && movies[0] && movies[0].title
+    const title = this._isSingle && this.data.showFilmTitle && movies[0] && movies[0].title
       ? `刚看完《${movies[0].title}》，分享我的电影票根`
       : movies.length > 0
         ? `我记录了 ${movies.length} 部电影，来看看我的观影海报`

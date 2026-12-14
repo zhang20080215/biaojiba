@@ -196,6 +196,7 @@ Page({
             if (openid) {
                 this._memberCode = openid;
                 this.setData({ memberCodeShort: openid.slice(0, 6) + '…' + openid.slice(-6) });
+                this._syncVip();
             }
             if (vipEntryGate.isVisible(openid)) return;
             if (adConfig.isAdFree()) return;

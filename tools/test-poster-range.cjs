@@ -218,3 +218,65 @@ test('票夹：固定 3:4，放得下，张数越多票越小，3 部以内不�
   assert.ok(tickets.geometry(12, 1040).w > tickets.geometry(31, 1040).w);
   assert.deepStrictEqual(tickets.measure(), { width: 1080, height: 1440 });
 });
+
+test('票夹：全宽统一单行居中排版，隐藏评分时白底高度降低并重新调整行间距', () => {
+  [130, 220].forEach(w => {
+    const full = tickets.ticketParts(w);
+    const noTitle = tickets.ticketParts(w, { hideTitle: true });
+    const noScore = tickets.ticketParts(w, { hideScore: true });
+    const noBoth = tickets.ticketParts(w, { hideTitle: true, hideScore: true });
+    assert.strictEqual(noTitle.stub, full.stub, `宽 ${w} 片名与日期统一按单行高度`);
+    assert.ok(noScore.stub < full.stub, `宽 ${w} 隐藏评分后白底高度降低`);
+    assert.strictEqual(noBoth.stub, noScore.stub, `宽 ${w} 隐藏片名和评分后与仅隐藏评分同高`);
+  });
+
+  // 3:4 模式：6 张（3×2，宽度受限）隐藏片名和评分后，行间距重新拉宽且仍不溢出
+  const gFull6 = tickets.geometry(6, 1132);
+  const gCompact6 = tickets.geometry(6, 1132, { hideTitle: true, hideScore: true });
+  assert.ok(gCompact6.parts.h < gFull6.parts.h);
+  assert.ok(gCompact6.rowGap > gFull6.rowGap, `行间距应重新调整：${gCompact6.rowGap} > ${gFull6.rowGap}`);
+  assert.ok(gCompact6.gridH <= 1132);
+
+  // 长票夹模式：30 张隐藏片名与评分后，整体画布高度随之降低且 draw 不抛错
+  const mFull30 = yearModel(entries(30));
+  const mCompact30 = yearModel(entries(30), { hideTitle: true, hideScore: true });
+  assert.ok(tickets.measure(mCompact30).height < tickets.measure(mFull30).height, '长票夹总高应随白底和行间距降低');
+  [
+    { hideTitle: true, hideScore: false },
+    { hideTitle: false, hideScore: true },
+    { hideTitle: true, hideScore: true }
+  ].forEach(opts => {
+    assert.doesNotThrow(() => tickets.draw(fakeCtx(), monthModel(entries(6), opts), {}, { s: 1 }));
+    assert.doesNotThrow(() => tickets.draw(fakeCtx(), yearModel(entries(30), opts), {}, { s: 1 }));
+  });
+
+  // 配色名称统一 2 个字
+  statement.PALETTE_LIST.forEach(p => {
+    assert.strictEqual(Array.from(p.name).length, 2, `配色名应为 2 字：${p.name}`);
+  });
+});
+
+test('每日读书经典模式：名称与评分布局同每日电影，支持隐藏书名/评分/水印', () => {
+  const Movie = require(path.join(__dirname, '..', 'utils', 'moviePosterDrawer.js'));
+  const Book = require(path.join(__dirname, '..', 'utils', 'bookPosterDrawer.js'));
+  const runText = (Drawer, opts, layout) => {
+    const out = [];
+    const ctx = fakeCtx();
+    ctx.fillText = s => out.push(String(s));
+    const list = entries(12).map((e, i) => Object.assign(e, { key: `k${i}`, title: `作品${i}`, dateLabel: '10月1日', rating: 5 }));
+    const s = layout === 'whole' ? Drawer.computeSize(list.length) : Drawer.computeLayoutSize(layout, list);
+    new Drawer({}, ctx, s.width, s.height).draw(Object.assign({ movies: list, periodLead: '2026年10月', totalCount: list.length }, opts), {}, 'night', layout);
+    return out.join('|');
+  };
+
+  // 按月份经典版式：开启评分时，读书与电影一样渲染紧凑评分标签 ★ 5
+  const bookMonthShow = runText(Book, { hideTitle: false, hideScore: false, hideWatermark: false }, 'month');
+  const movieMonthShow = runText(Movie, { hideTitle: false, hideScore: false, hideWatermark: false }, 'month');
+  assert.ok(bookMonthShow.includes('★ 5') && movieMonthShow.includes('★ 5'), '经典按月份均渲染紧凑评分');
+  assert.ok(bookMonthShow.includes('作品0'));
+
+  // 隐藏书名与评分时：不再绘制书名和 ★ 5
+  const bookMonthHide = runText(Book, { hideTitle: true, hideScore: true, hideWatermark: true }, 'month');
+  assert.ok(!bookMonthHide.includes('作品0'), '隐藏书名后不再绘制书名');
+  assert.ok(!bookMonthHide.includes('★ 5'), '隐藏评分后不再绘制评分');
+});

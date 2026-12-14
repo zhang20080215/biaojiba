@@ -2,6 +2,7 @@
 
 const themeRegistry = require('./themeRegistry.js');
 const { trackThemeOpen } = require('./track.js');
+const { isLocalAnnualList, callLocalAnnualList } = require('./localAnnualList.js');
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 小时缓存有效期
 
@@ -102,11 +103,16 @@ function cloudFnForTheme(theme, queryOptions) {
  */
 async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions = {}, opts = {}) {
   if (!opts.silent) trackThemeOpen(theme); // 埋点：进入主题（含刷新会略多计，作热度/漏斗基数够用）
+  if (theme === 'customMovie' && isLocalAnnualList(queryOptions.listId)) {
+    const result = await callLocalAnnualList('get', { listId: queryOptions.listId });
+    return { movies: result.movies, marks: result.marks, meta: result.list };
+  }
   // 自建清单同一个 theme 下有很多份，缓存按 listId 分开存
   const cacheTheme = cacheKeyTheme(theme, queryOptions);
   const cached = forceRefresh ? null : readMovieCache(cacheTheme);
+  const isCustom = CUSTOM_LIST_THEMES.has(theme);
 
-  let meta = null; // 自建清单的元信息（标题/是否本人），只在全量拉取时有
+  let meta = null;
   let movies;
   let marks = [];
   let useFull = !cached;
@@ -120,6 +126,11 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
         data: { theme, openid, marksOnly: true, ...queryOptions }
       });
       const result = markRes && markRes.result;
+      // 自建清单即使命中条目缓存，也需从云端确认可见性和格式。
+      if (isCustom) {
+        meta = result && result.success ? result.list || null : null;
+        if (!meta) useFull = true;
+      }
       if (result) {
         if (result.marks) marks = result.marks;
         const serverVersion = result.listVersion != null ? result.listVersion : null;
@@ -130,6 +141,7 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
         }
       }
     } catch (e) {
+      if (isCustom) useFull = true;
       console.warn('刷新标记失败，使用空标记:', e);
     }
   }

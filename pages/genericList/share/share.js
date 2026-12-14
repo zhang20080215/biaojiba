@@ -1,6 +1,10 @@
 // pages/genericList/share/share.js —— 通用榜单海报生成页（?theme=xxx 决定主题）
 const CanvasHelper = require('../../../utils/canvasHelper.js');
 const DataLoader = require('../../../utils/dataLoader.js');
+const { readAnnualVisibility, toggleAnnualVisibility } = require('../../../utils/annualView.js');
+const annualMoviePoster = require('../../../utils/annualMoviePoster.js');
+const { loadAnnualPosterCovers } = require('../../../utils/annualPosterCovers.js');
+const { prepareAnnualCovers } = require('../../../utils/annualCoverFiles.js');
 var adConfig = require('../../../utils/adConfig');
 const rewardedSaveGate = require('../../../utils/rewardedSaveGate.js');
 const userStore = require('../../../utils/userStore.js');
@@ -16,6 +20,7 @@ const FIXED_CANVAS_HEIGHT = 1660;
 const COMPACT_CANVAS_WIDTH = 1080;
 const COMPACT_CANVAS_HEIGHT = 1440;
 const MAX_POSTER_CANVAS_HEIGHT = 4200;
+const HIDE_WATERMARK_KEY = 'annual_hide_watermark';
 const CARD_INNER_PADDING = 56;
 const CARD_TITLE_Y = 86;
 const CARD_STATS_Y = 138;
@@ -30,6 +35,24 @@ Page({
         markStatusMap: {},
         stats: { watched: 0, wish: 0, unwatched: 0 },
         shareType: 'text',
+        annualMovies: [],
+        annualDescription: '',
+        annualPage: 0,
+        annualPageCount: 1,
+        annualThemes: annualMoviePoster.THEMES,
+        annualTheme: annualMoviePoster.THEMES[0],
+        annualMode: 'cover',
+        annualPro: false,
+        annualHideWatermark: false,
+        annualShowFilmTitle: true,
+        annualVisibility: { rating: true, review: true },
+        annualFraming: false,
+        annualFocus: {},
+        annualDefaultFocus: annualMoviePoster.notes.DEFAULT_FOCUS,
+        annualPreviewPath: '',
+        annualRendering: false,
+        annualPreviewError: '',
+        annualMissingCovers: 0,
         textStyle: 'capsule',
         listGridRows: 50,
         canvasSize: { width: FIXED_CANVAS_WIDTH, height: FIXED_CANVAS_HEIGHT },
@@ -86,7 +109,7 @@ Page({
             const windowInfo = wx.getWindowInfo();
             const menuBtn = wx.getMenuButtonBoundingClientRect();
             this.setData({
-                shareType: options.type || 'text',
+                shareType: listId && options.type === 'annual' ? 'annual' : options.type === 'poster' ? 'poster' : 'text',
                 statusBarHeight: windowInfo.statusBarHeight || 20,
                 headerPadTop: menuBtn.top,
                 menuBtnHeight: menuBtn.height,
@@ -94,7 +117,12 @@ Page({
                 cfg,
                 'uiText.cardTitle': `${cfg.title}观影海报`
             });
-            await this.loadUserInfo();
+            if (this.data.shareType === 'annual') {
+                // 年度海报不绘制头像，读取本机身份即可。
+                this.setData({ userInfo: userStore.getUserInfo() || this.data.userInfo });
+            } else {
+                await this.loadUserInfo();
+            }
             await this.loadData();
             this.initAds();
             rewardedSaveGate.refreshHint(this);
@@ -104,16 +132,66 @@ Page({
         }
     },
 
+    onShow() {
+        if (this._annualFilms) this.syncAnnualPro();
+    },
+
+    syncAnnualPro() {
+        const annualPro = adConfig.isAdFree();
+        if (annualPro === this.data.annualPro) return;
+        this.setData({ annualPro });
+        if (this._requireRewardedSave) rewardedSaveGate.syncHint(this);
+        this.setAnnualWatermarkHidden(annualPro && wx.getStorageSync(HIDE_WATERMARK_KEY) === true);
+    },
+
+    setAnnualWatermarkHidden(hidden) {
+        if (hidden === this.data.annualHideWatermark) return;
+        this.setData({ annualHideWatermark: hidden, annualPreviewPath: '' });
+        this.refreshAnnualPreview();
+    },
+
+    onAnnualWatermarkTap() {
+        if (!this._annualFilms || this.data.isGenerating) return;
+        if (!adConfig.isAdFree()) {
+            wx.showModal({
+                title: 'Pro 会员专享',
+                content: '开通 Pro 会员即可去除海报底部水印，并享全站免广告权益。',
+                confirmText: '去开通 Pro',
+                cancelText: '暂不开通',
+                success: res => {
+                    if (res.confirm) wx.navigateTo({ url: '/pages/vip/index?from=annual_watermark' });
+                }
+            });
+            return;
+        }
+        const hidden = !this.data.annualHideWatermark;
+        this.setAnnualWatermarkHidden(hidden);
+        try {
+            wx.setStorageSync(HIDE_WATERMARK_KEY, hidden);
+        } catch (err) {
+            wx.showToast({ title: '当前页已切换，设置未保存', icon: 'none' });
+        }
+    },
+
     onBack() {
         wx.navigateBack({
             fail: () => {
-                wx.reLaunch({ url: `/pages/genericList/list/list?theme=${this.data.theme}${this._listId ? `&listId=${this._listId}` : ''}` });
+                const route = this.data.shareType === 'annual' ? 'annual/annual' : 'list/list';
+                wx.reLaunch({ url: `/pages/genericList/${route}?theme=${this.data.theme}${this._listId ? `&listId=${this._listId}` : ''}` });
             }
         });
     },
 
     onBgThemeTap(e) {
         const key = e.currentTarget.dataset.key;
+        if (this.data.shareType === 'annual') {
+            const annualTheme = this.data.annualThemes.find(item => item.key === key);
+            if (annualTheme && annualTheme.key !== this.data.annualTheme.key && !this.data.isGenerating) {
+                this.setData({ annualTheme });
+                this.refreshAnnualPreview();
+            }
+            return;
+        }
         const theme = this.data.bgThemes.find(item => item.key === key);
         if (!theme) return;
         this.setData({
@@ -129,8 +207,10 @@ Page({
 
     async onReady() {
         try {
-            await new Promise(resolve => setTimeout(resolve, 300));
+            if (this.data.shareType === 'annual') await new Promise(resolve => wx.nextTick(resolve));
+            else await new Promise(resolve => setTimeout(resolve, 300));
             await this.initCanvas();
+            this.refreshAnnualPreview();
         } catch (err) {
             console.error('Canvas初始化失败:', err);
             wx.showModal({ title: 'Canvas初始化失败', content: err.message || '无法初始化画布，请重试', showCancel: false });
@@ -202,19 +282,164 @@ Page({
         try {
             wx.showLoading({ title: '加载数据中...' });
             const openid = this.data.userInfo && this.data.userInfo._openid ? this.data.userInfo._openid : '';
-            const { movies: allMovies, marks: allMarks } = await DataLoader.loadMoviesData(this.data.theme, openid, false, DataLoader.queryOptions(this.data.cfg, this._listId));
+            const { movies: allMovies, marks: allMarks, meta } = await DataLoader.loadMoviesData(this.data.theme, openid, false, DataLoader.queryOptions(this.data.cfg, this._listId));
+            if (meta && meta.format === 'annual') {
+                if (this._destroyed) return;
+                const description = meta.description || '';
+                this._localAnnual = !!meta.local;
+                this._annualFilms = allMovies;
+                this._requireRewardedSave = true;
+                if (!this._onAnnualProChange) {
+                    this._onAnnualProChange = () => this.syncAnnualPro();
+                    adConfig.onAdFreeChange(this._onAnnualProChange);
+                }
+                this.syncAnnualPro();
+                this._listId = this._listId || meta._id;
+                this.setData({
+                    shareType: 'annual',
+                    needRewardedAd: !this.data.annualPro,
+                    'uiText.cardTitle': meta.title,
+                    annualVisibility: readAnnualVisibility(wx, this._listId),
+                    annualDescription: description
+                });
+                this.updateAnnualMode(this.data.annualMode);
+                return;
+            }
             const { markStatusMap, stats, watchedMovies } = DataLoader.processMarks(allMarks, allMovies);
             const listGridRows = Math.max(1, Math.ceil(allMovies.length / 5));
-            this.setData({ allMovies, markStatusMap, stats, watchedMovies, listGridRows }, () => {
+            const shareType = this.data.shareType === 'annual' ? 'text' : this.data.shareType;
+            this.setData({ allMovies, markStatusMap, stats, watchedMovies, listGridRows, shareType }, () => {
                 this.updatePosterPreviewLayout();
             });
-            wx.hideLoading();
         } catch (err) {
             console.error('加载数据失败:', err);
-            wx.hideLoading();
             wx.showToast({ title: '加载数据失败', icon: 'none', duration: 3000 });
             throw err;
+        } finally {
+            wx.hideLoading();
         }
+    },
+
+    onAnnualPageTap(e) {
+        if (this.data.isGenerating) return;
+        const page = this.data.annualPage + Number(e.currentTarget.dataset.step);
+        if (!Number.isInteger(page) || page < 0 || page >= this.data.annualPageCount) return;
+        this.setData({
+            annualPage: page,
+            annualMovies: this._annualPages[page]
+        });
+        this.refreshAnnualPreview();
+    },
+
+    onAnnualModeTap(e) {
+        const mode = e.currentTarget.dataset.mode;
+        if (this.data.isGenerating || mode === this.data.annualMode || !this._annualFilms) return;
+        this.updateAnnualMode(mode);
+    },
+
+    onFilmTitleChange(e) {
+        if (!this._annualFilms || this.data.isGenerating) return;
+        const show = typeof e.detail?.value === 'boolean' ? e.detail.value : !this.data.annualShowFilmTitle;
+        if (show === this.data.annualShowFilmTitle) return;
+        this.setData({ annualShowFilmTitle: show, annualPreviewPath: '' });
+        this.updateAnnualMode(this.data.annualMode, true);
+    },
+
+    toggleAnnualFraming() {
+        this.setData({ annualFraming: !this.data.annualFraming });
+    },
+
+    onAnnualFocusChange(e) {
+        if (!['notes', 'card'].includes(this.data.annualMode) || this.data.isGenerating) return;
+        const index = Number(e.currentTarget.dataset.index);
+        const value = Number(e.detail.value);
+        if (!this.data.annualMovies.some(movie => movie.posterIndex === index) ||
+            !Number.isFinite(value) || value < 0 || value > 100) return;
+        // 用全片单序号记录本次预览的取景位置，翻页保留，不改动原片单。
+        this.setData({ annualFocus: { ...this.data.annualFocus, [index]: value } });
+        this.refreshAnnualPreview();
+    },
+
+    onAnnualVisibilityTap(e) {
+        if (!this._annualFilms || this.data.isGenerating) return;
+        const { annualVisibility, annualMode } = this.data;
+        const next = toggleAnnualVisibility(wx, this._listId, annualVisibility, e.currentTarget.dataset.key);
+        this.setData({ annualVisibility: next, annualPreviewPath: '' });
+        this.updateAnnualMode(annualMode, true);
+    },
+
+    updateAnnualMode(mode, keepPosition = false) {
+        const { uiText, annualDescription } = this.data;
+        const { annualPage, annualMovies, annualVisibility, annualFraming } = this.data;
+        const pages = annualMoviePoster.paginate(uiText.cardTitle, annualDescription, this._annualFilms, mode,
+            { ...annualVisibility, title: this.data.annualShowFilmTitle });
+        // 长评可能跨页，隐藏后定位到正在看的电影，恢复时不越界。
+        let page = keepPosition ? Math.min(annualPage, pages.length - 1) : 0;
+        if (keepPosition && mode === 'review' && annualMovies.length) {
+            const index = annualMovies[0].posterIndex;
+            const includesMovie = entries => entries.some(m => m.posterIndex === index);
+            if (!includesMovie(pages[page])) page = Math.max(0, pages.findIndex(includesMovie));
+        }
+        this._annualPages = pages;
+        this.setData({
+            annualMode: mode,
+            annualFraming: keepPosition && annualFraming,
+            annualPage: page,
+            annualPageCount: pages.length,
+            annualMovies: pages[page]
+        });
+        this.refreshAnnualPreview();
+    },
+
+    refreshAnnualPreview() {
+        if (this._destroyed || this.data.shareType !== 'annual' || !this.data.annualMovies.length) return;
+        if (!this.canvasHelper) return;
+        this._annualPreviewVersion = (this._annualPreviewVersion || 0) + 1;
+        this.setData({ annualRendering: true, annualPreviewError: '' });
+        if (!this._annualPreviewTask) {
+            this._annualPreviewTask = this.renderAnnualPreviewQueue().finally(() => {
+                this._annualPreviewTask = null;
+            });
+        }
+    },
+
+    async renderAnnualPreviewQueue() {
+        let fallbackVersion;
+        while (!this._destroyed) {
+            const version = this._annualPreviewVersion;
+            try {
+                const annualMissingCovers = await this.drawAnnualPoster(version === fallbackVersion);
+                if (this._destroyed) return;
+                if (version !== this._annualPreviewVersion) continue;
+                const annualPreviewPath = await this.exportCanvasImage();
+                if (this._destroyed) return;
+                if (version !== this._annualPreviewVersion) continue;
+                this.setData({ annualPreviewPath, annualRendering: false, annualMissingCovers });
+            } catch (error) {
+                if (this._destroyed) return;
+                if (version !== this._annualPreviewVersion) continue;
+                // 取色或离屏虚化有时在导出阶段才报错，当前预览用原主题固定色重试一次。
+                if ((this.data.annualTheme.sampleCover || this.data.annualMode === 'card') && version !== fallbackVersion) {
+                    fallbackVersion = version;
+                    continue;
+                }
+                console.error('年度海报预览失败:', error);
+                this.setData({ annualPreviewError: '海报预览生成失败', annualRendering: false, annualPreviewPath: '' });
+            }
+            return;
+        }
+    },
+
+    onRetryAnnualCovers() {
+        if (this.data.annualRendering || this.data.isGenerating || !this._annualCovers) return;
+        if (this._localAnnual) {
+            const missing = this.data.annualMovies.filter(movie => !this._annualCovers[movie._id]);
+            prepareAnnualCovers(missing);
+        }
+        for (const id of Object.keys(this._annualCovers)) {
+            if (!this._annualCovers[id]) delete this._annualCovers[id];
+        }
+        this.refreshAnnualPreview();
     },
 
     getPosterLayoutConfig(totalInput) {
@@ -286,17 +511,31 @@ Page({
             wx.showToast({ title: 'Canvas未初始化', icon: 'none' });
             return;
         }
+        const isAnnual = this.data.shareType === 'annual';
+        if (isAnnual) this.syncAnnualPro();
+        const annualPath = this.data.annualPreviewPath;
+        if (isAnnual && (!annualPath || this.data.annualRendering)) return;
 
         const hasGrant = await rewardedSaveGate.ensureGrant(this);
-        if (!hasGrant) {
+        if (!hasGrant || this._destroyed || (isAnnual && (this.data.annualRendering || annualPath !== this.data.annualPreviewPath))) {
             return;
         }
 
         try {
             this.setData({ isGenerating: true });
             wx.showLoading({ title: '生成图片中...', mask: true });
-            await this.startDrawing();
-            await this.exportAndSaveImage();
+            if (isAnnual) {
+                await this.requestSavePermission();
+                this.syncAnnualPro();
+                if (annualPath !== this.data.annualPreviewPath) {
+                    wx.hideLoading();
+                    return;
+                }
+                await this.saveImageFile(annualPath);
+            } else {
+                await this.startDrawing();
+                await this.exportAndSaveImage();
+            }
             wx.hideLoading();
             wx.showToast({ title: '保存成功', icon: 'success' });
         } catch (err) {
@@ -419,6 +658,10 @@ Page({
     },
 
     async startDrawing() {
+        if (this.data.shareType === 'annual') {
+            await this.drawAnnualPoster();
+            return;
+        }
         let nextCanvasSize;
         if (this.data.shareType === 'poster') {
             nextCanvasSize = { width: FIXED_CANVAS_WIDTH, height: this.getPosterLayoutConfig().canvasHeight };
@@ -446,6 +689,45 @@ Page({
         } else {
             await this.drawTextCard();
         }
+    },
+
+    async drawAnnualPoster(useFixedColors = false) {
+        const { annualMovies, annualDescription, uiText, annualMode } = this.data;
+        const annualTheme = {
+            ...this.data.annualTheme,
+            hideWatermark: this.data.annualHideWatermark && adConfig.isAdFree(),
+            sampleCover: !useFixedColors && this.data.annualTheme.sampleCover
+        };
+        const ctx = this.canvasHelper.ctx;
+        let model;
+        if (annualMode === 'notes') model = annualMoviePoster.notes.SIZE;
+        else if (annualMode === 'review') model = annualMoviePoster.layout(ctx, uiText.cardTitle, annualDescription, annualMovies);
+        else model = annualMoviePoster.coverLayout(annualMovies.length, { showFilmTitle: this.data.annualShowFilmTitle });
+        const { width, height } = model;
+        const resized = this.data.canvasSize.width !== width || this.data.canvasSize.height !== height;
+        if (resized) this.resizeCanvas(width, height);
+
+        // 封面和单片奖卡共用同一画布与原图，逐张浏览时无需重新下载。
+        if (resized) {
+            this._annualCovers = null;
+            this.canvasHelper.clearCache();
+        }
+        const covers = this._annualCovers || (this._annualCovers = Object.create(null));
+        await loadAnnualPosterCovers(annualMovies, covers, this.canvasHelper, () => this._destroyed, this._localAnnual);
+        if (this._destroyed) return;
+        if (annualMode === 'notes') {
+            annualMoviePoster.notes.draw(ctx, uiText.cardTitle, annualMovies, covers, this.data.annualFocus, annualTheme);
+        } else if (annualMode === 'card') {
+            const movie = annualMovies[0];
+            const tint = useFixedColors ? null : await annualMoviePoster.prepareCardTint(covers[movie._id]);
+            if (this._destroyed) return;
+            annualMoviePoster.drawCard(ctx, uiText.cardTitle, movie, covers, annualTheme, this.data.annualFocus[movie.posterIndex], tint);
+        } else if (annualMode === 'cover') {
+            annualMoviePoster.drawCoverPoster(ctx, model, uiText.cardTitle, annualMovies, covers, annualTheme);
+        } else {
+            annualMoviePoster.draw(ctx, model, covers, annualTheme);
+        }
+        return new Set(annualMovies.filter(movie => !covers[movie._id]).map(movie => movie._id)).size;
     },
 
     getPalette() {
@@ -945,11 +1227,16 @@ Page({
     },
 
     async exportAndSaveImage() {
+        await this.requestSavePermission();
+        const path = await this.exportCanvasImage();
+        await this.saveImageFile(path);
+    },
+
+    async exportCanvasImage() {
         const canvas = this.canvasHelper.canvas;
         const { canvasSize } = this.data;
         if (!canvas) throw new Error('Canvas未初始化');
 
-        await this.requestSavePermission();
         const windowInfo = wx.getWindowInfo();
         const dpr = canvasSize.width > 750 ? 1 : (windowInfo.pixelRatio || 1);
         // 等两帧让 Canvas 2D 把 drawing commands 提交到 bitmap —— 离屏 canvas 上
@@ -957,7 +1244,7 @@ Page({
         await new Promise(resolve => {
             canvas.requestAnimationFrame(() => canvas.requestAnimationFrame(resolve));
         });
-        const tempFilePath = await new Promise((resolve, reject) => {
+        return new Promise((resolve, reject) => {
             wx.canvasToTempFilePath({
                 canvas,
                 x: 0,
@@ -967,13 +1254,15 @@ Page({
                 destWidth: canvasSize.width * dpr,
                 destHeight: canvasSize.height * dpr,
                 fileType: 'jpg',
-                quality: 0.92,
+                quality: this.data.shareType === 'annual' ? 0.98 : 0.92,
                 success: res => resolve(res.tempFilePath),
                 fail: err => reject(new Error('生成图片失败: ' + (err.errMsg || '未知错误')))
             }, this);
         });
+    },
 
-        await new Promise((resolve, reject) => {
+    saveImageFile(tempFilePath) {
+        return new Promise((resolve, reject) => {
             wx.saveImageToPhotosAlbum({
                 filePath: tempFilePath,
                 success: resolve,
@@ -1041,6 +1330,8 @@ Page({
     },
 
     onUnload() {
+        this._destroyed = true;
+        if (this._onAnnualProChange) adConfig.offAdFreeChange(this._onAnnualProChange);
         if (this.canvasHelper) this.canvasHelper.clearCache();
     }
 });

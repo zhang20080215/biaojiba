@@ -1,0 +1,16 @@
+<template name="annualVisibility">
+  <view class="annual-visibility">
+    <view wx:if="{{poster}}" class="annual-option {{showTitle ? 'is-on' : ''}}" bindtap="onFilmTitleChange" role="checkbox" aria-checked="{{showTitle}}" aria-label="显示片名">
+      <view class="annual-check"></view>片名
+    </view>
+    <view class="annual-option {{visible.rating ? 'is-on' : ''}}" data-key="rating" bindtap="onAnnualVisibilityTap" role="checkbox" aria-checked="{{visible.rating}}" aria-label="显示评分">
+      <view class="annual-check"></view>评分
+    </view>
+    <view wx:if="{{!cover}}" class="annual-option {{visible.review ? 'is-on' : ''}}" data-key="review" bindtap="onAnnualVisibilityTap" role="checkbox" aria-checked="{{visible.review}}" aria-label="显示评语">
+      <view class="annual-check"></view>评语
+    </view>
+    <view wx:if="{{poster}}" class="annual-option {{hideWatermark ? 'is-on' : ''}}" bindtap="onAnnualWatermarkTap" role="checkbox" aria-checked="{{hideWatermark}}" aria-label="去除海报水印">
+      <view class="annual-check"></view>去水印<text wx:if="{{!pro}}" class="annual-pro-tag">PRO</text>
+    </view>
+  </view>
+</template>

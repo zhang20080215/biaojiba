@@ -46,21 +46,21 @@ function palette(o) {
 const PALETTES = [
   palette({ id: 'pinkBlue', name: '粉蓝', bg: ['#FDE3E3', '#F1E6F5', '#C8EDFE'],
     ink: '#28304C', accent: '#EF6355', beam: '255,178,140', hole: '#F2EEF6', shadow: '110,110,160' }),
-  palette({ id: 'paper', name: '纸质特刊', bg: ['#FCF9F2', '#F5EFE3', '#ECE4D5'],
+  palette({ id: 'paper', name: '暖纸', bg: ['#FCF9F2', '#F5EFE3', '#ECE4D5'],
     ink: '#181614', accent: '#B83828', beam: '216,154,116', beamA: [0.36, 0.08], hole: '#F6F1E7', shadow: '96,84,66' }),
-  palette({ id: 'night', name: '暗房胶片', deep: true, bg: ['#18171C', '#111014', '#0A0A0D'],
+  palette({ id: 'night', name: '暗房', deep: true, bg: ['#18171C', '#111014', '#0A0A0D'],
     ink: '#F4F0E8', title: '#FAF7F0', accent: '#DFC18A', beam: '223,193,138', beamA: [0.42, 0.09], hole: '#1D1C22', shadow: '0,0,0',
     paperInk: '#1A1816', paperAccent: '#A97828' }),
-  palette({ id: 'greenMist', name: '松烟青瓷', bg: ['#F3F7F2', '#E8F0E8', '#DCE7DD'],
+  palette({ id: 'greenMist', name: '青瓷', bg: ['#F3F7F2', '#E8F0E8', '#DCE7DD'],
     ink: '#15241E', accent: '#2A6B54', beam: '120,186,158', beamA: [0.38, 0.09], hole: '#EAF1EA', shadow: '62,92,78' }),
-  palette({ id: 'cloud', name: '克莱因蓝', bg: ['#F6F8FD', '#EDF2FA', '#E2EBF8'],
+  palette({ id: 'cloud', name: '靛蓝', bg: ['#F6F8FD', '#EDF2FA', '#E2EBF8'],
     ink: '#0F172A', accent: '#1D4ED8', beam: '124,162,248', beamA: [0.38, 0.09], hole: '#EEF3FB', shadow: '56,82,138' }),
-  palette({ id: 'olive', name: '黑胶午夜', deep: true, bg: ['#131C31', '#0D1425', '#080D18'],
+  palette({ id: 'olive', name: '午夜', deep: true, bg: ['#131C31', '#0D1425', '#080D18'],
     ink: '#F1F5F9', title: '#F8FAFC', accent: '#F97316', beam: '249,146,72', beamA: [0.40, 0.09], hole: '#18233C', shadow: '4,8,20',
     paperInk: '#131C31', paperAccent: '#D95A0B' }),
-  palette({ id: 'goldSand', name: '玫瑰复古', bg: ['#FCF5F3', '#F7EAE7', '#F0DDD9'],
+  palette({ id: 'goldSand', name: '玫瑰', bg: ['#FCF5F3', '#F7EAE7', '#F0DDD9'],
     ink: '#241418', accent: '#9F2B47', beam: '224,148,164', beamA: [0.36, 0.09], hole: '#F8ECE9', shadow: '112,68,78' }),
-  palette({ id: 'arctic', name: '北欧雪村', bg: ['#FAF8F4', '#F1F5F9', '#E4EDF5'],
+  palette({ id: 'arctic', name: '雪村', bg: ['#FAF8F4', '#F1F5F9', '#E4EDF5'],
     ink: '#2B3642', accent: '#C83A2B', beam: '164,192,218', beamA: [0.42, 0.10], hole: '#F0F4F8', shadow: '76,102,128' })
 ];
 const PALETTE = {};

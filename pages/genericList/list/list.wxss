@@ -1,3 +1,6 @@
+@import "../../../styles/annualVisibility.wxss";
+@import "../../../styles/annual.wxss";
+
 /* 通用榜单页：主题色由 list.wxml 内联 style（--brand-primary/--brand-soft/--brand-rgb）按 ?theme= 传入，
    这里只放跟主题色搭配的通用规则，不再有各主题各一份的静态色块 */
 
@@ -466,6 +469,7 @@ page {
   justify-content: center;
   min-width: 0;
 }
+
 
 .movie-title {
   display: flex;
@@ -1037,4 +1041,276 @@ page {
 }
 .custom-empty-btn:active {
   transform: scale(0.97);
+}
+
+/* 个人年度影单 */
+.annual-list-view {
+  --sky: radial-gradient(ellipse 640rpx 610rpx at 0 0, #D9EAF8, rgba(217,234,248,0)),
+    radial-gradient(ellipse 510rpx 590rpx at 100% 0, #FCECE4, rgba(252,236,228,0));
+}
+.page-root.annual-list-view {
+  background: var(--sky), radial-gradient(ellipse 670rpx 600rpx at 100% 100%, #E4ECF7, transparent), #FAFBFC;
+  padding-bottom: calc(52rpx + env(safe-area-inset-bottom));
+}
+.annual-nav {
+  position: sticky;
+  z-index: 120;
+  top: 0;
+  background: var(--sky), #FAFBFC;
+  padding-bottom: 8px;
+}
+.annual-back {
+  width: 100rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.annual-back::before {
+  content: "";
+  width: 17rpx;
+  height: 17rpx;
+  border-left: 3rpx solid var(--ink);
+  border-bottom: 3rpx solid var(--ink);
+  transform: rotate(45deg);
+}
+.annual-list-count { white-space: nowrap; }
+.annual-list-view .annual-heading { font-size: 39rpx; }
+
+.annual-list-view .hero-section {
+  background: transparent;
+  padding: 0;
+}
+.annual-list-view .hero-section::before,
+.annual-list-view .hero-section::after {
+  display: none;
+}
+.annual-list-view .header {
+  padding: 34rpx var(--gutter) 18rpx;
+}
+.annual-list-view .header-left { width: 100%; }
+.annual-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.annual-list-count,
+.annual-list-view .hero-progress-label,
+.annual-list-view .hero-progress-percent {
+  font-size: 23rpx;
+  font-weight: 400;
+  color: var(--muted);
+}
+.annual-list-view .hero-progress-bar {
+  height: 5rpx;
+  background: var(--rule);
+}
+.annual-list-view .hero-progress-fill {
+  background: #7996B0;
+}
+.annual-list-view .sticky-top-group {
+  position: static;
+  background: transparent;
+}
+.annual-list-view .tabs-bar {
+  background: transparent;
+  border: none;
+  padding: 12rpx var(--gutter) 0;
+}
+.annual-list-view .tab {
+  color: var(--muted);
+  font-size: 24rpx;
+  padding: 16rpx 0;
+  font-weight: 400;
+}
+.annual-list-view .tab.active {
+  color: var(--accent);
+  background: var(--wash);
+}
+.annual-list-view .sticky-action-container {
+  padding: 4rpx var(--gutter) 12rpx;
+  background: transparent;
+  border-bottom: 1rpx solid var(--rule);
+}
+.annual-list-view .local-actions {
+  width: 100%;
+  justify-content: space-between;
+}
+.annual-list-view .icon-btn,
+.annual-list-view .generate-card-btn,
+.annual-list-view .custom-empty-btn {
+  font-size: 25rpx;
+  font-weight: 400;
+  padding: 18rpx 23rpx;
+  border-radius: 10rpx;
+  line-height: 1.25;
+  color: #FFF;
+  background: var(--accent);
+}
+.annual-list-view .icon-btn {
+  color: var(--accent);
+  background: var(--wash);
+  padding: 18rpx 16rpx;
+}
+.annual-list-view .action-right .batch-icon,
+.annual-list-view .action-right .generate-card-btn {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  font-size: 26rpx;
+  letter-spacing: 1rpx;
+  background: transparent;
+  padding: 20rpx 0;
+  color: var(--accent);
+}
+.annual-pen {
+  position: relative;
+  width: 6rpx;
+  height: 24rpx;
+  margin: 0 8rpx;
+  border: 2rpx solid currentColor;
+  border-radius: 3rpx;
+  transform: rotate(40deg);
+}
+.annual-pen::after {
+  content: "";
+  position: absolute;
+  bottom: -8rpx;
+  left: 0;
+  border: 3rpx solid transparent;
+  border-top: 5rpx solid currentColor;
+}
+.annual-print {
+  position: relative;
+  width: 20rpx;
+  height: 26rpx;
+  border-radius: 3rpx;
+  border: 2rpx solid currentColor;
+}
+.annual-print::before {
+  content: "";
+  position: absolute;
+  left: 4rpx;
+  right: 4rpx;
+  top: 4rpx;
+  height: 10rpx;
+  background: currentColor;
+  opacity: .45;
+}
+.annual-print::after {
+  content: "";
+  position: absolute;
+  bottom: 5rpx;
+  left: 4rpx;
+  right: 4rpx;
+  height: 2rpx;
+  background: currentColor;
+}
+.annual-list-view .custom-empty-title {
+  font-size: 30rpx;
+  font-weight: 400;
+  color: var(--ink);
+}
+.annual-list-view .movie-list { margin: 0 var(--gutter); }
+.annual-list-view .movie-row {
+  display: block;
+  background: transparent;
+  border-radius: 0;
+  padding: 34rpx 0;
+  margin: 0;
+  border-bottom: 1rpx solid var(--rule);
+}
+.annual-list-view .movie-thumb {
+  align-self: flex-start;
+  width: 142rpx;
+  height: 204rpx;
+  margin-right: 28rpx;
+  background: var(--wash);
+  box-shadow: none;
+  border-radius: 6rpx;
+}
+.annual-list-view .batch-editing .movie-thumb { width: 112rpx; height: 160rpx; }
+.annual-list-view .movie-info { gap: 7rpx; }
+.annual-list-view .movie-title,
+.annual-list-view .movie-meta-line { margin: 0; }
+.annual-list-view .movie-title-text {
+  font-size: 28rpx;
+  font-weight: 400;
+  color: var(--ink);
+}
+.annual-list-view .movie-title-copy-icon { width: 23rpx; height: 23rpx; opacity: .55; }
+.annual-movie-year {
+  flex-shrink: 0;
+  margin-left: 10rpx;
+  font-size: 22rpx;
+  line-height: 42rpx;
+  color: var(--muted);
+}
+.annual-award {
+  display: flex;
+  align-items: center;
+  font-size: 29rpx;
+  font-weight: 500;
+  letter-spacing: 3rpx;
+  line-height: 1.45;
+  color: #335671;
+  word-break: break-word;
+  margin-bottom: 8rpx;
+}
+.annual-movie-rating,
+.annual-list-view .meta-item,
+.annual-list-view .country-tag,
+.annual-list-view .movie-rating-star {
+  font-size: 22rpx;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.annual-list-view .movie-meta-row { gap: 8rpx 16rpx; }
+.annual-list-view .mark-tag,
+.annual-list-view .mark-btn {
+  color: var(--accent);
+  font-weight: 400;
+  font-size: 23rpx;
+}
+.annual-list-view .mark-btn { background: var(--wash); padding: 0 20rpx !important; }
+.annual-list-view .mark-btn-wish { background: transparent; }
+.annual-quote {
+  position: relative;
+  margin-top: 7rpx;
+  font-size: 25rpx;
+  line-height: 1.65;
+  color: #698BA7;
+}
+.annual-quote-mark {
+  position: absolute;
+  right: 100%;
+  top: 0;
+}
+.annual-end-quote {
+  color: #698BA7;
+}
+.annual-quote-text {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--body);
+}
+.annual-movie-note-description {
+  display: block;
+  font-size: 25rpx;
+  line-height: 1.65;
+  color: var(--body);
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-top: 10rpx;
+}
+.annual-movie-note-label {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4rpx;
+  font-size: 22rpx;
 }

@@ -226,7 +226,7 @@ module.exports = function createHubPage(pageKind) {
     pageTitle: { home: '标记吧', discover: '分类', records: '标记吧', profile: '我的' }[pageKind],
     discoverSection: 'lists', dailyThemes: [],
     // 分类页「自定义」分区：用户自建影单/书单，切到该分区才读（customList mine）
-    customCards: customList.buildCards([], null), customState: 'idle', customError: '', customMaxItems: customList.MAX_ITEMS,
+    customCards: customList.buildCards([], null).filter(c => c.format !== 'annual'), customState: 'idle', customError: '', customMaxItems: customList.MAX_ITEMS,
     personalTab: 'common', personalExpanded: false, personalThemes: [], personalTotal: 0,
     personalTabs: [{id:'common',label:'我的收藏'},{id:'recent',label:'最近使用'},{id:'marked',label:'标记进度'}],
     timelineRows: [], timelineLoading: false, timelineOffline: false, timelineHasMore: false,
@@ -966,10 +966,10 @@ module.exports = function createHubPage(pageKind) {
 
   /** 同步会员态与购买入口可见性（受云端 grayRollout.vip_purchase 灰度开关控制） */
   syncVipEntry() {
-    const isAdFree = adConfig.isAdFree();
-    const vipExpireText = this.buildExpireText();
     const apply = (openid) => {
       if (this._pageUnloaded) return;
+      const isAdFree = adConfig.isAdFree();
+      const vipExpireText = this.buildExpireText();
       const vipEntryVisible = vipEntryGate.isVisible(openid);
       const patch = {};
       if (this.data.isAdFree !== isAdFree) patch.isAdFree = isAdFree;
@@ -982,9 +982,7 @@ module.exports = function createHubPage(pageKind) {
       apply(syncOpenid);
       return;
     }
-    if (this.data.isAdFree !== isAdFree || this.data.vipExpireText !== vipExpireText) {
-      this.setData({ isAdFree, vipExpireText });
-    }
+    apply('');
     awaitOpenid(this, 3000).then((openid) => apply(openid));
   },
 
@@ -1524,16 +1522,16 @@ module.exports = function createHubPage(pageKind) {
     const first = this.data.customState !== 'ready';
     if (first) this.setData({ customState: 'loading', customError: '' });
     this._customLoading = customList.callList('mine').then(res => {
-      if (!this._pageUnloaded) this.setData({ customCards: customList.buildCards(res.lists || [], res.quota), customState: 'ready', customError: '' });
+      if (!this._pageUnloaded) this.setData({ customCards: customList.buildCards(res.lists || [], res.quota).filter(c => c.format !== 'annual'), customState: 'ready', customError: '' });
     }, err => {
       if (!this._pageUnloaded && first) this.setData({ customState: 'error', customError: err.message || '网络异常，请重试' });
     }).then(() => { this._customLoading = null; });
     return this._customLoading;
   },
-  _customCard(e) { return this.data.customCards.find(c => c.type === e.currentTarget.dataset.type); },
+  _customCard(e) { return this.data.customCards.find(c => c.key === e.currentTarget.dataset.key); },
   onCustomOpen(e) { const card = this._customCard(e); if (card && card.list) wx.navigateTo({ url: customList.listUrl(card.list) }); },
   onCustomEdit(e) { const card = this._customCard(e); if (card && card.list) wx.navigateTo({ url: '/pages/customList/edit/edit?listId=' + card.list._id }); },
-  onCustomCreate(e) { const card = this._customCard(e); if (card && card.canCreate) customList.promptCreate(card.type); },
+  onCustomCreate(e) { const card = this._customCard(e); if (card && card.canCreate) customList.promptCreate(card.type, card.format); },
   onPersonalTab(e) { this.setData({ personalTab: e.currentTarget.dataset.tab, personalExpanded: false }); this.updatePersonalThemes(); },
   onExpandPersonal() { this.setData({ personalExpanded: !this.data.personalExpanded }); this.updatePersonalThemes(); },
   updatePersonalThemes() {
@@ -1679,6 +1677,26 @@ module.exports = function createHubPage(pageKind) {
     if (!this.data.showAnnualBanner) return;
     track('hub_click', { page: 'home', theme: 'douban_annual_2026', module: 'annualReview', version: 'v1' });
     wx.navigateTo({ url: '/pages/doubanAnnualReview/index' });
+  },
+  async onOpenAnnualList() {
+    if (this._openingAnnualList) return;
+    this._openingAnnualList = true;
+    track('hub_click', { page: 'home', theme: 'personal_annual_movie', module: 'annualList', version: 'v1' });
+    wx.showLoading({ title: '正在打开影单', mask: true });
+    let card;
+    try {
+      const { lists, quota } = await customList.callList('mine');
+      card = customList.buildCards(lists, quota).find(c => c.key === 'annual');
+    } catch (err) {
+      // 读取失败不能当作没有影单，否则会把已有影单的用户送到创建页。
+    } finally {
+      this._openingAnnualList = false;
+      wx.hideLoading();
+    }
+    if (this._pageUnloaded) return;
+    if (card && card.list) wx.navigateTo({ url: customList.listUrl(card.list) });
+    else if (card && card.canCreate) customList.promptCreate(card.type, card.format);
+    else wx.showToast({ title: '影单读取失败，请重试', icon: 'none' });
   },
   onOpenPersona() { wx.navigateTo({ url: '/pages/persona/index' }); },
   onSubscriptions() { wx.openSetting({ withSubscriptions: true }); },

@@ -1,0 +1,49 @@
+.annual-visibility,
+.annual-option {
+  display: flex;
+  align-items: center;
+}
+.annual-visibility { gap: 32rpx; }
+.annual-option {
+  gap: 10rpx;
+  min-height: 70rpx;
+  color: #627487;
+  font-size: 24rpx;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.annual-option.is-on { color: #29475F; }
+.annual-check {
+  width: 26rpx;
+  height: 26rpx;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2rpx solid #93A4B4;
+  position: relative;
+}
+.annual-option.is-on .annual-check {
+  border-color: #496982;
+  background: #496982;
+}
+.annual-option.is-on .annual-check::after {
+  content: "";
+  position: absolute;
+  left: 7rpx;
+  top: 3rpx;
+  width: 6rpx;
+  height: 11rpx;
+  border: solid #fff;
+  border-width: 0 2rpx 2rpx 0;
+  transform: rotate(45deg);
+}
+.annual-pro-tag {
+  margin-left: 2rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(135deg, #F3D79E, #CFA356);
+  color: #1A1610;
+  font-size: 16rpx;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.5rpx;
+}

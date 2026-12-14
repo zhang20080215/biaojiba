@@ -9,7 +9,13 @@
     <view class="switch-tab {{poster === 'records' ? 'switch-active' : ''}}" data-poster="records" bindtap="onPosterTab" role="button">{{vocab.listTabLabel}}</view>
   </view>
 
-  <view wx:if="{{poster !== 'records'}}" class="records-controls {{drawing || saving ? 'controls-busy' : ''}}">
+  <view wx:if="{{poster !== 'records'}}" class="records-controls {{drawing || saving || savingAll ? 'controls-busy' : ''}}">
+    <view class="control-row control-row-top">
+      <text class="control-label control-label-top">页面</text>
+      <view class="palette-list">
+        <view wx:for="{{overviewCards}}" wx:key="id" class="card-btn {{overviewCard === item.id ? 'card-active' : ''}}" data-id="{{item.id}}" bindtap="onPickOverviewCard" role="button">{{item.name}}</view>
+      </view>
+    </view>
     <view class="control-row control-row-top">
       <text class="control-label control-label-top">配色</text>
       <view class="palette-list">
@@ -65,6 +71,24 @@
         <view wx:if="{{customTitle}}" class="title-clear" bindtap="onClearCustomTitle" role="button">重置</view>
       </view>
     </view>
+    <view class="control-row">
+      <text class="control-label">显示</text>
+      <view class="display-switches">
+        <view class="display-item" role="switch" aria-label="显示{{vocab.mediaType === 'book' ? '书名' : '片名'}}" aria-checked="{{showTitle}}" data-key="showTitle" bindtap="onDisplayTap">
+          <view class="qr-pill {{showTitle ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
+          <text class="display-name">{{vocab.mediaType === 'book' ? '书名' : '片名'}}</text>
+        </view>
+        <view wx:if="{{rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="display-item" role="switch" aria-label="显示评分" aria-checked="{{showRating}}" data-key="showRating" bindtap="onDisplayTap">
+          <view class="qr-pill {{showRating ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
+          <text class="display-name">评分</text>
+        </view>
+        <view class="display-item" role="switch" aria-label="去除底部水印" aria-checked="{{hideWatermark}}" data-key="hideWatermark" bindtap="onDisplayTap">
+          <view class="qr-pill {{hideWatermark ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
+          <text class="display-name">去水印</text>
+          <text wx:if="{{!isVip}}" class="pro-tag">PRO</text>
+        </view>
+      </view>
+    </view>
   </view>
 
   <view wx:if="{{poster === 'records' && recordPageCount > 1}}" class="pager-bar {{drawing || saving ? 'controls-busy' : ''}}">
@@ -89,13 +113,17 @@
   </view>
 
   <view class="studio-actions">
-    <button wx:if="{{posterPath}}" class="primary-button" bindtap="onSavePoster" disabled="{{saving}}" loading="{{saving}}">{{usingProFeature && !isVip ? '开通 Pro 保存此款海报' : '保存高清海报到相册'}}</button>
+    <view wx:if="{{poster !== 'records' && posterPath && !(usingProFeature && !isVip)}}" class="action-split">
+      <button class="secondary-button split-btn" bindtap="onSavePoster" disabled="{{saving || savingAll || drawing}}" loading="{{saving}}">{{saving ? '保存中…' : '保存当前'}}</button>
+      <button class="primary-button split-btn split-btn-wide" bindtap="onSaveAllCards" disabled="{{saving || savingAll || drawing}}" loading="{{savingAll}}">{{savingAll ? (savingAllText || '保存中…') : '一键保存 4 张分卡'}}</button>
+    </view>
+    <button wx:elif="{{posterPath}}" class="primary-button" bindtap="onSavePoster" disabled="{{saving || savingAll}}" loading="{{saving}}">{{usingProFeature && !isVip ? '开通 Pro 保存此款海报' : '保存高清海报到相册'}}</button>
     <view wx:if="{{posterPath && usingProFeature && !isVip}}" class="pro-hint-row">
       <text class="save-note">当前含 Pro 专享「{{proFeatureLabel}}」</text>
       <text class="reset-link" bindtap="onResetFreeStyle">切回基础样式</text>
     </view>
     <text wx:elif="{{posterPath && needRewardedAd && !isVip}}" class="save-note save-note-link" bindtap="onOpenVip">需观看广告后保存 · 开通 Pro 免广告并享全部限定配色 ›</text>
-    <button class="secondary-button" open-type="share">分享给好友</button>
+    <button class="secondary-button share-btn" open-type="share">分享给好友</button>
   </view>
 
   <canvas type="2d" id="review-poster" class="review-canvas" />

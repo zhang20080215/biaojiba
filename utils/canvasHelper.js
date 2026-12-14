@@ -32,7 +32,9 @@ CanvasHelper.prototype.loadImage = async function (url, retryCount = 3) {
   let localPath = url;
 
   // 判断是否是网络图片（http/https开头）
-  if (url.startsWith('http://') || url.startsWith('https://')) {
+  // 开发者工具把本机文件映射为 http://usr/、http://tmp/，无需再次 downloadFile。
+  const remote = /^https?:\/\//.test(url) && !/^http:\/\/(usr|tmp)\//.test(url);
+  if (remote) {
     // 2. 查询跨页面会话缓存（列表页预下载的本地路径）
     const cachedPath = imageCacheManager.getLocalPath(url);
     if (cachedPath) {
@@ -71,7 +73,7 @@ CanvasHelper.prototype.loadImage = async function (url, retryCount = 3) {
       console.error(`加载图片失败 (尝试 ${i + 1}/${retryCount}):`, err, 'URL:', url);
       if (i === retryCount - 1) {
         // 最后一次尝试，如果localPath是下载的临时文件，尝试使用原始URL
-        if (localPath !== url && url.startsWith('http')) {
+        if (remote && localPath !== url) {
           try {
             const res = await this._getImageInfo(url);
             const imgObj = await createImageObject(res.path);

@@ -817,3 +817,181 @@ test('limits a single user to at most 3 new Douban annual imports per hour per s
   const bookStarted = await s.call('annualStart', { uid: 'u1', mediaType: 'book' });
   assert.equal(bookStarted.success, true);
 });
+
+test('annual overview palettes use 2-char names and full records sync display switches', async () => {
+  const { OVERVIEW_PALETTES } = require('../utils/doubanAnnualPoster');
+  for (const palette of OVERVIEW_PALETTES) {
+    assert.equal(Array.from(palette.name).length, 2, `年度特刊配色名应为 2 字：${palette.name}`);
+  }
+
+  const review = buildDoubanAnnualReview([
+    { doubanId: '1', title: '千与千寻', date: '2026-05-01', markedAt: '2026-05-01T10:00:00.000Z', userRating: 5, genres: ['动画'], countries: ['日本'] },
+    { doubanId: '2', title: '花样年华', date: '2026-06-02', markedAt: '2026-06-02T10:00:00.000Z', userRating: 4, genres: ['剧情'], countries: ['中国香港'] }
+  ]);
+  const storage = {};
+  const drawnTexts = [];
+  const ctx = new Proxy({ font: '20px sans-serif', fillStyle: '#000' }, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (prop === 'fillText') return text => drawnTexts.push(String(text));
+      if (prop === 'measureText') return text => ({ width: String(text).length * 16 });
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return () => {};
+    },
+    set(target, prop, value) { target[prop] = value; return true; }
+  });
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  const query = { in() { return this; }, select() { return this; }, fields() { return this; }, exec(cb) { cb([{ node: canvas }]); } };
+  let exportCount = 0;
+  let posterPage;
+  const loadPage = (filePath, globals) => {
+    const abs = path.resolve(__dirname, '..', filePath);
+    const localReq = createRequire(abs);
+    const mod = { exports: {} };
+    vm.runInNewContext(fs.readFileSync(abs, 'utf8'), {
+      module: mod, exports: mod.exports,
+      require(id) {
+        if (id.includes('rewardedSaveGate')) return { refreshHint() {}, async ensureGrant() { return true; } };
+        if (id.includes('/track')) return { track() {}, trackShare() {} };
+        if (id.includes('canvasHelper')) return class { async loadImage() { return null; } };
+        return localReq(id);
+      },
+      console, Date, Math, Array, Object, Set, Map, Promise, Number, String, Boolean, Error,
+      ...globals
+    }, { filename: abs });
+  };
+  loadPage('pages/doubanAnnualReview/poster.js', {
+    Page: def => { posterPage = def; posterPage.data = structuredClone(def.data); },
+    getApp: () => ({ globalData: { annualPosterPayload: { review, reviewVersion: 'v1', source: 'douban_movie' } } }),
+    wx: {
+      cloud: { async getTempFileURL() { return { fileList: [] }; } },
+      createSelectorQuery: () => query,
+      getStorageSync: k => storage[k],
+      setStorageSync: (k, v) => { storage[k] = v; },
+      showShareMenu() {},
+      showToast() {},
+      async canvasToTempFilePath() { return { tempFilePath: `rec-${++exportCount}.jpg` }; }
+    },
+    setTimeout
+  });
+  posterPage.setData = patch => Object.assign(posterPage.data, patch);
+  posterPage.onLoad({ poster: 'records' });
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(posterPage.data.showTitle, true);
+  assert.equal(posterPage.data.showRating, true);
+  assert.ok(drawnTexts.some(t => t.includes('千与千寻')));
+
+  // Switch to classic rating layout -> toggling showRating is blocked and hideScore stays false
+  posterPage.onPickRangeStyle({ currentTarget: { dataset: { id: 'classic' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  posterPage.onPickClassicLayout({ currentTarget: { dataset: { id: 'rating' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(posterPage.effectiveClassicLayout(), 'rating');
+
+  posterPage.onDisplayTap({ currentTarget: { dataset: { key: 'showRating' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(posterPage.data.showRating, true, '经典按评分不支持去除评分');
+  assert.equal(posterPage._displayOptions().hideScore, false);
+
+  // Switch to classic whole -> hiding rating works; switching back to rating still keeps hideScore=false
+  posterPage.onPickClassicLayout({ currentTarget: { dataset: { id: 'whole' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  posterPage.onDisplayTap({ currentTarget: { dataset: { key: 'showRating' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(posterPage.data.showRating, false);
+  assert.equal(storage.annualRecordsDisplay.showRating, false);
+  posterPage.onPickClassicLayout({ currentTarget: { dataset: { id: 'rating' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(posterPage._displayOptions().hideScore, false, '切回按评分时自动保留评分');
+
+  // Hide title -> title text is no longer drawn
+  drawnTexts.length = 0;
+  posterPage.onDisplayTap({ currentTarget: { dataset: { key: 'showTitle' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(posterPage.data.showTitle, false);
+  assert.ok(!drawnTexts.some(t => t.includes('千与千寻')));
+});
+
+test('annual overview splits into 4 Xiaohongshu 3:4 cards and monthly shelf card with batch save', async () => {
+  const { OVERVIEW_CARDS, SPLIT_CARD_IDS, computeOverviewSize, drawAnnualOverview } = require('../utils/doubanAnnualPoster');
+  assert.deepEqual(OVERVIEW_CARDS.map(c => c.id), ['overview', 'monthly', 'cover', 'rhythm', 'awards', 'taste']);
+
+  const review = buildDoubanAnnualReview([
+    { doubanId: '1', title: '千与千寻', year: 2001, date: '2026-01-12', markedAt: '2026-01-12T10:00:00.000Z', userRating: 5, doubanRating: 9.4, ratingCount: 2000000, genres: ['动画', '奇幻'], countries: ['日本'] },
+    { doubanId: '2', title: '花样年华', year: 2000, date: '2026-05-02', markedAt: '2026-05-02T10:00:00.000Z', userRating: 5, doubanRating: 8.8, ratingCount: 600000, genres: ['剧情', '爱情'], countries: ['中国香港'] },
+    { doubanId: '3', title: '小众佳片', year: 1998, date: '2026-09-20', markedAt: '2026-09-20T10:00:00.000Z', userRating: 4, doubanRating: 7.2, ratingCount: 1200, genres: ['剧情'], countries: ['法国'] }
+  ]);
+  const drawn = [];
+  const ctx = new Proxy({ font: '20px sans-serif', fillStyle: '#000' }, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (prop === 'fillText') return text => drawn.push(String(text));
+      if (prop === 'measureText') return text => ({ width: String(text).length * 14 });
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return () => {};
+    },
+    set(target, prop, value) { target[prop] = value; return true; }
+  });
+
+  // Monthly shelf card is strictly 1242x1660 (3:4) and draws all 12 months
+  assert.deepEqual(computeOverviewSize(review, 'editorial', 'monthly'), { width: 1242, height: 1660 });
+  drawn.length = 0;
+  assert.doesNotThrow(() => drawAnnualOverview(ctx, review, {}, 'editorial', { card: 'monthly' }));
+  assert.ok(drawn.includes('观影清单'));
+  assert.ok(drawn.includes('1月') && drawn.includes('12月'));
+  assert.ok(drawn.some(t => t.includes('一部《千与千寻》')));
+
+  // Every split card is strictly 1242x1660 (3:4) and draws cleanly in both light and dark themes
+  for (const card of SPLIT_CARD_IDS) {
+    assert.deepEqual(computeOverviewSize(review, 'editorial', card), { width: 1242, height: 1660 });
+    for (const style of ['editorial', 'darkroom']) {
+      drawn.length = 0;
+      assert.doesNotThrow(() => drawAnnualOverview(ctx, review, {}, style, { card }));
+      assert.ok(drawn.some(t => t.includes('/ 04')), `${card} (${style}) should render page number`);
+    }
+  }
+
+  // Poster studio page switches cards and batch-saves all 4 cards
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  const query = { in() { return this; }, select() { return this; }, fields() { return this; }, exec(cb) { cb([{ node: canvas }]); } };
+  const savedFiles = [];
+  let exportCount = 0;
+  let posterPage;
+  const abs = path.resolve(__dirname, '..', 'pages/doubanAnnualReview/poster.js');
+  const localReq = createRequire(abs);
+  vm.runInNewContext(fs.readFileSync(abs, 'utf8'), {
+    module: { exports: {} }, exports: {},
+    require(id) {
+      if (id.includes('rewardedSaveGate')) return { refreshHint() {}, async ensureGrant() { return true; } };
+      if (id.includes('/track')) return { track() {}, trackShare() {} };
+      if (id.includes('canvasHelper')) return class { async loadImage() { return null; } };
+      return localReq(id);
+    },
+    Page: def => { posterPage = def; posterPage.data = structuredClone(def.data); },
+    getApp: () => ({ globalData: { annualPosterPayload: { review, reviewVersion: 'v-split', source: 'douban_movie' } } }),
+    wx: {
+      cloud: { async getTempFileURL() { return { fileList: [] }; } },
+      createSelectorQuery: () => query,
+      getStorageSync: () => null,
+      setStorageSync() {},
+      showShareMenu() {},
+      showToast() {},
+      async canvasToTempFilePath() { return { tempFilePath: `split-${++exportCount}.jpg` }; },
+      async saveImageToPhotosAlbum({ filePath }) { savedFiles.push(filePath); }
+    },
+    console, Date, Math, Array, Object, Set, Map, Promise, Number, String, Boolean, Error, setTimeout
+  }, { filename: abs });
+  posterPage.setData = patch => Object.assign(posterPage.data, patch);
+  posterPage.onLoad({ poster: 'editorial' });
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(posterPage.data.overviewCard, 'overview');
+
+  posterPage.onPickOverviewCard({ currentTarget: { dataset: { id: 'cover' } } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(posterPage.data.overviewCard, 'cover');
+  assert.equal(canvas.width, 1242);
+  assert.equal(canvas.height, 1660);
+
+  await posterPage.onSaveAllCards();
+  assert.equal(savedFiles.length, 4, '一键保存应依次保存全部 4 张分卡');
+});

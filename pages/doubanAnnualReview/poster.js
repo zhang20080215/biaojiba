@@ -1,5 +1,5 @@
 const { YEAR, vocabOfSource } = require('../../utils/doubanAnnualReview');
-const { THEMES, OVERVIEW_PALETTES, MAX_WALL_POSTERS, computeOverviewSize, drawAnnualOverview } = require('../../utils/doubanAnnualPoster');
+const { THEMES, OVERVIEW_PALETTES, OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCardMovies, MAX_WALL_POSTERS, computeOverviewSize, drawAnnualOverview } = require('../../utils/doubanAnnualPoster');
 const MoviePosterDrawer = require('../../utils/moviePosterDrawer');
 const posterIndex = require('../../utils/poster/index');
 const posterModel = require('../../utils/poster/model');
@@ -33,6 +33,7 @@ const MAX_OVERVIEW_MOVIES = MAX_WALL_POSTERS || 512;
 const RECORD_PAGE_SIZE = 100;
 const CLASSIC_PAGE_SIZE = 200;
 const COVER_BATCH_SIZE = 8;
+const DISPLAY_STORAGE_KEY = 'annualRecordsDisplay';
 const THEME = 'douban_annual_2026';
 const SHARE_PATH = '/pages/doubanAnnualReview/index';
 
@@ -181,6 +182,8 @@ Page({
     poster: 'editorial',
     overviewPalettes: OVERVIEW_PALETTES,
     overviewPalette: 'editorial',
+    overviewCards: OVERVIEW_CARDS,
+    overviewCard: 'overview',
     showQr: false,
     rangeStyles: RANGE_STYLES,
     rangeStyle: 'tickets',
@@ -189,6 +192,9 @@ Page({
     receiptPalettes: receiptLayout ? receiptLayout.PALETTE_LIST : [],
     receiptPalette: receiptLayout ? receiptLayout.DEFAULT_PALETTE : 'cloud',
     receiptInk: false,
+    showTitle: true,
+    showRating: true,
+    hideWatermark: false,
     customTitle: '',
     appliedTitle: '',
     recordPageIndex: 0,
@@ -198,6 +204,8 @@ Page({
     drawing: false,
     posterError: '',
     saving: false,
+    savingAll: false,
+    savingAllText: '',
     needRewardedAd: false,
     isVip: false,
     usingProFeature: false,
@@ -208,11 +216,18 @@ Page({
     const isVip = typeof adConfig.isAdFree === 'function' ? !!adConfig.isAdFree() : false;
     const isOverview = this.data.poster !== 'records';
     const proPalette = isOverview && !FREE_OVERVIEW_PALETTES.has(this.data.overviewPalette || this.data.poster);
+    const hideWatermark = isVip && !!this._preferNoWatermark;
+    const watermarkChanged = !isOverview && hideWatermark !== this.data.hideWatermark;
     this.setData({
       isVip,
+      hideWatermark,
       usingProFeature: !isVip && proPalette,
       proFeatureLabel: proPalette ? '限定配色' : ''
     });
+    if (watermarkChanged && this._review && !this._destroyed) {
+      if (this.data.drawing) this._displayDirty = true;
+      else this.renderPoster('records');
+    }
   },
 
   onShow() {
@@ -269,12 +284,21 @@ Page({
     }
     const initialPoster = normalizePosterMode((options && options.poster) || 'editorial');
     const vocab = (this._review && this._review.vocab) || vocabOfSource(source);
+    let display = {};
+    try { display = wx.getStorageSync(DISPLAY_STORAGE_KEY) || {}; } catch (_) {}
+    this._preferNoWatermark = display.hideWatermark === true;
+    const isVip = typeof adConfig.isAdFree === 'function' ? !!adConfig.isAdFree() : false;
+    this._onVipChange = () => { if (!this._destroyed) this.syncVipState(); };
+    if (typeof adConfig.onAdFreeChange === 'function') adConfig.onAdFreeChange(this._onVipChange);
     this._canvasCoverNodes = Object.create(null);
     this.setData({
       source,
       vocab,
       poster: initialPoster,
-      overviewPalette: initialPoster === 'records' ? 'editorial' : initialPoster
+      overviewPalette: initialPoster === 'records' ? 'editorial' : initialPoster,
+      showTitle: display.showTitle !== false,
+      showRating: display.showRating !== false,
+      hideWatermark: isVip && this._preferNoWatermark
     });
     this.syncVipState();
     rewardedSaveGate.refreshHint(this);
@@ -284,6 +308,9 @@ Page({
 
   onUnload() {
     this._destroyed = true;
+    if (this._onVipChange && typeof adConfig.offAdFreeChange === 'function') {
+      adConfig.offAdFreeChange(this._onVipChange);
+    }
   },
 
   onPosterTab(e) {
@@ -293,9 +320,16 @@ Page({
 
   onPickOverviewPalette(e) {
     const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.overviewPalette || this.data.drawing || this.data.saving) return;
+    if (!id || id === this.data.overviewPalette || this.data.drawing || this.data.saving || this.data.savingAll) return;
     this.setData({ overviewPalette: id });
     this.renderPoster(id);
+  },
+
+  onPickOverviewCard(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id || id === this.data.overviewCard || this.data.drawing || this.data.saving || this.data.savingAll) return;
+    this.setData({ overviewCard: id });
+    this.renderPoster(this.data.overviewPalette || 'editorial');
   },
 
   onPickRangeStyle(e) {
@@ -307,9 +341,46 @@ Page({
 
   onPickClassicLayout(e) {
     const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.posterLayout || this.data.drawing || this.data.saving) return;
+    if (!id || id === this.data.posterLayout || this.data.drawing || this.data.saving || this.data.savingAll) return;
     this.setData({ posterLayout: id, recordPageIndex: 0 });
     this.renderPoster('records');
+  },
+
+  onDisplayTap(e) {
+    const key = e.currentTarget.dataset.key;
+    if (this.data.drawing || this.data.saving || this.data.savingAll || !['showTitle', 'showRating', 'hideWatermark'].includes(key)) return;
+    if (key === 'showRating' && this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating') return;
+    if (key === 'hideWatermark' && !this.data.isVip) {
+      wx.showModal({
+        title: 'Pro 会员专享',
+        content: '开通 Pro 会员即可去除海报底部水印，并享全站免广告与限定配色。',
+        confirmText: '去开通 Pro',
+        cancelText: '暂不开通',
+        success: res => {
+          if (res.confirm) this.onOpenVip();
+        }
+      });
+      return;
+    }
+    const value = !this.data[key];
+    if (key === 'hideWatermark') this._preferNoWatermark = value;
+    this.setData({ [key]: value });
+    const { showTitle, showRating } = this.data;
+    try { wx.setStorageSync(DISPLAY_STORAGE_KEY, { showTitle, showRating, hideWatermark: this._preferNoWatermark }); } catch (_) {}
+    this.renderPoster('records');
+  },
+
+  effectiveClassicLayout() {
+    return this.data.posterLayout;
+  },
+
+  _displayOptions() {
+    const lockScore = this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating';
+    return {
+      hideTitle: !this.data.showTitle,
+      hideScore: lockScore ? false : !this.data.showRating,
+      hideWatermark: this.data.hideWatermark && this.data.isVip
+    };
   },
 
   onPrevRecordPage() {
@@ -365,12 +436,15 @@ Page({
 
   onRetryPoster() { this.renderPoster(this.data.poster); },
 
-  posterCacheKey(mode) {
+  posterCacheKey(mode, cardOverride) {
     if (mode === 'records') {
-      const { rangeStyle, posterLayout, receiptPalette, receiptInk, appliedTitle, recordPageIndex } = this.data;
-      return `records:${rangeStyle}:${rangeStyle === 'classic' ? posterLayout : '-'}:${receiptPalette}:${rangeStyle === 'statement' && receiptInk ? 'ink' : 'std'}:${appliedTitle || ''}:p${recordPageIndex || 0}`;
+      const { rangeStyle, receiptPalette, receiptInk, appliedTitle, recordPageIndex } = this.data;
+      const layout = this.effectiveClassicLayout();
+      const display = this._displayOptions();
+      return `records:${rangeStyle}:${rangeStyle === 'classic' ? layout : '-'}:${receiptPalette}:${rangeStyle === 'statement' && receiptInk ? 'ink' : 'std'}:${display.hideTitle ? 'nt' : 't'}:${display.hideScore ? 'ns' : 's'}:${display.hideWatermark ? 'nw' : 'w'}:${appliedTitle || ''}:p${recordPageIndex || 0}`;
     }
-    return `${mode}:${this.data.showQr ? 'qr' : 'bar'}`;
+    const card = cardOverride || this.data.overviewCard || 'overview';
+    return `${mode}:${card}:${this.data.showQr ? 'qr' : 'bar'}`;
   },
 
   getCanvas() {
@@ -464,15 +538,40 @@ Page({
     return covers;
   },
 
+  async renderOverviewToFile(canvas, mode, cardId) {
+    const key = this.posterCacheKey(mode, cardId);
+    const cached = this._posterFiles.get(key);
+    if (cached) return cached;
+    const size = computeOverviewSize(this._review, mode, cardId);
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const targetMovies = isSplitCard(cardId)
+      ? getCardMovies(this._review, cardId)
+      : (this._review.movies || []).slice(0, MAX_OVERVIEW_MOVIES);
+    await this.resolveRecordCovers(targetMovies);
+    if (this._destroyed) return '';
+    const [covers, qrImage] = await Promise.all([
+      targetMovies.length ? this.loadCanvasCovers(canvas, targetMovies) : Promise.resolve(Object.create(null)),
+      this.loadQrImage(canvas)
+    ]);
+    if (this._destroyed) return '';
+    drawAnnualOverview(canvas.getContext('2d'), this._review, covers, mode, { qrImage, card: cardId });
+    const cacheable = targetMovies.every(movie => !movie.poster || covers[movie.key]);
+    const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
+    if (this._destroyed) return '';
+    if (cacheable) this._posterFiles.set(key, image.tempFilePath);
+    return image.tempFilePath;
+  },
+
   async renderPoster(poster) {
-    if (!this._review || this.data.drawing || this.data.saving || this._destroyed) return;
+    if (!this._review || this.data.drawing || this.data.saving || this.data.savingAll || this._destroyed) return;
     const mode = normalizePosterMode(poster, this.data.overviewPalette || 'editorial');
     const patch = { poster: mode, posterError: '' };
     if (mode !== 'records') {
       patch.overviewPalette = mode;
     } else {
       const unit = (this.data.vocab && this.data.vocab.unit) || '部';
-      const pages = buildRecordPages(this._review.movies || [], this.data.rangeStyle, this.data.posterLayout, unit);
+      const pages = buildRecordPages(this._review.movies || [], this.data.rangeStyle, this.effectiveClassicLayout(), unit);
       const pageIdx = Math.max(0, Math.min(this.data.recordPageIndex || 0, pages.length - 1));
       patch.recordPageIndex = pageIdx;
       patch.recordPageCount = pages.length;
@@ -489,39 +588,35 @@ Page({
     try {
       const canvas = await this.getCanvas();
       if (this._destroyed) return;
-      let cacheable = true;
+      let filePath = '';
       if (mode !== 'records') {
-        const size = computeOverviewSize(this._review, mode);
-        canvas.width = size.width;
-        canvas.height = size.height;
-        const targetMovies = (this._review.movies || []).slice(0, MAX_OVERVIEW_MOVIES);
-        await this.resolveRecordCovers(targetMovies);
-        if (this._destroyed) return;
-        const [covers, qrImage] = await Promise.all([
-          this.loadCanvasCovers(canvas, targetMovies),
-          this.loadQrImage(canvas)
-        ]);
-        if (this._destroyed) return;
-        drawAnnualOverview(canvas.getContext('2d'), this._review, covers, mode, { qrImage });
-        cacheable = targetMovies.every(movie => !movie.poster || covers[movie.key]);
+        filePath = await this.renderOverviewToFile(canvas, mode, this.data.overviewCard || 'overview');
       } else {
-        cacheable = await this.drawFullRecords(canvas);
+        const cacheable = await this.drawFullRecords(canvas);
+        if (this._destroyed) return;
+        const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
+        if (this._destroyed) return;
+        filePath = image.tempFilePath;
+        if (cacheable) this._posterFiles.set(key, filePath);
       }
-      if (this._destroyed) return;
-      const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
-      if (this._destroyed) return;
-      if (cacheable) this._posterFiles.set(key, image.tempFilePath);
-      this.setData({ posterPath: image.tempFilePath });
+      if (this._destroyed || !filePath) return;
+      this.setData({ posterPath: filePath });
     } catch (_) {
       if (!this._destroyed) this.setData({ posterError: '海报生成失败，点击重试' });
     } finally {
       if (!this._destroyed) this.setData({ drawing: false });
+      if (!this._destroyed && this._displayDirty) {
+        this._displayDirty = false;
+        this.renderPoster(this.data.poster);
+      }
     }
   },
 
   async drawFullRecords(canvas) {
     const allMovies = (this._review && this._review.movies) || [];
-    const { rangeStyle, posterLayout, receiptPalette, receiptInk, appliedTitle, vocab } = this.data;
+    const { rangeStyle, receiptPalette, receiptInk, appliedTitle, vocab } = this.data;
+    const posterLayout = this.effectiveClassicLayout();
+    const displayOptions = this._displayOptions();
     const unit = (vocab && vocab.unit) || '部';
     const pages = buildRecordPages(allMovies, rangeStyle, posterLayout, unit);
     const pageIdx = Math.max(0, Math.min(this.data.recordPageIndex || 0, pages.length - 1));
@@ -547,6 +642,7 @@ Page({
         mode: 'year',
         year: YEAR,
         vocab: isBook ? posterModel.VOCAB.book : posterModel.VOCAB.movie,
+        ...displayOptions,
         customTitle: posterTitle
       });
       const layoutMod = posterIndex.get(rangeStyle);
@@ -592,7 +688,8 @@ Page({
       movies: classicMovies,
       customTitle: posterTitle,
       periodLead: `${YEAR}年度`,
-      fontsReady
+      fontsReady,
+      ...displayOptions
     }, covers, receiptPalette, posterLayout);
     return classicMovies.every(movie => !movie.poster || covers[movie.key]);
   },
@@ -634,6 +731,57 @@ Page({
       }
     } finally {
       if (!this._destroyed) this.setData({ saving: false });
+    }
+  },
+
+  async onSaveAllCards() {
+    if (!this._review || this.data.drawing || this.data.saving || this.data.savingAll) return;
+    this.syncVipState();
+    if (this.data.usingProFeature && !this.data.isVip) {
+      const label = this.data.proFeatureLabel || 'Pro 限定样式';
+      wx.showModal({
+        title: 'Pro 会员专享样式',
+        content: `当前海报使用了「${label}」，开通 Pro 会员即可保存高清原图并免广告；也可以切回免费基础样式保存。`,
+        confirmText: '去开通 Pro',
+        cancelText: '切回基础样式',
+        success: res => {
+          if (res.confirm) this.onOpenVip();
+          else if (res.cancel) this.onResetFreeStyle();
+        }
+      });
+      return;
+    }
+    this.setData({ savingAll: true, savingAllText: `保存中 1/${SPLIT_CARD_IDS.length}…` });
+    try {
+      const granted = await rewardedSaveGate.ensureGrant(this);
+      if (!granted || this._destroyed) return;
+      const canvas = await this.getCanvas();
+      if (this._destroyed) return;
+      const mode = normalizePosterMode(this.data.overviewPalette || this.data.poster, 'editorial');
+      let saved = 0;
+      for (let i = 0; i < SPLIT_CARD_IDS.length; i++) {
+        if (this._destroyed) return;
+        this.setData({ savingAllText: `保存中 ${i + 1}/${SPLIT_CARD_IDS.length}…` });
+        const filePath = await this.renderOverviewToFile(canvas, mode, SPLIT_CARD_IDS[i]);
+        if (!filePath || this._destroyed) return;
+        await wx.saveImageToPhotosAlbum({ filePath });
+        saved += 1;
+      }
+      if (!this._destroyed) wx.showToast({ title: `已保存 ${saved} 张分卡到相册`, icon: 'success' });
+    } catch (error) {
+      if (this._destroyed) return;
+      if (/auth deny|authorize/i.test(error.errMsg || '')) {
+        wx.showModal({
+          title: '需要相册权限',
+          content: '请允许保存海报到相册。',
+          confirmText: '去设置',
+          success: result => { if (result.confirm) wx.openSetting(); }
+        });
+      } else {
+        wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+      }
+    } finally {
+      if (!this._destroyed) this.setData({ savingAll: false, savingAllText: '' });
     }
   },
 

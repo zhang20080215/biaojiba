@@ -55,6 +55,16 @@ function isGated(openid) {
   return true
 }
 
+// 年度最佳每次保存都校验完播，不能因 openid 未就绪、灰度或广告异常放行。
+function needsVideo(page, openid) {
+  return page && page._requireRewardedSave ? !adConfig.isAdFree() : isGated(openid)
+}
+
+function unavailable() {
+  wx.showToast({ title: '广告暂不可用，请稍后重试', icon: 'none' })
+  return false
+}
+
 /**
  * 刷新页面 needRewardedAd 状态（用于显示/隐藏保存按钮副文案）
  * 命中灰度时同步预热激励广告实例，点击保存时 .show() 几乎零延迟。
@@ -81,7 +91,7 @@ function syncHint(page, openid) {
   // page._destroyed：页面若已 onUnload，此处 setData 会让渲染层往已销毁的父节点插节点
   // （insertTextView:fail parent not found）。未定义该字段的页面不受影响。
   if (!page || page._destroyed || typeof page.setData !== 'function') return
-  const needRewardedAd = isGated(openid)
+  const needRewardedAd = needsVideo(page, openid)
   const vipHintVisible = needRewardedAd && vipEntryGate.isVisible(openid)
   const patch = {}
   if (page.data.needRewardedAd !== needRewardedAd) patch.needRewardedAd = needRewardedAd
@@ -107,17 +117,23 @@ async function ensureGrant(page) {
   if (page) page._rewardedGateInFlight = true
 
   let currentOpenid = ''
-  // 整个闸门包在 try 里：这里抛任何异常都会让 20 个页面的 saveImage 静默中止，
-  // 用户点了没反应。广告链路出任何意外，一律放行保存。
+  const required = page && page._requireRewardedSave
   try {
     // 等 openid 到位再判灰度；冷启动窗口期 openid 为空时直接放行会绕过闸门。
     // 超时兜底仍放行，避免 cloud 异常时阻塞正常保存——极端 case，不是灰度用户预期路径。
     const openid = await awaitOpenid(page, 1500)
     currentOpenid = openid
-    const gated = isGated(openid)
+    if (page && page._destroyed) return false
+    const gated = needsVideo(page, openid)
     // 每次保存尝试都埋点：gated=1 表示本次需看广告，用于观察“每次看广告”改动对保存量的影响
     track('poster_save', withLayout(page, { route: (page && page.route) || '', gated: gated ? 1 : 0 }))
     if (!gated) return true
+
+    if (required) {
+      const outcome = await rewardedAdManager.showForReward(PLACEMENT, page)
+      if (outcome === 'failed') return unavailable()
+      return outcome === 'watched'
+    }
 
     const watched = await rewardedAdManager.show(PLACEMENT, page)
     if (!watched) return false
@@ -125,6 +141,7 @@ async function ensureGrant(page) {
     // 每次保存都需观看广告：不写当天授权，下次保存仍会触发闸门，needRewardedAd 保持为 true
     return true
   } catch (err) {
+    if (required) return unavailable()
     console.warn('[rewardedSaveGate] ensureGrant 异常，放行保存', err)
     return true
   } finally {
@@ -138,5 +155,6 @@ async function ensureGrant(page) {
 module.exports = {
   ensureGrant,
   refreshHint,
+  syncHint,
   isGated,
 }
