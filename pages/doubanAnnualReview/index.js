@@ -6,60 +6,23 @@ const {
   dailyDaysToAnnualRecords,
   buildWereadAnnualReview
 } = require('../../utils/doubanAnnualReview');
-const { computeOverviewSize, drawAnnualOverview } = require('../../utils/doubanAnnualPoster');
-const MoviePosterDrawer = require('../../utils/moviePosterDrawer');
-const posterIndex = require('../../utils/poster/index');
-const posterModel = require('../../utils/poster/model');
-const { ensureFonts } = require('../../utils/poster/fonts');
-const CanvasHelper = require('../../utils/canvasHelper');
-const { ensureCoverNodes, mapLimit } = require('../../utils/posterCovers');
-const rewardedSaveGate = require('../../utils/rewardedSaveGate');
+const annualEntry = require('../../utils/annualEntry');
+const { shareLine } = require('./issue');
+const { resolveAnnualCovers } = require('./coverRequests');
+const { mapLimit } = require('../../utils/posterCovers');
 const { track, trackShare } = require('../../utils/track');
 
-const RecordMoviePosterDrawer = MoviePosterDrawer.withVocab({ dayLabel: '标记日' });
-const RecordBookPosterDrawer = MoviePosterDrawer.withVocab({
-  icon: 'lamp',
-  unit: '本',
-  verb: '阅读',
-  dayLabel: '阅读日',
-  emptyNoun: '阅读',
-  untitled: '未命名书籍',
-  titleCol: '书名'
-});
-const receiptLayout = posterIndex.get('statement');
-const RANGE_STYLES = posterIndex.options('range');
-const CLASSIC_LAYOUTS = [
-  { id: 'whole', name: '整体' },
-  { id: 'month', name: '按月份' },
-  { id: 'rating', name: '按评分' }
-];
-const MAX_RECORDS_MOVIES = 300;
 const THEME = 'douban_annual_2026';
 const PATH = '/pages/doubanAnnualReview/index';
 const PAGE_GAP_MS = 800;
-const COVER_BATCH_SIZE = 8;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function savedLabel(value) {
   return Number.isFinite(value) && value > 0 ? new Date(value + 28800000).toISOString().slice(0, 10) : '';
 }
 
-function normalizePosterMode(mode) {
-  if (mode === 'overview' || !mode) return 'editorial';
-  if (mode === 'darkroom' || mode === 'records') return mode;
-  return 'editorial';
-}
-
 function normalizeSource(source) {
   return SOURCES.some(s => s.id === source) ? source : 'douban_movie';
-}
-
-function toRangeEntries(movies) {
-  return (movies || []).slice(0, MAX_RECORDS_MOVIES).map((m, idx) => {
-    const parsed = Date.parse(m.markedAt || '');
-    const ts = (Number.isFinite(parsed) ? parsed : (idx + 1) * 1000) + idx;
-    return { ...m, ts, rangeKey: `${m.date}-${ts}` };
-  });
 }
 
 async function call(action, data = {}) {
@@ -110,9 +73,9 @@ function readReportCache(source) {
     if (!raw || raw.schema !== REPORT_CACHE_SCHEMA || raw.source !== source) return null;
     let review = null;
     if (source === 'weread' && raw.weread) {
-      review = buildWereadAnnualReview(raw.weread);
+      review = buildWereadAnnualReview(raw.weread, { includePersona: false });
     } else if (Array.isArray(raw.records) && raw.records.length) {
-      review = buildDoubanAnnualReview(raw.records, { source });
+      review = buildDoubanAnnualReview(raw.records, { source, includePersona: false });
     }
     if (!review || !review.summary || !review.summary.hasData) return null;
     const entry = {
@@ -168,7 +131,8 @@ Page({
     total: 0,
     progress: 0,
     summary: null,
-    persona: null,
+    dataOnly: false,
+    studioKeys: [],
     details: null,
     hero: [],
     wall: [],
@@ -180,80 +144,58 @@ Page({
     monthCount: 0,
     monthLeadTitle: '',
     savedAt: '',
-    poster: 'editorial',
-    showQr: true,
-    rangeStyles: RANGE_STYLES,
-    rangeStyle: 'tickets',
-    classicLayouts: CLASSIC_LAYOUTS,
-    posterLayout: 'whole',
-    receiptPalettes: receiptLayout ? receiptLayout.PALETTE_LIST : [],
-    receiptPalette: receiptLayout ? receiptLayout.DEFAULT_PALETTE : 'cloud',
-    receiptInk: false,
-    posterPath: '',
-    drawing: false,
-    posterError: '',
-    saving: false,
-    needRewardedAd: false,
   },
 
   onLoad(options) {
     this._fromShare = !!options && options.from === 'share';
     const source = normalizeSource(options && options.source);
-    if (source !== this.data.source) {
-      this.setData({ source, vocab: vocabOfSource(source) });
+    const dataOnly = !!options && options.view === 'data';
+    this.setData({ source, vocab: vocabOfSource(source), dataOnly });
+    if (dataOnly) {
+      wx.setNavigationBarTitle({ title: '我的年度数据' });
+      // 使用主页面的同一份数据，不重复校验版本或下载记录。
+      const cached = readReportCache(source);
+      if (cached) {
+        this._reviewVersion = cached.version;
+        this.applyReview(cached.review, cached);
+        return;
+      }
     }
-    this.loadReport();
+    return this.loadReport();
   },
 
   onShow() {
-    if (this._opened && !this._loading && (this.data.source === 'daily_movie' || this.data.source === 'daily_read')) {
+    if (this._opened && !this._loading && !this.data.dataOnly && !this.studioSaving() &&
+        (this.data.source === 'daily_movie' || this.data.source === 'daily_read')) {
       this.loadReport();
     }
   },
 
   onUnload() {
     this._destroyed = true;
-    this.disconnectPosterObserver();
   },
 
-  disconnectPosterObserver() {
-    if (this._posterObserver) {
-      try { this._posterObserver.disconnect(); } catch (_) {}
-      this._posterObserver = null;
-    }
-  },
-
-  observePosterSection() {
-    this.disconnectPosterObserver();
-    if (typeof wx === 'undefined' || typeof wx.createIntersectionObserver !== 'function') return;
-    const observer = wx.createIntersectionObserver(this);
-    this._posterObserver = observer;
-    observer.relativeToViewport({ bottom: 180 }).observe('#share', res => {
-      if (this._destroyed || !res || res.intersectionRatio <= 0) return;
-      this.disconnectPosterObserver();
-      if (!this.data.posterPath && !this.data.drawing && !this.data.posterError) {
-        this.renderPoster(this.data.poster);
-      }
-    });
+  studioSaving() {
+    const studio = this._studio;
+    return studio && studio.data.saving;
   },
 
   onSwitchSource(e) {
     const next = normalizeSource(e.currentTarget.dataset.source);
-    if (next === this.data.source || this._importing || this.data.drawing || this.data.saving) return;
-    this.disconnectPosterObserver();
+    if (next === this.data.source || this._importing || this.studioSaving()) return;
+    this._studio = null;
     this._review = null;
-    this._posterFiles = new Map();
     this.setData({
+      screen: 'loading',
       source: next,
       vocab: vocabOfSource(next),
       error: '',
       pending: false,
       hasReport: false,
-      poster: 'editorial',
-      posterPath: '',
-      posterError: ''
+      studioKeys: []
     });
-    this.loadReport();
+    if (this._loading) this._pendingSource = next;
+    else this.loadReport();
   },
 
   async loadReport({ force = false } = {}) {
@@ -266,7 +208,7 @@ Page({
     if (cached) {
       this._reviewVersion = cached.version || '';
       this.setData({ hasReport: true, error: '', vocab: vocabOfSource(source) });
-      this.applyReview(cached.review, { savedAt: cached.savedAt, needsDoubanCovers: cached.needsDoubanCovers });
+      if (this._review !== cached.review || this.data.screen !== 'report') this.applyReview(cached.review, cached);
     } else {
       this.setData({ screen: 'loading', error: '', vocab: vocabOfSource(source) });
     }
@@ -314,7 +256,7 @@ Page({
       if (this._destroyed || this.data.source !== source) return;
       const allRecords = batches.flat();
       this._reviewVersion = info.report.version;
-      const review = buildDoubanAnnualReview(allRecords, { source });
+      const review = buildDoubanAnnualReview(allRecords, { source, includePersona: false });
       writeReportCache(source, {
         version: info.report.version,
         savedAt: info.report.savedAt,
@@ -334,6 +276,10 @@ Page({
       }
     } finally {
       this._loading = false;
+      if (this._pendingSource && !this._destroyed) {
+        this._pendingSource = '';
+        this.loadReport();
+      }
     }
   },
 
@@ -348,9 +294,9 @@ Page({
       this.setData({ screen: 'empty_daily', error: '' });
       return;
     }
-    const sig = `${records.length}:${records.map(r => `${r.key}|${r.title}|${r.userRating || 0}|${r.poster || ''}`).join(';')}`;
+    const sig = `${records.length}:${records.map(r => `${r.doubanId}|${r.date}|${r.title}|${r.userRating || 0}|${r.poster || ''}`).join(';')}`;
     if (cached && cached.signature === sig) return;
-    const review = buildDoubanAnnualReview(records, { source });
+    const review = buildDoubanAnnualReview(records, { source, includePersona: false });
     const now = Date.now();
     this._reviewVersion = sig;
     writeReportCache(source, {
@@ -375,13 +321,14 @@ Page({
     }
     const savedAt = info.weread.savedAt || 0;
     if (cached && savedAt && cached.savedAt === savedAt) return;
-    const review = buildWereadAnnualReview(info.weread);
+    const review = buildWereadAnnualReview(info.weread, { includePersona: false });
     if (!review.summary.hasData) {
       clearReportCache('weread');
       this.setData({ screen: 'weread_input', error: '2026 年暂未读到微信读书记录。' });
       return;
     }
     const stamp = savedAt || Date.now();
+    this._reviewVersion = String(stamp);
     writeReportCache('weread', {
       version: String(stamp),
       savedAt: stamp,
@@ -395,35 +342,43 @@ Page({
   applyReview(review, { savedAt = 0, needsDoubanCovers = false } = {}) {
     this._review = review;
     this._needsDoubanCovers = needsDoubanCovers;
-    const { summary, persona, details, vocab } = review;
+    const { summary, details, vocab } = review;
     if (!summary.hasData) {
       this.setData({ screen: 'input', error: '没有可用于回顾的 2026 年记录。' });
       return;
     }
-    this._posterFiles = new Map();
+    // 只记真正展示过的报告，切到输入页或空页面不会覆盖上次选择。
+    try {
+      const app = typeof getApp === 'function' && getApp();
+      const owner = app && app.globalData && app.globalData.openid;
+      if (owner) wx.setStorageSync(annualEntry.lastKey(owner), this.data.source);
+    } catch (_) {}
+    if (!this.data.dataOnly) {
+      this._studio = null;
+      // 每次更换数据都重建组件，旧画布和正在下载的图片不会写到新海报上。
+      const key = (this._studioKey || 0) + 1;
+      this._studioKey = key;
+      this.setData({ screen: 'report', studioKeys: [key] });
+      return;
+    }
     this._wallLimit = WALL_PAGE_SIZE;
-    const { hero, gallery, picks, momentMovies, ...reportDetails } = details;
+    const { hero, gallery, picks, momentMovies, editorialQuote, keywords, ...reportDetails } = details;
     const busiest = summary.busiestMonth || 1;
     const busiestInfo = (reportDetails.monthlyHighlights && reportDetails.monthlyHighlights[busiest - 1]) || {};
     this.setData({
       screen: 'report',
       vocab: vocab || this.data.vocab,
       summary,
-      persona,
       details: reportDetails,
       savedAt: savedLabel(savedAt),
       selectedMonth: busiest,
       monthCount: summary.busiestMonthCount,
-      monthLeadTitle: busiestInfo.leadTitle || '',
-      poster: 'editorial',
-      posterPath: '',
-      posterError: ''
+      monthLeadTitle: busiestInfo.leadTitle || ''
     });
     this.showGallery(hero, momentMovies || [], review.movies || []);
     this._galleryReady = needsDoubanCovers
       ? this.loadGallery(review, hero, gallery || hero, momentMovies || [])
       : Promise.resolve();
-    rewardedSaveGate.refreshHint(this);
   },
 
   onIdInput(e) { this.setData({ idText: e.detail.value, error: '' }); },
@@ -434,17 +389,16 @@ Page({
     wx.navigateTo({ url: isBook ? '/pages/daily/read/add' : '/pages/daily/movie/add' });
   },
 
-  onEditInput() {
-    if (!this.data.drawing && !this.data.saving) {
-      this.disconnectPosterObserver();
-      const targetScreen = this.data.source === 'weread' ? 'weread_input' : 'input';
-      this.setData({ screen: targetScreen, error: '' });
-      wx.pageScrollTo({ scrollTop: 0, duration: 0 });
-    }
+  onUpdateSource() {
+    if (this.studioSaving() || this._importing || this._loading) return;
+    if (this.data.source.startsWith('daily_')) return this.onRefreshDaily();
+    this._studio = null;
+    const screen = this.data.source === 'weread' ? 'weread_input' : 'input';
+    this.setData({ screen, error: '' });
+    wx.pageScrollTo({ scrollTop: 0, duration: 0 });
   },
 
   async onRefreshDaily() {
-    if (this._loading || this.data.drawing || this.data.saving) return;
     clearReportCache(this.data.source);
     await this.loadReport({ force: true });
     if (!this._destroyed && this.data.screen === 'report') {
@@ -532,30 +486,31 @@ Page({
     }
   },
 
-  onOpenPosterStudio(e) {
-    if (!this._review) return;
-    const poster = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.poster) || 'editorial';
-    const app = typeof getApp === 'function' ? getApp() : null;
-    if (app) {
-      app.globalData = app.globalData || {};
-      app.globalData.annualPosterPayload = {
-        review: this._review,
-        source: this.data.source,
-        reviewVersion: this._reviewVersion || '',
-        needsDoubanCovers: !!this._needsDoubanCovers
-      };
-    }
-    wx.navigateTo({ url: `/pages/doubanAnnualReview/poster?poster=${encodeURIComponent(poster)}` });
+  onStudioReady(e) {
+    if (this.data.screen !== 'report' || Number(e.currentTarget.dataset.key) !== this._studioKey) return;
+    const studio = this.selectComponent('#studio');
+    if (!studio || studio === this._studio) return;
+    this._studio = studio;
+    return studio.start({
+      route: this.route,
+      review: this._review,
+      source: this.data.source,
+      reviewVersion: this._reviewVersion,
+      needsDoubanCovers: this._needsDoubanCovers
+    });
+  },
+
+  onViewData() {
+    wx.navigateTo({ url: PATH + '?source=' + this.data.source + '&view=data' });
+  },
+
+  onBackToPoster() {
+    wx.navigateBack();
   },
 
   onJump(e) {
-    const { target, poster } = e.currentTarget.dataset;
-    if (target === 'share') {
-      this.onOpenPosterStudio(e);
-      return;
-    }
+    const { target } = e.currentTarget.dataset;
     wx.pageScrollTo({ selector: '#' + target, offsetTop: -56, duration: 260 });
-    if (poster) this.renderPoster(poster);
   },
 
   onMonthTap(e) {
@@ -571,17 +526,18 @@ Page({
     const apiKey = this.data.wereadKey.trim();
     if (this._importing || !apiKey) return;
     this._importing = true;
-    this.setData({ screen: 'importing', scanned: 0, total: 0, error: '' });
+    this.setData({ screen: 'importing', scanned: 0, total: 0, progress: 0, error: '' });
     try {
       const res = await call('wereadSync', { apiKey });
       if (this._destroyed) return;
       this.setData({ wereadKey: '' });
-      const review = buildWereadAnnualReview(res.weread);
+      const review = buildWereadAnnualReview(res.weread, { includePersona: false });
       if (!review.summary.hasData) {
         this.setData({ screen: 'weread_input', error: '2026 年暂未读到微信读书记录。' });
         return;
       }
       const stamp = (res.weread && res.weread.savedAt) || Date.now();
+      this._reviewVersion = String(stamp);
       writeReportCache('weread', {
         version: String(stamp),
         savedAt: stamp,
@@ -628,7 +584,7 @@ Page({
           clearReportCache(this.data.source);
           await this.loadReport({ force: true });
           if (!this._destroyed && this.data.screen === 'report') {
-            track('douban_import', { step: 'annual_done', result: 'ok', count: this.data.summary.movieCount });
+            track('douban_import', { step: 'annual_done', result: 'ok', count: this._review.summary.movieCount });
           }
           return;
         }
@@ -642,282 +598,26 @@ Page({
     }
   },
 
-  onPosterTab(e) { this.renderPoster(e.currentTarget.dataset.poster); },
-
-  onPickRangeStyle(e) {
-    const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.rangeStyle || this.data.drawing || this.data.saving) return;
-    this.setData({ rangeStyle: id });
-    this.renderPoster('records');
+  resolveRecordCovers(movies) {
+    return resolveAnnualCovers(this, movies, call);
   },
 
-  onPickClassicLayout(e) {
-    const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.posterLayout || this.data.drawing || this.data.saving) return;
-    this.setData({ posterLayout: id });
-    this.renderPoster('records');
-  },
-
-  onPickPalette(e) {
-    const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.receiptPalette || this.data.drawing || this.data.saving) return;
-    this.setData({ receiptPalette: id });
-    this.renderPoster('records');
-  },
-
-  onToggleInk() {
-    if (this.data.drawing || this.data.saving) return;
-    this.setData({ receiptInk: !this.data.receiptInk });
-    this.renderPoster('records');
-  },
-
-  onToggleQr() {
-    if (this.data.drawing || this.data.saving) return;
-    this.setData({ showQr: !this.data.showQr });
-    this.renderPoster(this.data.poster);
-  },
-
-  onPreviewPoster() {
-    if (!this.data.posterPath) return;
-    wx.previewImage({ current: this.data.posterPath, urls: [this.data.posterPath] });
-  },
-
-  onRetryPoster() { this.renderPoster(this.data.poster); },
-
-  async loadQrImage(canvas) {
-    if (!this.data.showQr) return null;
-    if (canvas && typeof canvas.createImage === 'function') {
-      try {
-        return await new Promise((resolve, reject) => {
-          const img = canvas.createImage();
-          img.onload = () => resolve(img);
-          img.onerror = () => reject(new Error('QR load failed'));
-          img.src = '/images/mini-qr.jpg';
-        });
-      } catch (_) {
-        return null;
-      }
-    }
-    try {
-      const ctx = canvas.getContext('2d');
-      const helper = new CanvasHelper(canvas, ctx, { width: canvas.width, height: canvas.height });
-      return await helper.loadImage('/images/mini-qr.jpg', 1);
-    } catch (_) {
-      return null;
-    }
-  },
-
-  posterCacheKey(mode) {
-    if (mode === 'records') {
-      const { rangeStyle, posterLayout, receiptPalette, receiptInk } = this.data;
-      return `${this.data.source}:records:${rangeStyle}:${rangeStyle === 'classic' ? posterLayout : '-'}:${receiptPalette}:${rangeStyle === 'statement' && receiptInk ? 'ink' : 'std'}`;
-    }
-    return `${this.data.source}:${mode}:${this.data.showQr ? 'qr' : 'bar'}`;
-  },
-
-  async renderPoster(poster) {
-    if (!this._review || this.data.drawing || this.data.saving || this._destroyed) return;
-    const mode = normalizePosterMode(poster);
-    const key = this.posterCacheKey(mode);
-    const cached = this._posterFiles.get(key);
-    this.setData({ poster: mode, posterPath: cached || '', posterError: '' });
-    if (cached) return;
-    this.setData({ drawing: true });
-    try {
-      const canvas = await this.getCanvas();
-      if (this._destroyed) return;
-      let cacheable = true;
-      if (mode === 'editorial' || mode === 'darkroom') {
-        const size = computeOverviewSize(this._review, mode);
-        canvas.width = size.width;
-        canvas.height = size.height;
-        await this._galleryReady;
-        const featured = (this._review.details.hero && this._review.details.hero.length)
-          ? this._review.details.hero
-          : this._review.details.gallery;
-        const [covers, qrImage] = await Promise.all([
-          this.loadCanvasCovers(canvas, featured),
-          this.loadQrImage(canvas)
-        ]);
-        if (this._destroyed) return;
-        drawAnnualOverview(canvas.getContext('2d'), this._review, covers, mode, { qrImage });
-        cacheable = featured.every(movie => !movie.poster || covers[movie.key]);
-      } else {
-        cacheable = await this.drawFullRecords(canvas);
-      }
-      if (this._destroyed) return;
-      const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
-      if (this._destroyed) return;
-      if (cacheable) this._posterFiles.set(key, image.tempFilePath);
-      this.setData({ posterPath: image.tempFilePath });
-    } catch (error) {
-      if (!this._destroyed) this.setData({ posterError: '海报生成失败，点击重试' });
-    } finally {
-      if (!this._destroyed) this.setData({ drawing: false });
-    }
-  },
-
-  getCanvas() {
-    return new Promise((resolve, reject) => {
-      wx.createSelectorQuery().in(this).select('#review-poster').fields({ node: true }).exec(rows => {
-        const canvas = rows && rows[0] && rows[0].node;
-        if (canvas) resolve(canvas);
-        else reject(new Error('Canvas unavailable'));
-      });
-    });
-  },
-
-  async resolveRecordCovers(movies) {
-    if (!this._needsDoubanCovers) return;
-    const version = this._reviewVersion;
-    const isBook = this.data.source === 'douban_book';
-    const mediaPayload = isBook ? { mediaType: 'book' } : {};
-    const byPage = new Map();
-    for (const movie of movies) {
-      if ((movie.poster || '').startsWith('cloud://') || movie.sourcePage == null) continue;
-      if (!byPage.has(movie.sourcePage)) byPage.set(movie.sourcePage, []);
-      byPage.get(movie.sourcePage).push(movie);
-    }
-    const batches = [];
-    for (const [index, records] of byPage) {
-      for (let start = 0; start < records.length; start += COVER_BATCH_SIZE) {
-        batches.push({ index, records: records.slice(start, start + COVER_BATCH_SIZE) });
-      }
-    }
-    await mapLimit(batches, 2, async ({ index, records }) => {
-      try {
-        const { covers } = await call('annualCovers', {
-          ...mediaPayload, version, index, ids: records.map(record => record.doubanId)
-        });
-        for (const record of records) {
-          if (covers[record.doubanId]) record.poster = covers[record.doubanId];
-        }
-      } catch (_) {}
-    }, () => this._destroyed);
-  },
-
-  async loadCanvasCovers(canvas, movies) {
-    const ctx = canvas.getContext('2d');
-    const helper = new CanvasHelper(canvas, ctx, { width: canvas.width, height: canvas.height });
-    const covers = Object.create(null);
-    await ensureCoverNodes({
-      movies, nodes: covers,
-      getTempFileURL: fileList => wx.cloud.getTempFileURL({ fileList }),
-      load: url => helper.loadImage(url, 1),
-      isCancelled: () => this._destroyed
-    });
-    return covers;
-  },
-
-  async drawFullRecords(canvas) {
-    const allMovies = (this._review.movies || []).slice(0, MAX_RECORDS_MOVIES);
-    const { rangeStyle, posterLayout, receiptPalette, receiptInk, vocab } = this.data;
-    const isBook = vocab && vocab.mediaType === 'book';
-    await this._galleryReady;
-
-    let fontsReady = false;
-    try { fontsReady = await ensureFonts(); } catch (_) {}
-    if (this._destroyed) return false;
-
-    if (rangeStyle !== 'classic') {
-      const entries = toRangeEntries(allMovies);
-      const model = posterModel.fromDailyRange(entries, {
-        mode: 'year',
-        year: YEAR,
-        vocab: isBook ? posterModel.VOCAB.book : posterModel.VOCAB.movie,
-        customTitle: vocab.listPosterTitle
-      });
-      const layoutMod = posterIndex.get(rangeStyle);
-      const neededFilms = layoutMod.coverFilms ? Array.from(new Set(layoutMod.coverFilms(model))) : [];
-      const entryByRangeKey = new Map(entries.map(e => [e.rangeKey, e]));
-      const neededMovies = neededFilms.map(f => entryByRangeKey.get(f.key)).filter(Boolean);
-      if (neededMovies.length) {
-        await this.resolveRecordCovers(neededMovies);
-        if (this._destroyed) return false;
-      }
-      const coverInputs = neededMovies.map(m => ({ ...m, key: m.rangeKey }));
-      const covers = coverInputs.length ? await this.loadCanvasCovers(canvas, coverInputs) : Object.create(null);
-      if (this._destroyed) return false;
-      const size = layoutMod.measure(model);
-      canvas.width = size.width;
-      canvas.height = size.height;
-      layoutMod.draw(canvas.getContext('2d'), model, covers, {
-        s: 1,
-        fontsReady,
-        palette: receiptPalette,
-        inked: rangeStyle === 'statement' && receiptInk
-      });
-      return coverInputs.every(m => !m.poster || covers[m.key]);
-    }
-
-    await this.resolveRecordCovers(allMovies);
-    if (this._destroyed) return false;
-    const classicMovies = allMovies.map(m => {
-      const p = String(m.date || '').split('-');
-      const dateLabel = p.length >= 3 ? `${Number(p[1])}月${Number(p[2])}日` : '';
-      return { ...m, dateLabel };
-    });
-    const Drawer = isBook ? RecordBookPosterDrawer : RecordMoviePosterDrawer;
-    const size = posterLayout === 'whole'
-      ? Drawer.computeSize(Math.max(1, classicMovies.length))
-      : Drawer.computeLayoutSize(posterLayout, classicMovies);
-    canvas.width = size.width;
-    canvas.height = size.height;
-    const ctx = canvas.getContext('2d');
-    const covers = await this.loadCanvasCovers(canvas, classicMovies);
-    if (this._destroyed) return false;
-    new Drawer(canvas, ctx, size.width, size.height).draw({
-      movies: classicMovies,
-      customTitle: vocab.listPosterTitle,
-      periodLead: `${YEAR}年度`,
-      fontsReady
-    }, covers, receiptPalette, posterLayout);
-    return classicMovies.every(movie => !movie.poster || covers[movie.key]);
-  },
-
-  async onSavePoster() {
-    if (!this.data.posterPath || this.data.saving) return;
-    this.setData({ saving: true });
-    try {
-      const granted = await rewardedSaveGate.ensureGrant(this);
-      if (!granted || this._destroyed) return;
-      await wx.saveImageToPhotosAlbum({ filePath: this.data.posterPath });
-      if (!this._destroyed) wx.showToast({ title: '已保存到相册', icon: 'success' });
-    } catch (error) {
-      if (this._destroyed) return;
-      if (/auth deny|authorize/i.test(error.errMsg || '')) {
-        wx.showModal({
-          title: '需要相册权限',
-          content: '请允许保存海报到相册。',
-          confirmText: '去设置',
-          success: result => { if (result.confirm) wx.openSetting(); }
-        });
-      } else {
-        wx.showToast({ title: '保存失败，请重试', icon: 'none' });
-      }
-    } finally {
-      if (!this._destroyed) this.setData({ saving: false });
-    }
-  },
-
-  shareTitle() {
-    const count = this._review && this._review.summary.movieCount;
-    const title = this._review && this._review.persona && this._review.persona.title;
-    const v = this.data.vocab || vocabOfSource('douban_movie');
-    if (count && title) return `2026 我是「${title}」，在${v.sourceName}${v.mediaType === 'book' ? '读过' : '看过'} ${count} ${v.itemNoun}`;
-    if (count) return `2026 年我在${v.sourceName}记录了 ${count} ${v.itemNoun}，来看看我的年度特刊`;
-    return '生成你的 2026 年度观影与阅读特刊';
+  shareContent() {
+    const active = this.data.screen === 'report';
+    const state = active && this._studio && this._studio.data;
+    const title = shareLine(active && this._review, state || {});
+    return state && state.posterPath && !state.drawing ? { title, imageUrl: this._studio.shareImage() } : { title };
   },
 
   onShareAppMessage() {
     trackShare(THEME, 'appmsg', this.route);
     const suffix = this.data.source === 'douban_movie' ? '?from=share' : `?from=share&source=${this.data.source}`;
-    return { title: this.shareTitle(), path: PATH + suffix };
+    return { ...this.shareContent(), path: PATH + suffix };
   },
 
   onShareTimeline() {
     trackShare(THEME, 'timeline', this.route);
     const q = this.data.source === 'douban_movie' ? 'from=share' : `from=share&source=${this.data.source}`;
-    return { title: this.shareTitle(), query: q };
+    return { ...this.shareContent(), query: q };
   }
 });

@@ -1,6 +1,7 @@
 const hubModel = require('./hubModel');
 const hubStore = require('./hubStore');
 const hubStats = require('./hubStats');
+const annualEntry = require('./annualEntry');
 const timeline = require('./markTimeline');
 const hubFlags = require('./hubFlags');
 const hubIcons = require('./hubIcons');
@@ -237,6 +238,8 @@ module.exports = function createHubPage(pageKind) {
     flagshipTheme: null,
     showFlagship: false,
     showAnnualBanner: false,
+    annualSources: pageKind === 'home' ? annualEntry.SOURCES : [],
+    annualCard: annualEntry.card(),
     hotThemes: [], hotColumns: [], hotTab: 'total', hotTabShown: 'total', pendingClassicThemes: [], fallbackThemes: [], newThemes: [], newColumns: [], commonThemes: [], recentThemes: [], markedThemes: [],
     // 首页「榜单标记 TOP」支持总榜 / 最近热门切换；「最新上线」独立成板块
     newTab: 'hot', newTabShown: 'new', recentHotThemes: [], recentHotColumns: [],
@@ -1670,14 +1673,57 @@ module.exports = function createHubPage(pageKind) {
       isDevtools = !!(info && info.platform === 'devtools');
     } catch (_) {}
     const visible = !!(adConfig.adConfig && adConfig.adConfig.showDoubanAnnualReview2026) || isDevtools;
-    if (visible === this.data.showAnnualBanner) return;
-    this.setData({ showAnnualBanner: visible });
-    if (visible) this.observeCards();
+    if (visible !== this.data.showAnnualBanner) {
+      this.setData({ showAnnualBanner: visible });
+      if (visible) this.observeCards();
+    }
+    if (visible) wx.nextTick(() => this.refreshAnnualCard());
   },
-  onOpenAnnualReport() {
+  async refreshAnnualCard() {
+    if (this._pageUnloaded || !this.data.showAnnualBanner) return;
+    const owner = await awaitOpenid(this);
+    if (!owner || this._pageUnloaded || !this.data.showAnnualBanner) return;
+    if (!this._annualStats || this._annualStats.owner !== owner) {
+      this._annualStats = { owner, counts: {}, requests: {} };
+    }
+    const stats = this._annualStats;
+    const update = () => {
+      if (this._pageUnloaded || !this.data.showAnnualBanner || this._annualStats !== stats) return;
+      let last;
+      try { last = wx.getStorageSync(annualEntry.lastKey(owner)); } catch (_) {}
+      this.setData({ annualCard: annualEntry.card(stats.counts, last) });
+    };
+    update();
+    // 首屏之后按需拉取，内存只保留计数。新增、删除记录后仅刷新相应来源。
+    await Promise.all(['movie', 'read'].map(async theme => {
+      const previous = stats.requests[theme];
+      const revision = annualEntry.revision[theme];
+      if (previous && previous.revision === revision && Date.now() - previous.at < 600000) return;
+      const request = { revision, at: Date.now() };
+      stats.requests[theme] = request;
+      try {
+        const { result } = await wx.cloud.callFunction({
+          name: 'syncDailyLog', data: { action: 'getYear', theme, year: annualEntry.YEAR }
+        });
+        if (stats.requests[theme] !== request || revision !== annualEntry.revision[theme]) return;
+        if (result && result.success && Array.isArray(result.days)) {
+          stats.counts[theme] = annualEntry.dailyCount(result.days, theme);
+          update();
+        } else delete stats.requests[theme];
+      } catch (_) {
+        if (stats.requests[theme] === request) delete stats.requests[theme];
+      }
+    }));
+  },
+  onOpenAnnualReport(e) {
     if (!this.data.showAnnualBanner) return;
+    const requested = e && e.currentTarget.dataset.source;
+    const direct = annualEntry.SOURCES.some(s => s.id === requested);
+    const source = direct ? requested : this.data.annualCard.id;
     track('hub_click', { page: 'home', theme: 'douban_annual_2026', module: 'annualReview', version: 'v1' });
-    wx.navigateTo({ url: '/pages/doubanAnnualReview/index' });
+    track('douban_import', { step: direct ? 'annual_source' : 'annual_card', result: source, count: 0 });
+    const query = direct || source !== 'douban_movie' ? '?source=' + source : '';
+    wx.navigateTo({ url: '/pages/doubanAnnualReview/index' + query });
   },
   async onOpenAnnualList() {
     if (this._openingAnnualList) return;

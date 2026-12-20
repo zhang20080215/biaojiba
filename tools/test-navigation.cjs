@@ -215,6 +215,52 @@ test('history maintains recency without duplicate theme keys', () => {
 });
 const fixture = require('./navigation-fixture.cjs');
 
+test('annual entry counts distinct 2026 titles, remembers successful reports and honors all five shortcuts', async () => {
+  const entry = require('../utils/annualEntry');
+  const requests = [];
+  const movie = { meta: { title: '电影', doubanId: '11' } };
+  const book = { meta: { title: '书', bookId: '12' } };
+  const f = fixture('home', { openid: 'reader', callFunction({ name, data }) {
+    assert.equal(name, 'syncDailyLog');
+    assert.equal(data.action, 'getYear');
+    assert.equal(data.year, 2026);
+    requests.push(data.theme);
+    return { result: { success: true, days: [
+      { date: '2025-12-31', entries: [book] },
+      { date: '2026-01-01', entries: data.theme === 'movie' ? [movie, movie, {}] : [book] }
+    ] } };
+  } });
+  await f.page.refreshAnnualCard();
+  assert.equal(requests.length, 0);
+  f.page.setData({ showAnnualBanner: true });
+  await Promise.all([f.page.refreshAnnualCard(), f.page.refreshAnnualCard()]);
+  assert.deepEqual(requests, ['movie', 'read']);
+  assert.equal(f.page.data.annualCard.subtitle, '今年已记录 1 部电影 · 1 本书');
+  assert.equal(f.page.data.annualCard.id, 'daily_movie');
+  f.wx.setStorageSync(entry.lastKey('reader'), 'weread');
+  await f.page.refreshAnnualCard();
+  f.page.onOpenAnnualReport();
+  assert.equal(f.navigations[0].url, '/pages/doubanAnnualReview/index?source=weread');
+  for (const source of ['douban_movie', 'douban_book', 'weread', 'daily_movie', 'daily_read']) {
+    f.page.onOpenAnnualReport({ currentTarget: { dataset: { source } } });
+    assert.equal(f.navigations.at(-1).url, '/pages/doubanAnnualReview/index?source=' + source);
+  }
+  entry.invalidate('movie');
+  await f.page.refreshAnnualCard();
+  assert.deepEqual(requests, ['movie', 'read', 'movie']);
+});
+
+test('annual entry still offers all sources after a failed request or empty year', async () => {
+  const entry = require('../utils/annualEntry');
+  const f = fixture('home', { callFunction() { throw new Error('offline'); } });
+  f.page.setData({ showAnnualBanner: true });
+  await f.page.refreshAnnualCard();
+  assert.equal(f.page.data.annualSources.length, 5);
+  assert.equal(f.page.data.annualCard.id, 'douban_movie');
+  assert.equal(entry.card({ movie: 0, read: 2 }, 'daily_movie').id, 'daily_read');
+  assert.equal(entry.card({}, 'wrong').id, 'douban_movie');
+});
+
 test('home recovers after initial statistics failure on return and explicit retry', async () => {
   const f = fixture('home');
   f.store.readStats = () => null;

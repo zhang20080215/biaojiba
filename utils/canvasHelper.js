@@ -8,7 +8,7 @@ function CanvasHelper(canvas, ctx, canvasSize) {
   this.imageCache = {}; // 图片缓存，使用对象代替Map以提高兼容性
 }
 
-CanvasHelper.prototype.loadImage = async function (url, retryCount = 3) {
+CanvasHelper.prototype.loadImage = async function (url, retryCount = 3, options = {}) {
   // 1. 检查本页面内存缓存（最快）
   if (this.imageCache[url]) {
     return this.imageCache[url];
@@ -39,6 +39,9 @@ CanvasHelper.prototype.loadImage = async function (url, retryCount = 3) {
     const cachedPath = imageCacheManager.getLocalPath(url);
     if (cachedPath) {
       try {
+        if (options.directLocal && this.canvas && this.canvas.createImage) {
+          return await createImageObject(cachedPath);
+        }
         // 验证临时文件仍然可访问
         const res = await this._getImageInfo(cachedPath);
         const imgObj = await createImageObject(res.path);
@@ -62,6 +65,10 @@ CanvasHelper.prototype.loadImage = async function (url, retryCount = 3) {
     }
   }
 
+  // 拼贴只需 Canvas 节点。优先直接解码下载成功的文件，失败时再走原有兼容流程。
+  if (options.directLocal && localPath !== url && this.canvas && this.canvas.createImage) {
+    try { return await createImageObject(localPath); } catch (_) {}
+  }
   // 尝试获取图片信息
   for (let i = 0; i < retryCount; i++) {
     try {

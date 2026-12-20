@@ -1,68 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="672" height="288" viewBox="0 0 336 144">
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400" viewBox="0 0 250 200">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0D0D0F"/>
-      <stop offset=".55" stop-color="#17151A"/>
-      <stop offset="1" stop-color="#272018"/>
+    <linearGradient id="page" x2=".58" y2="1">
+      <stop stop-color="#fff9ee"/><stop offset="1" stop-color="#fff3f6"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".88" cy=".22" r=".72">
-      <stop offset="0" stop-color="#DFC18A" stop-opacity=".34"/>
-      <stop offset=".5" stop-color="#DFC18A" stop-opacity=".10"/>
-      <stop offset="1" stop-color="#0D0D0F" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F5E2B8"/>
-      <stop offset=".55" stop-color="#DFC18A"/>
-      <stop offset="1" stop-color="#B08A4F"/>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#504893"/><stop offset="1" stop-color="#26294d"/>
     </linearGradient>
-    <linearGradient id="cardDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#232128"/>
-      <stop offset="1" stop-color="#131216"/>
-    </linearGradient>
+    <pattern id="films" width="48" height="48" patternUnits="userSpaceOnUse" patternTransform="scale(.8)">
+      <path fill="#23254d" d="M0 0h48v48H0z"/>
+      <path fill="#e87354" d="M0 0h12v17H0zM24 10h12v9H24zM12 29h12v19H12z"/>
+      <path fill="#91bdd0" d="M12 0h12v12H12zM36 15h12v14H36zM0 32h12v16H0z"/>
+      <path fill="#71609b" d="M0 17h12v15H0zM24 32h12v16H24z"/>
+      <path fill="#438284" d="M24 0h12v10H24zM12 12h12v17H12z"/>
+      <path fill="#f6bd65" d="M36 0h12v15H36zM24 19h12v13H24zM36 29h12v19H36z"/>
+      <g fill="#ffe9c2"><circle cx="7" cy="6" r="3"/><circle cx="17" cy="18" r="3"/><circle cx="42" cy="34" r="4"/><circle cx="5" cy="36" r="3"/></g>
+      <path fill="#212543" d="M0 14l5-6 7 6v3H0zM12 12V8l4-4 3 3 5-4v9zM24 8l4-5 4 3 4-3v7H24zM36 15l3-7 3 2 3-7 3 5v7zM0 30l5-8 7 6v4H0zM12 28l4-7 3 3 5-4v9H12zM24 31l4-8 4 4 4-6v11H24zM36 28l6-7 6 7v1H36zM0 46l6-6 6 4v4H0zM12 47l3-7 3-2 2-7 4 8v9H12zM24 48v-8l4-3 2 3 6-3v11zM36 48v-6l5-4 4 2 3-3v11z"/>
+      <path stroke="#ffebcc" stroke-width=".8" d="M2 15h7m6-5h6m6-2h6m5 5h8M3 30h6m6-3h6m0 18h-6m24 0h6M2 45h6m19-15h6m6-4h6"/>
+    </pattern>
   </defs>
-  <rect width="336" height="144" fill="url(#bg)"/>
-  <rect width="336" height="144" fill="url(#glow)"/>
-  <!-- Subtle 35mm filmstrip sprockets on far right -->
-  <g fill="#DFC18A" opacity=".16">
-    <rect x="322" y="10" width="7" height="10" rx="1.5"/>
-    <rect x="322" y="28" width="7" height="10" rx="1.5"/>
-    <rect x="322" y="46" width="7" height="10" rx="1.5"/>
-    <rect x="322" y="64" width="7" height="10" rx="1.5"/>
-    <rect x="322" y="82" width="7" height="10" rx="1.5"/>
-    <rect x="322" y="100" width="7" height="10" rx="1.5"/>
-    <rect x="322" y="118" width="7" height="10" rx="1.5"/>
+  <g transform="rotate(-15 100 100)">
+    <rect x="48" y="36" width="107" height="145" rx="7" fill="#333e74" opacity=".17"/>
+    <rect x="46" y="31" width="107" height="145" rx="7" fill="url(#blue)"/>
+    <g fill="#f8dfb5"><path d="M57 43h28v4H57zm0 9h18v2H57z"/><circle cx="67" cy="64" r="3"/></g>
+    <path d="M57 78h29m-29 12h22m-22 12h27m-27 12h23m-23 12h26m-26 12h25" stroke="#b2b8e4" stroke-width="3"/>
+    <path d="M56 151h33" stroke="#e3e4fa" stroke-width="2" stroke-dasharray="4 3"/>
   </g>
-  <!-- Soft golden light arc -->
-  <path d="M120 144 Q230 132 336 22 L336 74 Q235 138 158 144 Z" fill="#DFC18A" opacity=".08"/>
-  <!-- Back magazine page -->
-  <g transform="translate(216 24) rotate(-11 32 48)">
-    <rect width="64" height="92" rx="6" fill="#1C1A21" stroke="#DFC18A" stroke-opacity=".35" stroke-width="1.2"/>
-    <line x1="10" y1="18" x2="46" y2="18" stroke="#DFC18A" stroke-opacity=".45" stroke-width="1.4"/>
-    <line x1="10" y1="26" x2="36" y2="26" stroke="#F3EFE6" stroke-opacity=".28" stroke-width="1.2"/>
-    <rect x="10" y="36" width="44" height="32" rx="3" fill="#DFC18A" fill-opacity=".12"/>
-  </g>
-  <!-- Front editorial cover card -->
-  <g transform="translate(238 22) rotate(8 34 48)">
-    <rect x="3" y="4" width="68" height="96" rx="7" fill="#000" opacity=".42"/>
-    <rect width="68" height="96" rx="7" fill="url(#cardDark)" stroke="url(#foil)" stroke-width="1.6"/>
-    <!-- Crimson seal dot + header rule -->
-    <circle cx="14" cy="14" r="3.2" fill="#D1493A"/>
-    <line x1="22" y1="14" x2="56" y2="14" stroke="#DFC18A" stroke-opacity=".65" stroke-width="1.4"/>
-    <line x1="10" y1="22" x2="58" y2="22" stroke="#DFC18A" stroke-opacity=".28" stroke-width="1"/>
-    <!-- Gold 2026 emblem -->
-    <text x="34" y="47" text-anchor="middle" font-family="Georgia,serif" font-size="18" font-weight="700" fill="url(#foil)" letter-spacing="1">2026</text>
-    <!-- Mini bar chart motif -->
-    <g fill="#DFC18A" opacity=".78">
-      <rect x="14" y="69" width="5" height="10" rx="1.5" opacity=".45"/>
-      <rect x="22" y="63" width="5" height="16" rx="1.5" opacity=".65"/>
-      <rect x="30" y="56" width="5" height="23" rx="1.5" fill="#D1493A"/>
-      <rect x="38" y="61" width="5" height="18" rx="1.5" opacity=".75"/>
-      <rect x="46" y="66" width="5" height="13" rx="1.5" opacity=".55"/>
+  <g transform="rotate(10 142 100)">
+    <rect x="87" y="23" width="124" height="166" rx="7" fill="#35416d" opacity=".14"/>
+    <rect x="82" y="17" width="124" height="166" rx="6" fill="url(#page)" stroke="white" stroke-width="2"/>
+    <g fill="url(#films)" stroke="#202342" stroke-width=".45" fill-rule="evenodd" transform="translate(89 24)">
+      <path d="M0 21.91L0 14.93Q0 0 16.11 0L37.6 0Q53.71 0 53.71 15.04L53.71 20.73Q53.71 26.75 46.51 31.47L24.71 45.22L53.71 45.22L53.71 59.08L0 59.08L0 47.48Q0 42.86 6.23 38.78L32.44 21.7Q35.56 19.77 35.56 16.76Q35.56 12.57 30.19 12.57L23.31 12.57Q18.15 12.57 18.15 17.51L18.15 21.91Z"/>
+      <path d="M56.29 16.11Q56.29 0 73.26 0L93.03 0Q110 0 110 16.11L110 42.97Q110 59.08 93.03 59.08L73.26 59.08Q56.29 59.08 56.29 42.97ZM74.23 18.8L74.23 40.6Q74.23 46.3 79.92 46.3L86.37 46.3Q92.06 46.3 92.06 40.6L92.06 18.8Q92.06 13.11 86.37 13.11L79.92 13.11Q74.23 13.11 74.23 18.8Z"/>
+      <path d="M0 83.57L0 76.59Q0 61.66 16.11 61.66L37.6 61.66Q53.71 61.66 53.71 76.7L53.71 82.39Q53.71 88.41 46.51 93.13L24.71 106.88L53.71 106.88L53.71 120.74L0 120.74L0 109.14Q0 104.52 6.23 100.44L32.44 83.36Q35.56 81.42 35.56 78.42Q35.56 74.23 30.19 74.23L23.31 74.23Q18.15 74.23 18.15 79.17L18.15 83.57Z"/>
+      <path d="M56.29 77.77Q56.29 61.66 73.26 61.66L93.03 61.66Q110 61.66 110 77.77L110 78.63L91.74 78.63Q91.74 73.26 86.26 73.26L79.81 73.26Q74.23 73.26 74.23 79.28L74.23 87.12Q77.88 82.82 86.9 82.82L94.85 82.82Q110 82.82 110 96.68L110 104.63Q110 120.74 93.03 120.74L73.26 120.74Q56.29 120.74 56.29 104.63ZM74.23 99.9L74.23 102.26Q74.23 107.96 79.92 107.96L86.37 107.96Q92.06 107.96 92.06 102.26L92.06 99.9Q92.06 94.21 86.37 94.21L79.92 94.21Q74.23 94.21 74.23 99.9Z"/>
     </g>
-    <line x1="12" y1="84" x2="56" y2="84" stroke="#F3EFE6" stroke-opacity=".22" stroke-width="1"/>
+    <path d="M89 151h110" stroke="#817984" stroke-dasharray="2 2"/>
+    <path fill="#24263b" d="M90 160l4-2v9h-2v-6l-2 1zm6 0q0-2 3-2 4 0 3 3l-3 4h3v2h-6v-2l4-4q0-2-2 0zM104 162q-2-4 3-4 4 0 2 4 3 5-2 5-6 0-3-5zm10 1h13v4h-13zm-24 8h37v1H90z"/>
+    <path d="M164 158v12m3-12v12m4-12v12m3-12v12m2-12v12m4-12v12m5-12v12m3-12v12m4-12v12m4-12v12m2-12v12" stroke="#262843" stroke-width="1.6"/>
   </g>
-  <!-- Tiny champagne sparkles -->
-  <path fill="#F5E2B8" opacity=".82" d="M204 28q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8m104 82q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7"/>
-  <circle cx="196" cy="108" r="1.5" fill="#DFC18A" opacity=".55"/>
-  <circle cx="222" cy="16" r="1.4" fill="#F5E2B8" opacity=".65"/>
+  <path fill="#fff" d="M33 14q1 14 14 15-13 2-14 15-2-13-15-15 13-1 15-15m185 113q1 10 11 11-10 1-11 11-1-10-11-11 10-1 11-11"/>
 </svg>

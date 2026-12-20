@@ -1,6 +1,6 @@
 const { drawCover, fillRoundRect, roundRectPath, line, barcode, filmHoles, SHADOW } = require('./poster/kit');
 const { cn, serif, mono } = require('./poster/tokens');
-const { OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCardMovies, drawOverviewCard } = require('./doubanAnnualPosterCards');
+const { OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCoverStories, getCardMovies, drawOverviewCard } = require('./doubanAnnualPosterCards');
 
 const WIDTH = 1080;
 const HEIGHT = 1440;
@@ -1304,11 +1304,10 @@ function drawDarkroomPoster(ctx, review, covers, options) {
 }
 
 function drawAnnualOverview(ctx, review, covers = {}, style = 'editorial', options = {}) {
-  if (options && isSplitCard(options.card)) {
+  if (options && (options.card === 'overview' || isSplitCard(options.card))) {
     const theme = THEMES[style] || THEMES.editorial;
     return drawOverviewCard(ctx, theme, review, covers, options.card, options, {
-      WIDTH, HEIGHT, XHS_WIDTH, XHS_HEIGHT,
-      drawBackground, drawFooter, drawSectionHead, strokeRoundRect, truncateText, wrapLines, getVocab, getStatItems
+      XHS_WIDTH, XHS_HEIGHT, wallPlan: options.card === 'overview' ? planEditorialWall(review) : null
     });
   }
   return drawEditorialPoster(ctx, review, covers, options, style);
@@ -1316,6 +1315,6 @@ function drawAnnualOverview(ctx, review, covers = {}, style = 'editorial', optio
 
 module.exports = {
   WIDTH, HEIGHT, XHS_WIDTH, XHS_HEIGHT, MAX_WALL_COLS, MAX_WALL_ROWS, MAX_WALL_POSTERS,
-  THEMES, OVERVIEW_PALETTES, OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCardMovies,
+  THEMES, OVERVIEW_PALETTES, OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCoverStories, getCardMovies,
   computeOverviewSize, drawAnnualOverview
 };

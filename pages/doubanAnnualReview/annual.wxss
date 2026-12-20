@@ -1,0 +1,18 @@
+page { background: #10172b; color: #f4f6ff; font-family: -apple-system, "PingFang SC", sans-serif; }
+view, button, input { box-sizing: border-box; }
+button:not([size]) { width:auto; padding:0; margin:0; }
+button { background: transparent; border: none; padding: 0; margin: 0; font: inherit; color: inherit; line-height: 1.35; border-radius: 0; }
+button::after { border: none; }
+button[disabled] { opacity: .82; }
+.primary-button, .secondary-button, .floating-primary, .floating-share {
+  display: flex; justify-content: center; align-items: center; height: 90rpx;
+  border-radius: 28rpx; font-size: 28rpx; font-weight: 600; letter-spacing: 1rpx;
+}
+.primary-button, .floating-primary {
+  background: linear-gradient(110deg,#b2e9fb,#c1c6ff 72%,#d9caff); color: #111c3d;
+}
+button.primary-button[disabled] { background: #415478; color: #d1dcf8; }
+.secondary-button, .floating-share { background: #2b3652; color: #edf1ff; }
+.review-canvas { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; pointer-events: none; }
+.spinner { display: block; width: 36rpx; height: 36rpx; border: 4rpx solid #354364; border-top-color: #addefc; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

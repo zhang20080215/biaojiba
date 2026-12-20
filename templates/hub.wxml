@@ -71,15 +71,22 @@
       <view class="hub-flagship-cta">去标记</view>
     </view>
     <view class="hub-annual-row">
-      <view wx:if="{{showAnnualBanner}}" class="hub-annual-banner exposure-card" data-id="douban_annual_2026" data-module="annualReview" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="2026 年度观影与阅读报告">
-        <image class="hub-annual-bg" src="/images/annual-banner-2026.svg" mode="aspectFill" aria-hidden="true" />
-        <text class="hub-annual-title">2026 年度报告</text>
-        <text class="hub-annual-sub">观影与阅读回顾 ›</text>
+      <view wx:if="{{showAnnualBanner}}" class="hub-annual-banner exposure-card" data-id="douban_annual_2026" data-module="annualReview">
+        <view class="hub-annual-main" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="2026 年度海报，{{annualCard.subtitle}}，{{annualCard.action}}">
+          <image class="hub-annual-art" src="/images/annual-banner-2026.svg" mode="aspectFit" aria-hidden="true" />
+          <text class="hub-annual-title">2026 年度海报</text>
+          <text class="hub-annual-sub">{{annualCard.subtitle}}</text>
+          <view class="hub-annual-action">{{annualCard.action}}<view class="hub-annual-arrow" aria-hidden="true"></view></view>
+        </view>
+        <view class="hub-annual-sources">
+          <view wx:for="{{annualSources}}" wx:key="id" class="hub-annual-source" data-source="{{item.id}}" bindtap="onOpenAnnualReport" hover-class="hub-pressed" role="button" aria-label="{{item.name}}年度海报">{{item.name}}</view>
+        </view>
       </view>
-      <view class="hub-annual-banner hub-annual-list exposure-card" data-id="personal_annual_movie" data-module="annualList" bindtap="onOpenAnnualList" hover-class="hub-pressed" role="button" aria-label="个人年度最佳，年度最佳宫格">
-        <image class="hub-annual-bg" src="/images/annual-list-ticket.svg" mode="aspectFill" aria-hidden="true" />
+      <view class="hub-annual-banner hub-annual-main hub-annual-list exposure-card" data-id="personal_annual_movie" data-module="annualList" bindtap="onOpenAnnualList" hover-class="hub-pressed" role="button" aria-label="个人年度最佳，给喜欢的电影颁奖，制作年度最佳宫格">
+        <image class="hub-annual-art" src="/images/annual-list-ticket.svg" mode="aspectFit" aria-hidden="true" />
         <text class="hub-annual-title">个人年度最佳</text>
-        <text class="hub-annual-sub">年度最佳宫格 ›</text>
+        <text class="hub-annual-sub">今年的最佳电影，你会选哪部？</text>
+        <view class="hub-annual-action">我来颁奖<view class="hub-annual-arrow" aria-hidden="true"></view></view>
       </view>
     </view>
     <!-- 黄金位 2：每日标记（一行 4 个图标，展示全部每日打卡入口） -->

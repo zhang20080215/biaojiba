@@ -1,18 +1,10 @@
 const { buildAnnualSummary } = require('./annualReport');
 const { evaluatePersona } = require('./moviePersona');
 
-const YEAR = 2026;
+const { YEAR, SOURCES, eachDailyEntry } = require('./annualEntry');
 const POSTER_PAGE_SIZE = 36;
 const DAY_MS = 86400000;
 const CST_OFFSET_MS = 8 * 3600 * 1000;
-
-const SOURCES = [
-  { id: 'douban_movie', name: '豆瓣电影', mediaType: 'movie', mode: 'douban' },
-  { id: 'douban_book', name: '豆瓣读书', mediaType: 'book', mode: 'douban' },
-  { id: 'weread', name: '微信读书', mediaType: 'book', mode: 'weread' },
-  { id: 'daily_movie', name: '每日电影', mediaType: 'movie', mode: 'daily' },
-  { id: 'daily_read', name: '每日读书', mediaType: 'book', mode: 'daily' }
-];
 
 function vocabOfSource(sourceId = 'douban_movie') {
   const src = SOURCES.find(s => s.id === sourceId) || SOURCES[0];
@@ -381,17 +373,17 @@ function buildHeroThreeActs(movies, picks, vocab) {
   };
 
   const favorite = picks[0] || movies[movies.length - 1];
-  add(favorite, '年度挚爱');
+  if (favorite && favorite.rating >= 4) add(favorite, '我的高分');
   add(movies[0], isBook ? '开年首读' : '开年首映');
-  add(movies[movies.length - 1], '岁末收官');
+  add(movies[movies.length - 1], '最近标记');
 
   for (const movie of [...picks, ...movies.slice().reverse()]) {
     if (selected.length >= 3) break;
-    add(movie, movie.rating >= 4 ? '五星私藏' : '年度印象');
+    add(movie, movie.rating === 5 ? '五星私藏' : '年度印象');
   }
 
   if (selected.length === 3) {
-    const favIdx = selected.findIndex(m => m.roleLabel === '年度挚爱');
+    const favIdx = selected.findIndex(m => m.roleLabel === '我的高分');
     if (favIdx === 0) return [selected[1], selected[0], selected[2]];
   }
   return selected;
@@ -414,18 +406,17 @@ function buildCinemaAwards(movies, calendar, taste, vocab) {
       id: 'resonance',
       movieKey: bestResonance.key,
       movieTitle: bestResonance.title,
-      tag: '最佳口碑共鸣',
+      tag: bestResonance.rating >= 4 ? '高分共鸣' : '豆瓣最高分',
       kicker: bestResonance.rating > 0
         ? `豆瓣 ${bestResonance.doubanRating} 分 · 你给 ${bestResonance.rating}★`
         : `豆瓣 ${bestResonance.doubanRating} 分`,
       headline: `《${bestResonance.title}》`,
-      note: bestResonance.year
-        ? `${bestResonance.year} 年的经典之作，也是你今年${seenVerb}评分最高的作品之一。`
-        : '全网高口碑与你的个人品味达成高度一致。'
+      note: (bestResonance.year ? bestResonance.year + ' 年' + pubVerb + '。' : '') +
+        (bestResonance.rating >= 4 ? '在你给出四星及以上的作品里，豆瓣评分最高。' : '今年' + listWord + '中豆瓣评分最高的作品。')
     });
   }
 
-  // 2. 最独到的偏爱
+  // 2. 我的偏爱
   const lovePick = pickDistinct(taste.contrarianLoveCandidates, usedKeys);
   if (lovePick) {
     usedKeys.add(lovePick.key);
@@ -433,14 +424,14 @@ function buildCinemaAwards(movies, calendar, taste, vocab) {
       id: 'contrarian-love',
       movieKey: lovePick.key,
       movieTitle: lovePick.title,
-      tag: '最独到的偏爱',
+      tag: '我的偏爱',
       kicker: `你给 ${lovePick.rating}★ · 豆瓣 ${lovePick.doubanRating}`,
       headline: `《${lovePick.title}》`,
-      note: `大众评分只有 ${lovePick.doubanRating}，但你给出了 ${lovePick.rating} 星，属于你的私人${isBook ? '好书' : '好片'}。`
+      note: '换算成十分制，你的评分比豆瓣均分高 ' + lovePick.gap + ' 分。'
     });
   }
 
-  // 3. 最清醒的退场
+  // 3. 评分分歧
   const coolPick = pickDistinct(taste.contrarianCoolCandidates, usedKeys);
   if (coolPick) {
     usedKeys.add(coolPick.key);
@@ -448,10 +439,10 @@ function buildCinemaAwards(movies, calendar, taste, vocab) {
       id: 'contrarian-cool',
       movieKey: coolPick.key,
       movieTitle: coolPick.title,
-      tag: '最清醒的退场',
+      tag: '评分分歧',
       kicker: `豆瓣 ${coolPick.doubanRating} · 你给 ${coolPick.rating}★`,
       headline: `《${coolPick.title}》`,
-      note: `即便豆瓣高达 ${coolPick.doubanRating} 分，不合胃口你也没有盲从打高分。`
+      note: '换算成十分制，你的评分比豆瓣均分低 ' + coolPick.gap + ' 分。'
     });
   }
 
@@ -463,12 +454,10 @@ function buildCinemaAwards(movies, calendar, taste, vocab) {
       id: 'gem',
       movieKey: gemPick.key,
       movieTitle: gemPick.title,
-      tag: '最私藏的冷门',
-      kicker: `仅 ${gemPick.ratingCountText} 人${seenVerb}`,
+      tag: '小众发现',
+      kicker: `${gemPick.ratingCountText} 人评分`,
       headline: `《${gemPick.title}》`,
-      note: gemPick.year
-        ? `${gemPick.year} 年${pubVerb}，今年${listWord}里${isBook ? '读' : '看'}的人最少的小众发现。`
-        : `今年${listWord}里${isBook ? '读' : '看'}的人最少的小众发现。`
+      note: (gemPick.year ? gemPick.year + ' 年' + pubVerb + '，' : '') + '豆瓣评分人数较少的一' + unit + (isBook ? '书。' : '电影。')
     });
   }
 
@@ -487,7 +476,7 @@ function buildCinemaAwards(movies, calendar, taste, vocab) {
     });
   }
 
-  // 6. 最沉浸的一天
+  // 6. 标记最多的一天
   if (calendar.busiestDay) {
     const day = calendar.busiestDay;
     const sample = day.titles.map(t => `《${t}》`).join('、');
@@ -495,9 +484,9 @@ function buildCinemaAwards(movies, calendar, taste, vocab) {
       id: 'binge',
       movieKey: day.leadKey || '',
       movieTitle: day.leadTitle || day.titles[0] || '',
-      tag: '最沉浸的一天',
+      tag: '标记最多的一天',
       kicker: `${day.dateLabel} · 单日 ${day.count} ${unit}`,
-      headline: `一天连${isBook ? '读' : '看'} ${day.count} ${unit}`,
+      headline: '一天标记了 ' + day.count + ' ' + unit,
       note: `那天一口气标记了 ${sample}${day.count > day.titles.length ? ' 等作品' : ''}。`
     });
   }
@@ -678,7 +667,7 @@ function buildDoubanAnnualReview(records, options = {}) {
     days.get(movie.date).entries.push({ meta: movie });
   }
   const details = buildReportDetails(movies, days, vocab);
-  const persona = vocab.mediaType === 'book'
+  const persona = options.includePersona === false ? null : vocab.mediaType === 'book'
     ? buildBookPersona(movies, details.genres, details.fiveStarRate)
     : evaluatePersona(movies, { minFilms: 1, observedOnly: true });
   const summary = buildAnnualSummary({ year: YEAR, movieDays: [...days.values()], persona });
@@ -689,38 +678,30 @@ function buildDoubanAnnualReview(records, options = {}) {
 
 function dailyDaysToAnnualRecords(days, mediaType = 'movie') {
   const out = [];
-  for (const day of Array.isArray(days) ? days : []) {
-    const date = String((day && day.date) || '');
-    if (!date.startsWith(YEAR + '-')) continue;
-    const entries = Array.isArray(day.entries) ? day.entries : [];
-    entries.forEach((en, idx) => {
-      const m = (en && en.meta) || {};
-      if (!m.title) return;
-      const id = String(m.doubanId || m.bookId || `${mediaType}_${date}_${idx}_${m.title}`);
-      const ts = Number(en.ts) || Date.parse(date + 'T12:00:00+08:00');
-      const yearMatch = String(m.year || m.pubdate || '').match(/(?:18|19|20)\d\d/);
-      const parseArr = val => Array.isArray(val) ? val.filter(Boolean) : (typeof val === 'string' ? val.split(/[\/、,，\s]+/).filter(Boolean) : []);
-      out.push({
-        doubanId: id,
-        mediaType,
-        title: String(m.title),
-        date,
-        markedAt: new Date(ts).toISOString(),
-        poster: m.poster || m.originalPoster || m.cover || '',
-        year: yearMatch ? Number(yearMatch[0]) : 0,
-        author: m.author || m.director || '',
-        genres: parseArr(m.genres || m.tags || m.category),
-        countries: parseArr(m.countries || m.country || m.publisher),
-        ratingCount: Number(m.ratingCount) || 0,
-        doubanRating: Number(m.doubanRating || m.ratingValue) || 0,
-        userRating: Number(m.rating) || 0
-      });
+  eachDailyEntry(days, mediaType, (id, date, en, m) => {
+    const ts = Number(en.ts) || Date.parse(date + 'T12:00:00+08:00');
+    const yearMatch = String(m.year || m.pubdate || '').match(/(?:18|19|20)\d\d/);
+    const parseArr = val => Array.isArray(val) ? val.filter(Boolean) : (typeof val === 'string' ? val.split(/[\/、,，\s]+/).filter(Boolean) : []);
+    out.push({
+      doubanId: id,
+      mediaType,
+      title: String(m.title),
+      date,
+      markedAt: new Date(ts).toISOString(),
+      poster: m.poster || m.originalPoster || m.cover || '',
+      year: yearMatch ? Number(yearMatch[0]) : 0,
+      author: m.author || m.director || '',
+      genres: parseArr(m.genres || m.tags || m.category),
+      countries: parseArr(m.countries || m.country || m.publisher),
+      ratingCount: Number(m.ratingCount) || 0,
+      doubanRating: Number(m.doubanRating || m.ratingValue) || 0,
+      userRating: Number(m.rating) || 0
     });
-  }
+  });
   return out;
 }
 
-function buildWereadAnnualReview(snapshot) {
+function buildWereadAnnualReview(snapshot, options = {}) {
   const vocab = vocabOfSource('weread');
   const rawRecords = Array.isArray(snapshot && snapshot.records) ? snapshot.records : [];
   const movies = rawRecords.map((r, idx) => ({
@@ -774,8 +755,8 @@ function buildWereadAnnualReview(snapshot) {
   };
 
   const longest = movies.slice().sort((a, b) => (b.readTimeSec || 0) - (a.readTimeSec || 0));
-  const heroRoles = ['阅读最久', '深度精读', '年度伴读'];
-  const hero = longest.slice(0, 3).map((m, idx) => ({ ...m, roleLabel: heroRoles[idx] || '年度印象' }));
+  const heroRoles = ['阅读最久', '时长第二', '时长第三'];
+  const hero = longest.slice(0, 3).map((m, idx) => ({ ...m, roleLabel: m.readTimeSec > 0 ? heroRoles[idx] : '年度书单' }));
 
   const moments = [];
   if (longest[0] && longest[0].readTimeSec > 0) {
@@ -783,7 +764,7 @@ function buildWereadAnnualReview(snapshot) {
       id: 'longest',
       movieKey: longest[0].key,
       movieTitle: longest[0].title,
-      tag: '年度最久精读',
+      tag: '阅读时间最长',
       kicker: formatDurationCN(longest[0].readTimeSec),
       headline: `《${longest[0].title}》`,
       note: longest[0].author ? `作者：${longest[0].author}，是你今年投入阅读时间最多的一本书。` : '今年投入阅读时间最多的一本书。'
@@ -839,7 +820,7 @@ function buildWereadAnnualReview(snapshot) {
 
   const finishedCount = movies.filter(m => m.finishReading).length;
   const noteStat = (snapshot && snapshot.readStat || []).find(s => /笔记/.test(s.stat));
-  const persona = {
+  const persona = options.includePersona === false ? null : {
     count: movies.length,
     title: totalHours >= 200 ? '书海沉浸学者' : totalHours >= 80 ? '长期主义读者' : '纸页慢读行者',
     desc: `2026 年在微信读书累计阅读 ${durationDisplay}，有效阅读 ${readDays} 天${snapshot && snapshot.preferTimeWord ? '，' + snapshot.preferTimeWord : ''}。`,

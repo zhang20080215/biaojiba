@@ -713,6 +713,7 @@ Page({
           toast.show(this, '记录失败');
           return;
         }
+        require('../../../utils/annualEntry').invalidate('movie');
         trackDaily('movie', this.route);
         markTimeline.record(this, 'daily:movie', 'checkin', [meta]); // 埋点：打卡成功
         toast.show(this, '已记录', { icon: 'success' });

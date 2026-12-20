@@ -25,6 +25,18 @@ async function main() {
       // 记录页左上角标题压在沉浸式海报上（rx-hero-brand），其余三页是普通标题栏（hub-brand）
       assert.ok(all.some(n => n.attr && n.attr.class === (kind === 'records' ? 'rx-hero-brand' : 'hub-brand')), kind + ' title');
       if (kind === 'home') {
+        assert.ok(!all.some(n => n.attr?.class === 'hub-annual-source'));
+        const annual = nodes(render({ ...f.page.data, showAnnualBanner: true }));
+        for (const state of [all, annual]) {
+          const awards = state.filter(n => n.attr?.['data-module'] === 'annualList');
+          assert.equal(awards.length, 1);
+          assert.equal(awards[0].attr.bindtap, 'onOpenAnnualList');
+          assert.ok(nodes(awards[0]).some(n => n.attr?.class === 'hub-annual-action'));
+        }
+        assert.ok(annual.some(n => n.attr?.class === 'hub-annual-main' && n.attr.bindtap === 'onOpenAnnualReport'));
+        const sources = annual.filter(n => n.attr?.class === 'hub-annual-source');
+        assert.deepEqual(sources.map(n => n.attr['data-source']), ['douban_movie', 'douban_book', 'weread', 'daily_movie', 'daily_read']);
+        assert.ok(sources.every(n => n.attr.bindtap === 'onOpenAnnualReport'));
         assert.equal(all.filter(n => n.attr && n.attr.class === 'hub-card exposure-card').length, options.offline ? 10 : 0, 'offline fallback renders card grid');
         const allRows = all.filter(n => n.attr && n.attr.class === 'hub-popular-row exposure-card');
         const popular = allRows.filter(n => n.attr['data-module'] === 'popular');

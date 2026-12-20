@@ -31,7 +31,7 @@ function coverFilms(model) { return picks(model); }
 
 function layoutOf(model) {
   const films = (model && Array.isArray(model.films)) ? model.films : [];
-  const opts = { hideTitle: !!(model && model.hideTitle), hideScore: !!(model && model.hideScore) };
+  const opts = { annual: !!(model && model.annual), hideTitle: !!(model && model.hideTitle), hideScore: !!(model && model.hideScore) };
   const list = topPicks(films, MAX_TICKETS);
   const more = films.length - list.length;
   const n = list.length;
@@ -45,8 +45,8 @@ function layoutOf(model) {
   const areaW = W - 2 * SIDE;
   const rows = Math.ceil(n / cols);
   let w = MAX_TICKET_W;
-  while (w > 40 && cols * w + (cols - 1) * gapOf(w) > areaW) w--;
-  const gap = gapOf(w);
+  while (w > 40 && cols * w + (cols - 1) * gapOf(w, opts) > areaW) w--;
+  const gap = gapOf(w, opts);
   const parts = ticketParts(w, opts);
   const rowGap = (opts.hideTitle || opts.hideScore) ? Math.max(12, Math.round(gap * 0.85)) : gap;
   const gridW = cols * w + (cols - 1) * gap;
@@ -66,9 +66,10 @@ function measure(model) {
 /** 票根白底文字区尺寸：全宽统一为单行居中片名/日期 + 下方一行居中星星 */
 function stubMetrics(w, opts) {
   const hideScore = !!(opts && opts.hideScore);
-  const fs = Math.max(12, Math.min(24, Math.round(w * 0.115)));
+  const annual = opts && opts.annual;
+  const fs = annual ? Math.max(13, Math.min(31, Math.round(w * .108))) : Math.max(12, Math.min(24, Math.round(w * 0.115)));
   const lh = Math.round(fs * 1.28);
-  const starSize = Math.max(10, Math.min(20, Math.round(w * 0.095)));
+  const starSize = annual ? Math.round(Math.min(23, w * .08)) : Math.max(10, Math.min(20, Math.round(w * 0.095)));
   const stars = !hideScore && w >= STARS_FROM;
   const pad = Math.round(fs * 0.55);
   const starGap = stars ? Math.round(fs * 0.45) : 0;
@@ -78,7 +79,7 @@ function stubMetrics(w, opts) {
 
 /** 一张票各段的高度（都随票宽走） */
 function ticketParts(w, opts) {
-  const pad = Math.round(w * 0.07);
+  const pad = Math.round(w * (opts && opts.annual ? .052 : .07));
   const coverW = w - 2 * pad, coverH = Math.round(coverW * 1.42);
   const below = Math.round(w * 0.03), perf = Math.max(14, Math.round(w * 0.1));
   const stub = stubMetrics(w, opts).h;
@@ -86,7 +87,7 @@ function ticketParts(w, opts) {
 }
 
 /** 这样排的整块高度（gap 随票宽走，票小了缝也窄） */
-function gapOf(w) { return Math.round(Math.max(14, w * 0.14)); }
+function gapOf(w, opts) { return Math.round(Math.max(14, w * (opts && opts.annual ? .16 : .14))); }
 
 /** 试每种列数，取票最大的那种。票高随宽度不是连续的（够宽才写片名），所以从大往小一格格试 */
 function geometry(count, areaH, opts) {
@@ -95,13 +96,13 @@ function geometry(count, areaH, opts) {
   let best = null;
   for (let cols = 1; cols <= Math.min(n, 10); cols++) {
     const rows = Math.ceil(n / cols);
-    let w = MAX_TICKET_W;
-    const fits = v => cols * v + (cols - 1) * gapOf(v) <= areaW && rows * ticketParts(v, opts).h + (rows - 1) * gapOf(v) <= areaH;
+    let w = opts && opts.annual && n <= 2 ? (n === 1 ? 520 : 436) : MAX_TICKET_W;
+    const fits = v => cols * v + (cols - 1) * gapOf(v, opts) <= areaW && rows * ticketParts(v, opts).h + (rows - 1) * gapOf(v, opts) <= areaH;
     while (w > 40 && !fits(w)) w--;
     // 票差不多大时，选最后一行空位少的（排满最整齐），再一样就选更宽的
     const empty = cols * rows - n;
     const close = best && Math.abs(w - best.w) <= 4;
-    if (!best || (w > best.w + 4) || (close && empty <= best.empty)) best = { cols, rows, w, gap: gapOf(w), empty };
+    if (!best || (w > best.w + 4) || (close && empty <= best.empty)) best = { cols, rows, w, gap: gapOf(w, opts), empty };
   }
   const parts = ticketParts(best.w, opts);
   const gridW = best.cols * best.w + (best.cols - 1) * best.gap;
@@ -118,10 +119,19 @@ function geometry(count, areaH, opts) {
 }
 
 function drawPaper(ctx, x, y, t, P) {
-  const r = Math.round(t.w * 0.06);
+  const r = Math.round(t.w * (P.annual ? .04 : .06));
   const notchY = y + t.pad + t.coverH + t.below + t.perf / 2;
   const nr = Math.max(6, Math.round(t.w * 0.058));
   const path = () => kit.ticketPath(ctx, x, y, t.w, t.h, r, notchY, nr);
+  if (P.annual) {
+    kit.withShadow(ctx, { color: `rgba(${P.shadow},0.16)`, blur: t.w * .085, y: t.w * .032 }, 1, () => {
+      path();
+      ctx.fillStyle = P.paper;
+      ctx.fill();
+    });
+    kit.dashed(ctx, x + nr + 5, notchY, x + t.w - nr - 5, notchY, 1.3, P.paperFaint, 5, 5);
+    return;
+  }
   // 两层投影：大而散的托起来，小而实的压住边
   kit.withShadow(ctx, { color: `rgba(${P.shadow},0.26)`, blur: Math.max(14, t.w * 0.16), y: Math.max(6, t.w * 0.06) }, 1, () => { path(); ctx.fillStyle = P.paper; ctx.fill(); });
   kit.withShadow(ctx, { color: `rgba(${P.shadow},0.24)`, blur: 4, y: 1 }, 1, () => { path(); ctx.fillStyle = P.paper; ctx.fill(); });
@@ -137,6 +147,19 @@ function drawStub(ctx, f, x, y, t, P, fontsReady, V, model) {
   const sW = 5 * sm.starSize + 4 * sGap;
   const maxW = t.w - 2 * Math.max(4, Math.round(t.pad * 0.6));
   ctx.fillStyle = model.hideTitle ? P.paperSoft : P.paperInk;
+  if (P.annual) {
+    const titleH = sm.h - (sm.stars ? sm.starSize + sm.pad + 2 : 0);
+    if (model.hideTitle) {
+      ctx.font = P.n(500, sm.fs);
+      ctx.textAlign = 'center';
+      ctx.fillText(f.md, cx, top + titleH / 2);
+      ctx.textAlign = 'left';
+    } else {
+      P.drawCaption(ctx, f.title || V.untitled, cx, top + titleH / 2, maxW, titleH, sm.fs);
+    }
+    if (showStars) kit.stars(ctx, cx - sW / 2, top + titleH + 2, f.rating, sm.starSize, sGap, P.paperStar, P.paperFaint);
+    return;
+  }
   ctx.font = model.hideTitle ? P.n(500 + P.fw, sm.fs, fontsReady) : P.f(600 + P.fw, sm.fs);
   const label = text.ellipsis(model.hideTitle ? f.md : (f.title || V.untitled), maxW, s => ctx.measureText(s).width);
   const titleY = showStars ? top + sm.pad + sm.lh / 2 : top + t.stub / 2;
@@ -152,7 +175,7 @@ function drawStub(ctx, f, x, y, t, P, fontsReady, V, model) {
 function draw(ctx, model, covers, env) {
   const e = env || {};
   const fontsReady = !!e.fontsReady;
-  const P = resolvePalette({ palette: e.palette });
+  const P = e.recordTheme || resolvePalette({ palette: e.palette });
   const V = vocabOf(model.vocab);
   const { list, more, g, height: pageH, areaH, scale } = layoutOf(model);
 
@@ -207,7 +230,8 @@ function draw(ctx, model, covers, env) {
 
   // 4. 署名
   ctx.textBaseline = 'alphabetic';
-  if (!model.hideWatermark) kit.watermark(ctx, W / 2, pageH - 44, 1, P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
+  if (!model.hideWatermark && P.annual) P.sign(ctx, W / 2, pageH - 44);
+  else if (!model.hideWatermark) kit.watermark(ctx, W / 2, pageH - 44, 1, P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
   if (scale !== 1) ctx.restore();
 }
 

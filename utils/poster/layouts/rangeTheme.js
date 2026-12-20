@@ -234,7 +234,7 @@ function fillCone(ctx, lens, top, bottom, right, ox, oy, k, P, alpha) {
  * 小程序 canvas 不保证有 blur：先画到八分之一大小的离屏图，再放大贴回来，边缘自然就柔了。
  * 叠多层锥形也能出柔边，但深色底上看得见一层层的台阶，所以只在离屏图不可用时退回去。 */
 function drawBeam(ctx, lens, top, bottom, right, P, seed) {
-  const SCALE = 1 / 8, PAD = 48;
+  const SCALE = P.annual ? 1 / 13 : 1 / 8, PAD = 48;
   const ox = lens.x - PAD, oy = top - PAD;
   const bw = right + PAD - ox, bh = bottom + PAD - oy;
   const small = tint.makeOffscreen(Math.ceil(bw * SCALE), Math.ceil(bh * SCALE));
@@ -253,7 +253,7 @@ function drawBeam(ctx, lens, top, bottom, right, P, seed) {
   }
   // 灰尘：越远越散
   const rnd = kit.seeded(seed);
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < (P.annual ? 22 : 46); i++) {
     const t = 0.08 + rnd() * 0.9;
     const px = lens.x + (right - lens.x) * t;
     const spread = (rnd() - 0.5) * 1.7;
@@ -273,10 +273,10 @@ function lensOf(x0, y) { return { x: projectorX(x0) + 146, y: y + 8 + 84 }; }
 function titleLines(ctx, str, room, P) {
   const SPACING = 4;
   const measureAt = size => {
-    ctx.font = P.f(700 + P.fw, size);
+    ctx.font = P.annual ? T.serif(500, size) : P.f(700 + P.fw, size);
     return t => ctx.measureText(t).width + SPACING * Math.max(0, Array.from(t).length - 1);
   };
-  const sizes = [64, 56, 48, 40];
+  const sizes = P.annual ? [59, 52, 46, 40] : [64, 56, 48, 40];
   for (let i = 0; i < sizes.length; i++) {
     if (measureAt(sizes[i])(str) <= room) return { size: sizes[i], lines: [str] };
   }
@@ -290,7 +290,16 @@ function titleLines(ctx, str, room, P) {
  */
 function drawHeader(ctx, x0, x1, y, title, span, P, fontsReady, accentWord, icon) {
   // icon：'projector'（电影，默认）| 'lamp'（读书）。两个图形出光点相同，光柱不用跟着改
+  if (P.annual) {
+    // 以镜头为缩放中心，避免光束与机身脱节。
+    const lens = lensOf(x0, y);
+    ctx.save();
+    ctx.translate(lens.x, lens.y);
+    ctx.scale(.85, .85);
+    ctx.translate(-lens.x, -lens.y);
+  }
   (icon === 'lamp' ? drawLamp : drawProjector)(ctx, projectorX(x0), y + 8, P);
+  if (P.annual) ctx.restore();
   return drawTitleBlock(ctx, x0 + 186, x1, y + PROJECTOR_MID, title, span, P, fontsReady, accentWord);
 }
 
@@ -306,7 +315,7 @@ function drawTitleBlock(ctx, left, right, midY, title, span, P, fontsReady, acce
   const lastMid = firstMid + (fit.lines.length - 1) * lh;
   kit.withShadow(ctx, { color: P.titleShadow, blur: 10, y: 1 }, 1, () => {
     ctx.fillStyle = P.title;
-    ctx.font = P.f(700 + P.fw, fit.size);
+    ctx.font = P.annual ? T.serif(500, fit.size) : P.f(700 + P.fw, fit.size);
     const parts = accentWord && fit.lines.length === 1 ? fit.lines[0].split(accentWord) : null;
     if (parts && parts.length === 2) {
       const measure = t => text.spacedWidth(t, SPACING, c => ctx.measureText(c).width);
@@ -321,7 +330,8 @@ function drawTitleBlock(ctx, left, right, midY, title, span, P, fontsReady, acce
     } else {
       fit.lines.forEach((line, i) => text.drawSpaced(ctx, line, cx, firstMid + i * lh, SPACING, 'center'));
     }
-    ctx.font = P.n(500 + P.fw, 21, fontsReady);
+    if (P.annual) ctx.fillStyle = P.ink;
+    ctx.font = P.annual ? T.mono(600, 22) : P.n(500 + P.fw, 21, fontsReady);
     text.drawSpaced(ctx, span, cx, lastMid + dateMid, 1, 'center');
   });
 
@@ -332,11 +342,11 @@ function drawTitleBlock(ctx, left, right, midY, title, span, P, fontsReady, acce
 /** 选配色（油墨字开了就换粗宋那一组） */
 function resolvePalette(env) {
   const e = env || {};
-  const base = PALETTE[e.palette] || PALETTE[DEFAULT_PALETTE];
+  const base = e.recordTheme || PALETTE[e.palette] || PALETTE[DEFAULT_PALETTE];
   return e.inked ? withInk(base) : base;
 }
 
 module.exports = {
   W, HEAD_H, BEAM_BOTTOM, PROJECTOR_MID, PALETTE, PALETTE_LIST, DEFAULT_PALETTE, resolvePalette, withInk,
-  grain, fillPage, drawBeam, drawHeader, drawTitleBlock, lensOf
+  palette, grain, fillPage, drawBeam, drawHeader, drawTitleBlock, lensOf
 };

@@ -42,7 +42,7 @@ function toTheme(P) {
   return {
     id: P.id, name: P.name, P, isDark: P.deep,
     ink: P.ink, inkSoft: P.soft, inkFaint: P.faint, accent: P.accent,
-    star: P.accent, starEmpty: P.faint,
+    star: P.star || P.accent, starEmpty: P.faint,
     chipBg: P.deep ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.62)', chipInk: P.ink,
     ph1: P.deep ? 'rgba(255,255,255,0.14)' : '#F2F0EA', ph2: P.deep ? 'rgba(255,255,255,0.08)' : '#E4E0D5',
     borderRgb: '255,255,255', decoRgb: '255,255,255'
@@ -100,7 +100,7 @@ function tileOf(w, s, opts) {
   const textH = tier === 'rich'
     ? (titleH + starsH ? titleH + starsH + Math.round(6 * s) : 0)
     : tier === 'titled' ? (titleH ? titleH + Math.round(6 * s) : 0) : 0;
-  return { tier, textH, posterH: Math.round(w * 1.42), colGap: Math.round(Math.max(10 * s, w * 0.12)), rowGap: Math.round(Math.max(12 * s, w * 0.14)) };
+  return { tier, textH, posterH: Math.round(w * 1.42), colGap: Math.round(Math.max(10 * s, w * (opts && opts.annual ? .135 : .12))), rowGap: Math.round(Math.max(12 * s, w * (opts && opts.annual ? .155 : .14))) };
 }
 
 function gridGeometry(n, s, areaW, areaH, opts) {
@@ -388,7 +388,7 @@ class MoviePosterDrawer {
   //       | 'month' 逐月分区 | 'rating' 逐星级分区 | 'calendar' 单月日历（均仅多部生效）
   // data.customTitle：用户自定义标题（≤20 字），有则替换各版式的默认标题
   draw(data, coverNodes, themeId, layout) {
-    this.C = THEMES[themeId] || THEMES[DEFAULT_THEME];
+    this.C = data && data.recordTheme ? toTheme(data.recordTheme) : THEMES[themeId] || THEMES[DEFAULT_THEME];
     this.P = this.C.P;
     this.covers = coverNodes || {};
     const ctx = this.ctx;
@@ -412,7 +412,7 @@ class MoviePosterDrawer {
       if (layout === 'rating') { this._drawSectionPoster(movies, computeRatingLayout(movies)); return; }
       if (layout === 'calendar') { this._drawCalendarPoster(movies, computeCalendarLayout(movies)); return; }
     }
-    const L = computeLayout(movies.length || 1, { hideTitle: this.hideTitle, hideScore });
+    const L = computeLayout(movies.length || 1, { hideTitle: this.hideTitle, hideScore, annual: this.P.annual });
 
     // cover 模式：海报即背景，独立走一套绘制（不画渐变底/头部/水印）
     if (L.mode === 'cover') {
@@ -796,7 +796,8 @@ class MoviePosterDrawer {
           ctx.font = P.f(500, fs);
           ctx.fillStyle = C.ink;
           ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-          ctx.fillText(this._truncate(m.title || this.V.untitled, L.cellW), x + L.cellW / 2, y + L.coverH + 14 + fs);
+          if (P.annual) P.drawCaption(ctx, m.title || this.V.untitled, x + L.cellW / 2, y + L.coverH + L.titleH / 2 + 2, L.cellW, L.titleH - 3, fs);
+          else ctx.fillText(this._truncate(m.title || this.V.untitled, L.cellW), x + L.cellW / 2, y + L.coverH + 14 + fs);
           ctx.textAlign = 'left';
         }
       });
@@ -903,7 +904,8 @@ class MoviePosterDrawer {
       : [[0, 0, halfW, halfH], [halfW + gap, 0, halfW, halfH], [0, halfH + gap, halfW, halfH], [halfW + gap, halfH + gap, halfW, halfH]];
 
     ctx.save();
-    ctx.shadowColor = `rgba(${this.P.shadow},0.26)`;
+    if (this.P.annual) r = Math.max(3, Math.round(r * .55));
+    ctx.shadowColor = `rgba(${this.P.shadow},${this.P.annual ? .15 : .26})`;
     ctx.shadowBlur = Math.round(14 * s);
     ctx.shadowOffsetY = Math.round(6 * s);
     this._roundRectPath(x, y, w, h, r);
@@ -1007,7 +1009,7 @@ class MoviePosterDrawer {
     const metaSize = Math.round(25 * s), rowGap = Math.round(20 * s);
     const meta = [mdOf(m.date), m.year].filter(Boolean).join(' · ');
     const hasStars = Number(m.rating) > 0;
-    const star = Math.round(30 * s), starGap = Math.round(6 * s);
+    const star = Math.round((P.annual ? 26 : 30) * s), starGap = Math.round(6 * s);
     const noteSize = Math.round(25 * s), noteLH = Math.round(38 * s);
     ctx.font = P.f(400, noteSize);
     const noteLines = m.note ? this._wrapLines(`「${m.note}」`, tw, 3) : [];
@@ -1057,14 +1059,17 @@ class MoviePosterDrawer {
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.font = P.f(600, size);
     ctx.fillStyle = C.ink;
-    if (!this.hideTitle) ctx.fillText(this._truncate(m.title || this.V.untitled, w), x + w / 2, titleY);
+    if (!this.hideTitle && P.annual) {
+      const box = Math.round(14 * s) + size;
+      P.drawCaption(ctx, m.title || this.V.untitled, x + w / 2, y + L.posterH + box / 2 + 4 * s, w, box, size);
+    } else if (!this.hideTitle) ctx.fillText(this._truncate(m.title || this.V.untitled, w), x + w / 2, titleY);
     ctx.textAlign = 'left';
     if (L.tier !== 'rich') return;
 
     const meta = tileMetaSize(w, s);
     const mid = titleY + Math.round(14 * s) + meta / 2;
     if (Number(m.rating) > 0) {
-      const star = Math.round(clamp(w * 0.095, 12 * s, 20 * s)), gap = Math.max(1, Math.round(star * 0.16));
+      const star = Math.round(clamp(w * (P.annual ? .08 : .095), 12 * s, (P.annual ? 17 : 20) * s)), gap = Math.max(1, Math.round(star * 0.16));
       const starsW = 5 * star + 4 * gap;
       kit.stars(ctx, x + (w - starsW) / 2, mid - star / 2, Number(m.rating), star, gap, C.star, C.starEmpty);
     }
@@ -1213,6 +1218,7 @@ class MoviePosterDrawer {
   _drawWatermarkWhite(cx, cy, s) {
     if (this.hideWatermark) return;
     const ctx = this.ctx;
+    if (this.P.annual) return this.P.sign(ctx, cx, cy, s, this.V.heroSign.text);
     const text = kit.WATERMARK;
     // 署名是次要信息：压低不透明度 + 减一档字重，并微微偏向品牌色（呼应 tint），
     // 避免纯白粗体压在暗部蒙层上过于生硬、抢走标题的视觉重量。
@@ -1239,6 +1245,7 @@ class MoviePosterDrawer {
     if (this.hideWatermark) return;
     const P = this.P;
     this.ctx.textBaseline = 'alphabetic';
+    if (P.annual) return P.sign(this.ctx, cx, this.h - Math.round(44 * s), s);
     kit.watermark(this.ctx, cx, this.h - Math.round(44 * s), s, P.wm, P.accent, (w, size) => P.f(w, size));
     this.ctx.textAlign = 'left';
   }

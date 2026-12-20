@@ -805,6 +805,7 @@ Page({
           toast.show(this, '删除失败');
           return;
         }
+        require('../../../utils/annualEntry').invalidate('movie');
         toast.show(this, '已删除', { icon: 'success' });
         this._lastYearDays = null;   // 年缓存作废
         if (this.data.periodMode === 'year') this.fetchYear();

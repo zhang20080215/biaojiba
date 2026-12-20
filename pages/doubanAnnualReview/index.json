@@ -1,8 +1,9 @@
 {
-  "navigationBarTitleText": "2026 年度光影与阅读",
-  "navigationBarBackgroundColor": "#0D0D0F",
+  "navigationBarTitleText": "2026 年度海报",
+  "usingComponents": { "annual-poster": "./poster" },
+  "navigationBarBackgroundColor": "#10172B",
   "navigationBarTextStyle": "white",
-  "backgroundColor": "#0D0D0F",
+  "backgroundColor": "#10172B",
   "enableShareAppMessage": true,
   "enableShareTimeline": true
 }

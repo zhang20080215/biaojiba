@@ -1,16 +1,14 @@
 const { YEAR, vocabOfSource } = require('../../utils/doubanAnnualReview');
-const { THEMES, OVERVIEW_PALETTES, OVERVIEW_CARDS, SPLIT_CARD_IDS, isSplitCard, getCardMovies, MAX_WALL_POSTERS, computeOverviewSize, drawAnnualOverview } = require('../../utils/doubanAnnualPoster');
+const { buildIssue, mosaicSize, startMosaic } = require('./issue');
 const MoviePosterDrawer = require('../../utils/moviePosterDrawer');
 const posterIndex = require('../../utils/poster/index');
 const posterModel = require('../../utils/poster/model');
 const { ensureFonts } = require('../../utils/poster/fonts');
+const { resolveAnnualCovers } = require('./coverRequests');
 const CanvasHelper = require('../../utils/canvasHelper');
 const { ensureCoverNodes, mapLimit } = require('../../utils/posterCovers');
 const rewardedSaveGate = require('../../utils/rewardedSaveGate');
 const adConfig = require('../../utils/adConfig');
-const { trackShare } = require('../../utils/track');
-
-const FREE_OVERVIEW_PALETTES = new Set(['editorial', 'darkroom']);
 
 const RecordMoviePosterDrawer = MoviePosterDrawer.withVocab({ dayLabel: '标记日' });
 const RecordBookPosterDrawer = MoviePosterDrawer.withVocab({
@@ -22,20 +20,25 @@ const RecordBookPosterDrawer = MoviePosterDrawer.withVocab({
   untitled: '未命名书籍',
   titleCol: '书名'
 });
-const receiptLayout = posterIndex.get('statement');
+const recordStyle = require('./recordStyle');
+const DEFAULT_COVER = recordStyle.options[0].id;
+const FREE_OVERVIEW_PALETTES = new Set([DEFAULT_COVER, 'night']);
 const RANGE_STYLES = posterIndex.options('range');
+const POSTER_FORMATS = [
+  { id: 'cover', name: '封面' },
+  ...RANGE_STYLES.filter(item => item.id === 'classic'),
+  ...RANGE_STYLES.filter(item => item.id !== 'classic')
+];
 const CLASSIC_LAYOUTS = [
   { id: 'whole', name: '整体' },
   { id: 'month', name: '按月份' },
   { id: 'rating', name: '按评分' }
 ];
-const MAX_OVERVIEW_MOVIES = MAX_WALL_POSTERS || 512;
 const RECORD_PAGE_SIZE = 100;
 const CLASSIC_PAGE_SIZE = 200;
-const COVER_BATCH_SIZE = 8;
+const MOSAIC_WINDOW = 50; // 与豆瓣分页、云文件换链上限对齐
+const MOSAIC_CONCURRENCY = 8;
 const DISPLAY_STORAGE_KEY = 'annualRecordsDisplay';
-const THEME = 'douban_annual_2026';
-const SHARE_PATH = '/pages/doubanAnnualReview/index';
 
 function chunkList(list, size) {
   const out = [];
@@ -149,18 +152,9 @@ function buildRecordPages(allMovies, rangeStyle, posterLayout, unit = '部') {
   });
 }
 
-function normalizePosterMode(mode, fallbackOverview = 'editorial') {
-  if (mode === 'records') return 'records';
-  if (mode && THEMES[mode]) return mode;
-  return THEMES[fallbackOverview] ? fallbackOverview : 'editorial';
-}
-
-function toRangeEntries(movies) {
-  return (movies || []).slice(0, RECORD_PAGE_SIZE).map((m, idx) => {
-    const parsed = Date.parse(m.markedAt || '');
-    const ts = (Number.isFinite(parsed) ? parsed : (idx + 1) * 1000) + idx;
-    return { ...m, ts, rangeKey: `${m.date}-${ts}` };
-  });
+function normalizePosterMode(mode, fallbackOverview = DEFAULT_COVER) {
+  if (mode === 'records') return mode;
+  return recordStyle.options.some(item => item.id === mode) ? mode : recordStyle.get(fallbackOverview).id;
 }
 
 async function call(action, data = {}) {
@@ -175,22 +169,22 @@ async function call(action, data = {}) {
   throw new Error((result && result.error) || '暂时无法加载，请重试');
 }
 
-Page({
+const studio = {
   data: {
     source: 'douban_movie',
     vocab: vocabOfSource('douban_movie'),
-    poster: 'editorial',
-    overviewPalettes: OVERVIEW_PALETTES,
-    overviewPalette: 'editorial',
-    overviewCards: OVERVIEW_CARDS,
-    overviewCard: 'overview',
-    showQr: false,
-    rangeStyles: RANGE_STYLES,
+    poster: DEFAULT_COVER,
+    overviewPalettes: recordStyle.options.map(item => ({ ...item, pro: !FREE_OVERVIEW_PALETTES.has(item.id) })),
+    overviewPalette: DEFAULT_COVER,
+    mosaicProgress: '',
+    hasRecords: true,
+    posterFormats: POSTER_FORMATS,
+    pendingFormat: '',
     rangeStyle: 'tickets',
     classicLayouts: CLASSIC_LAYOUTS,
     posterLayout: 'whole',
-    receiptPalettes: receiptLayout ? receiptLayout.PALETTE_LIST : [],
-    receiptPalette: receiptLayout ? receiptLayout.DEFAULT_PALETTE : 'cloud',
+    receiptPalettes: recordStyle.options,
+    receiptPalette: recordStyle.options[0].id,
     receiptInk: false,
     showTitle: true,
     showRating: true,
@@ -204,8 +198,6 @@ Page({
     drawing: false,
     posterError: '',
     saving: false,
-    savingAll: false,
-    savingAllText: '',
     needRewardedAd: false,
     isVip: false,
     usingProFeature: false,
@@ -217,7 +209,7 @@ Page({
     const isOverview = this.data.poster !== 'records';
     const proPalette = isOverview && !FREE_OVERVIEW_PALETTES.has(this.data.overviewPalette || this.data.poster);
     const hideWatermark = isVip && !!this._preferNoWatermark;
-    const watermarkChanged = !isOverview && hideWatermark !== this.data.hideWatermark;
+    const watermarkChanged = hideWatermark !== this.data.hideWatermark;
     this.setData({
       isVip,
       hideWatermark,
@@ -226,7 +218,7 @@ Page({
     });
     if (watermarkChanged && this._review && !this._destroyed) {
       if (this.data.drawing) this._displayDirty = true;
-      else this.renderPoster('records');
+      else this.renderPoster(this.data.poster);
     }
   },
 
@@ -250,24 +242,22 @@ Page({
 
   onResetFreeStyle() {
     if (this.data.drawing || this.data.saving) return;
-    const nextPalette = FREE_OVERVIEW_PALETTES.has(this.data.overviewPalette) ? this.data.overviewPalette : 'editorial';
+    const nextPalette = FREE_OVERVIEW_PALETTES.has(this.data.overviewPalette) ? this.data.overviewPalette : DEFAULT_COVER;
     this.setData({ overviewPalette: nextPalette });
     this.syncVipState();
     this.renderPoster(nextPalette);
   },
 
-  onLoad(options) {
+  start(payload, options = {}) {
+    this.route = payload.route || 'pages/doubanAnnualReview/index';
     const app = typeof getApp === 'function' ? getApp() : null;
-    const payload = app && app.globalData && app.globalData.annualPosterPayload;
-    if (!payload || !payload.review) {
-      this.setData({ posterError: '请先返回年度回顾页加载数据' });
-      return;
-    }
     this._review = payload.review;
     this._reviewVersion = payload.reviewVersion || '';
     this._needsDoubanCovers = !!payload.needsDoubanCovers;
     const source = payload.source || 'douban_movie';
     const movieCount = (this._review && this._review.movies && this._review.movies.length) || 0;
+    this._issuePlan = buildIssue(this._review);
+    this._partialMosaic = null;
     const cacheScope = `${source}:${this._reviewVersion}:${movieCount}`;
     if (app) {
       app.globalData = app.globalData || {};
@@ -282,7 +272,7 @@ Page({
       this._posterFiles = new Map();
       this._coverUrlCache = new Map();
     }
-    const initialPoster = normalizePosterMode((options && options.poster) || 'editorial');
+    const initialPoster = movieCount ? normalizePosterMode(options && options.poster) : DEFAULT_COVER;
     const vocab = (this._review && this._review.vocab) || vocabOfSource(source);
     let display = {};
     try { display = wx.getStorageSync(DISPLAY_STORAGE_KEY) || {}; } catch (_) {}
@@ -294,16 +284,17 @@ Page({
     this.setData({
       source,
       vocab,
+      defaultTitle: vocab.mediaType === 'book' ? '我的年度书单' : '我的年度影单',
+      hasRecords: movieCount > 0,
       poster: initialPoster,
-      overviewPalette: initialPoster === 'records' ? 'editorial' : initialPoster,
+      overviewPalette: initialPoster === 'records' ? DEFAULT_COVER : initialPoster,
       showTitle: display.showTitle !== false,
       showRating: display.showRating !== false,
       hideWatermark: isVip && this._preferNoWatermark
     });
     this.syncVipState();
     rewardedSaveGate.refreshHint(this);
-    wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
-    this.renderPoster(initialPoster);
+    return this.renderPoster(initialPoster);
   },
 
   onUnload() {
@@ -313,43 +304,50 @@ Page({
     }
   },
 
-  onPosterTab(e) {
-    const target = e.currentTarget.dataset.poster;
-    this.renderPoster(target === 'overview' ? (this.data.overviewPalette || 'editorial') : target);
+  onPosterFormat(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!this.data.hasRecords || this.data.saving ||
+        !this.data.posterFormats.some(item => item.id === id)) return;
+    const current = this.data.poster === 'records' ? this.data.rangeStyle : 'cover';
+    if ((this.data.pendingFormat || current) === id) {
+      // 再次点小票时恢复两列，保留当前页码和离开小票后的显示偏好。
+      if (this.data.drawing || id !== 'statement' || (this.data.showTitle && this.data.showRating)) return;
+      this.setData({ showTitle: true, showRating: true });
+    }
+    // 只保留最后一次选择，待当前画布停止写入后再复用。
+    if (this.data.drawing) {
+      this.setData({ pendingFormat: id });
+      return;
+    }
+    return this.showPosterFormat(id);
+  },
+
+  showPosterFormat(id) {
+    this.setData({ pendingFormat: '' });
+    if (id === 'cover') return this.renderPoster(this.data.overviewPalette);
+    if (this.data.rangeStyle !== id) this.setData({ rangeStyle: id, recordPageIndex: 0 });
+    return this.renderPoster('records');
   },
 
   onPickOverviewPalette(e) {
     const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.overviewPalette || this.data.drawing || this.data.saving || this.data.savingAll) return;
+    if (!id || id === this.data.overviewPalette || this.data.drawing || this.data.saving) return;
     this.setData({ overviewPalette: id });
     this.renderPoster(id);
   },
 
-  onPickOverviewCard(e) {
-    const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.overviewCard || this.data.drawing || this.data.saving || this.data.savingAll) return;
-    this.setData({ overviewCard: id });
-    this.renderPoster(this.data.overviewPalette || 'editorial');
-  },
-
-  onPickRangeStyle(e) {
-    const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.rangeStyle || this.data.drawing || this.data.saving) return;
-    this.setData({ rangeStyle: id, recordPageIndex: 0 });
-    this.renderPoster('records');
-  },
-
   onPickClassicLayout(e) {
     const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.posterLayout || this.data.drawing || this.data.saving || this.data.savingAll) return;
+    if (!id || id === this.data.posterLayout || this.data.drawing || this.data.saving) return;
     this.setData({ posterLayout: id, recordPageIndex: 0 });
     this.renderPoster('records');
   },
 
   onDisplayTap(e) {
     const key = e.currentTarget.dataset.key;
-    if (this.data.drawing || this.data.saving || this.data.savingAll || !['showTitle', 'showRating', 'hideWatermark'].includes(key)) return;
-    if (key === 'showRating' && this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating') return;
+    if (this.data.drawing || this.data.saving || !['showTitle', 'showRating', 'hideWatermark'].includes(key)) return;
+    if (this.data.poster !== 'records' && key !== 'hideWatermark') return;
+    if (key === 'showRating' && this.data.poster === 'records' && this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating') return;
     if (key === 'hideWatermark' && !this.data.isVip) {
       wx.showModal({
         title: 'Pro 会员专享',
@@ -364,18 +362,19 @@ Page({
     }
     const value = !this.data[key];
     if (key === 'hideWatermark') this._preferNoWatermark = value;
-    this.setData({ [key]: value });
-    const { showTitle, showRating } = this.data;
+    const patch = { [key]: value };
+    this.setData(patch);
+    const { showTitle, showRating } = this._beforeStatement || this.data;
     try { wx.setStorageSync(DISPLAY_STORAGE_KEY, { showTitle, showRating, hideWatermark: this._preferNoWatermark }); } catch (_) {}
-    this.renderPoster('records');
+    this.renderPoster(this.data.poster);
   },
 
   effectiveClassicLayout() {
     return this.data.posterLayout;
   },
 
-  _displayOptions() {
-    const lockScore = this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating';
+  _displayOptions(mode = this.data.poster) {
+    const lockScore = mode === 'records' && this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating';
     return {
       hideTitle: !this.data.showTitle,
       hideScore: lockScore ? false : !this.data.showRating,
@@ -427,29 +426,22 @@ Page({
     if (changed) this.renderPoster('records');
   },
 
-  onToggleQr() {
-    if (this.data.drawing || this.data.saving) return;
-    this.setData({ showQr: !this.data.showQr });
-    this.syncVipState();
-    this.renderPoster(this.data.poster);
-  },
-
   onRetryPoster() { this.renderPoster(this.data.poster); },
 
-  posterCacheKey(mode, cardOverride) {
+  posterCacheKey(mode) {
     if (mode === 'records') {
       const { rangeStyle, receiptPalette, receiptInk, appliedTitle, recordPageIndex } = this.data;
       const layout = this.effectiveClassicLayout();
-      const display = this._displayOptions();
-      return `records:${rangeStyle}:${rangeStyle === 'classic' ? layout : '-'}:${receiptPalette}:${rangeStyle === 'statement' && receiptInk ? 'ink' : 'std'}:${display.hideTitle ? 'nt' : 't'}:${display.hideScore ? 'ns' : 's'}:${display.hideWatermark ? 'nw' : 'w'}:${appliedTitle || ''}:p${recordPageIndex || 0}`;
+      const display = this._displayOptions(mode);
+      return `records2:${rangeStyle}:${rangeStyle === 'classic' ? layout : '-'}:${receiptPalette}:${rangeStyle === 'statement' && receiptInk ? 'ink' : 'std'}:${display.hideTitle ? 'nt' : 't'}:${display.hideScore ? 'ns' : 's'}:${display.hideWatermark ? 'nw' : 'w'}:${appliedTitle || ''}:p${recordPageIndex || 0}`;
     }
-    const card = cardOverride || this.data.overviewCard || 'overview';
-    return `${mode}:${card}:${this.data.showQr ? 'qr' : 'bar'}`;
+    const { hideTitle, hideWatermark } = this._displayOptions(mode);
+    return ['cover', mode, hideTitle, hideWatermark].join(':');
   },
 
-  getCanvas() {
+  getCanvas(selector = '#review-poster') {
     return new Promise((resolve, reject) => {
-      wx.createSelectorQuery().in(this).select('#review-poster').fields({ node: true }).exec(rows => {
+      wx.createSelectorQuery().in(this).select(selector).fields({ node: true }).exec(rows => {
         const canvas = rows && rows[0] && rows[0].node;
         if (canvas) resolve(canvas);
         else reject(new Error('Canvas unavailable'));
@@ -457,116 +449,173 @@ Page({
     });
   },
 
-  async loadQrImage(canvas) {
-    if (!this.data.showQr) return null;
-    if (canvas && typeof canvas.createImage === 'function') {
-      try {
-        return await new Promise((resolve, reject) => {
-          const img = canvas.createImage();
-          img.onload = () => resolve(img);
-          img.onerror = () => reject(new Error('QR load failed'));
-          img.src = '/images/mini-qr.jpg';
-        });
-      } catch (_) {
-        return null;
-      }
-    }
+  // 聊天卡片为横图，朋友圈为方图。把整张竖版海报留在中心方形内，避免裁掉年份与标题。
+  async prepareShareImage(posterPath) {
+    const key = 'share:' + posterPath;
+    if (this._posterFiles.has(key)) return;
     try {
+      const canvas = await this.getCanvas('#share-thumb');
+      if (this._destroyed || !canvas.createImage || this.data.posterPath !== posterPath) return;
+      const img = canvas.createImage();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = posterPath;
+      });
+      if (this._destroyed || this.data.posterPath !== posterPath) return;
+      canvas.width = 750;
+      canvas.height = 600;
       const ctx = canvas.getContext('2d');
-      const helper = new CanvasHelper(canvas, ctx, { width: canvas.width, height: canvas.height });
-      return await helper.loadImage('/images/mini-qr.jpg', 1);
-    } catch (_) {
-      return null;
-    }
+      ctx.fillStyle = '#0a0e17';
+      ctx.fillRect(0, 0, 750, 600);
+      ctx.globalAlpha = .16;
+      ctx.drawImage(img, 0, -201, 750, 1002);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(img, 161, 14, 428, 572);
+      const thumb = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: .88 });
+      if (!this._destroyed) this._posterFiles.set(key, thumb.tempFilePath);
+    } catch (_) { /* 不支持缩略图时，分享仍可用原图。 */ }
   },
 
-  async resolveRecordCovers(movies) {
-    if (!this._needsDoubanCovers) return;
-    const version = this._reviewVersion;
-    const isBook = this.data.source === 'douban_book';
-    const mediaPayload = isBook ? { mediaType: 'book' } : {};
-    const byPage = new Map();
-    for (const movie of movies) {
-      if ((movie.poster || '').startsWith('cloud://') || movie.sourcePage == null) continue;
-      if (!byPage.has(movie.sourcePage)) byPage.set(movie.sourcePage, []);
-      byPage.get(movie.sourcePage).push(movie);
+  shareImage() {
+    const path = this.data.posterPath;
+    return this._posterFiles.get('share:' + path) || path;
+  },
+
+  resolveRecordCovers(movies) {
+    return resolveAnnualCovers(this, movies, call);
+  },
+
+  async coverUrls(fileList) {
+    const result = [];
+    const missing = [];
+    const cache = this._coverUrlCache;
+    for (const id of fileList) {
+      if (cache.has(id)) result.push({ fileID: id, tempFileURL: cache.get(id) });
+      else missing.push(id);
     }
-    const batches = [];
-    for (const [index, records] of byPage) {
-      for (let start = 0; start < records.length; start += COVER_BATCH_SIZE) {
-        batches.push({ index, records: records.slice(start, start + COVER_BATCH_SIZE) });
-      }
-    }
-    await mapLimit(batches, 2, async ({ index, records }) => {
+    if (missing.length) {
       try {
-        const { covers } = await call('annualCovers', {
-          ...mediaPayload, version, index, ids: records.map(record => record.doubanId)
-        });
-        for (const record of records) {
-          if (covers[record.doubanId]) record.poster = covers[record.doubanId];
-        }
-      } catch (_) {}
-    }, () => this._destroyed);
-  },
-
-  async loadCanvasCovers(canvas, movies) {
-    const ctx = canvas.getContext('2d');
-    const helper = new CanvasHelper(canvas, ctx, { width: canvas.width, height: canvas.height });
-    const covers = this._canvasCoverNodes || (this._canvasCoverNodes = Object.create(null));
-    const urlCache = this._coverUrlCache || new Map();
-    await ensureCoverNodes({
-      movies, nodes: covers,
-      getTempFileURL: async fileList => {
-        const result = [];
-        const missing = [];
-        for (const id of fileList) {
-          if (urlCache.has(id)) result.push({ fileID: id, tempFileURL: urlCache.get(id) });
-          else missing.push(id);
-        }
-        if (missing.length) {
-          const fetched = await wx.cloud.getTempFileURL({ fileList: missing });
-          for (const item of (fetched && fetched.fileList) || []) {
-            if (item && item.fileID && item.tempFileURL) urlCache.set(item.fileID, item.tempFileURL);
+        const fetched = await wx.cloud.getTempFileURL({ fileList: missing });
+        for (const item of (fetched && fetched.fileList) || []) {
+          if (item && item.fileID && item.tempFileURL) {
+            cache.set(item.fileID, item.tempFileURL);
             result.push(item);
           }
         }
-        return { fileList: result };
-      },
+      } catch (_) { /* 保留已命中的地址，缺图由绘制器展示片名 */ }
+    }
+    return { fileList: result };
+  },
+
+  async loadCanvasCovers(canvas, movies, transient = false) {
+    const ctx = canvas.getContext('2d');
+    const helper = new CanvasHelper(canvas, ctx, { width: canvas.width, height: canvas.height });
+    const cache = this._canvasCoverNodes || (this._canvasCoverNodes = Object.create(null));
+    const covers = transient ? Object.create(cache) : cache;
+    await ensureCoverNodes({
+      movies, nodes: covers,
+      getTempFileURL: ids => this.coverUrls(ids),
       load: url => helper.loadImage(url, 1),
-      isCancelled: () => this._destroyed
+      isCancelled: () => this._destroyed || !!this.data.pendingFormat
     });
     return covers;
   },
 
-  async renderOverviewToFile(canvas, mode, cardId) {
-    const key = this.posterCacheKey(mode, cardId);
-    const cached = this._posterFiles.get(key);
-    if (cached) return cached;
-    const size = computeOverviewSize(this._review, mode, cardId);
+  async prepareMosaicWindow(movies) {
+    await this.resolveRecordCovers(movies);
+    if (this._destroyed || this.data.pendingFormat) return;
+    const ids = new Set();
+    for (const m of movies) {
+      if (!this._canvasCoverNodes[m.key] && (m.poster || '').startsWith('cloud://')) ids.add(m.poster);
+    }
+    if (ids.size) await this.coverUrls([...ids]);
+  },
+
+  async drawMosaicBatches(canvas, mode, size) {
+    const movies = this._issuePlan.cover;
+    const ctx = canvas.getContext('2d');
+    const options = this._displayOptions(mode);
+    const mosaic = startMosaic(ctx, this._review, this._issuePlan, recordStyle.get(mode), options, size);
+    const total = this._review.movies.length;
+    const note = total > movies.length ? '（从 ' + total + ' ' + this.data.vocab.unit + '中选取）' : '';
+    const windows = chunkList(movies, MOSAIC_WINDOW);
+    const pending = new Map();
+    let cacheable = true;
+    let done = 0;
+    const progress = () => this.setData({ mosaicProgress: done + ' / ' + movies.length + note });
+    if (movies.length && this.data.drawing) progress();
+
+    // 只提前准备下一组的文件地址，不预先解码整组原图。每张就绪后直接画到预分配的位置。
+    const ready = [];
+    // 首批 8 张就绪即绘制，不等整页 50 张的云端转存完成。
+    const split = this._needsDoubanCovers && movies.length > MOSAIC_CONCURRENCY &&
+      windows[0].some(m => !(m.poster || '').startsWith('cloud://'));
+    const first = split && this.prepareMosaicWindow(windows[0].slice(0, MOSAIC_CONCURRENCY));
+    if (windows.length) ready[0] = this.prepareMosaicWindow(split ? windows[0].slice(MOSAIC_CONCURRENCY) : windows[0]);
+    await mapLimit(movies, MOSAIC_CONCURRENCY, async (movie, index) => {
+      const group = Math.floor(index / MOSAIC_WINDOW);
+      await (first && index < MOSAIC_CONCURRENCY ? first : ready[group]);
+      if (this._destroyed || this.data.pendingFormat) return;
+      if ((!first || index >= MOSAIC_CONCURRENCY) && windows[group + 1] && !ready[group + 1]) {
+        ready[group + 1] = this.prepareMosaicWindow(windows[group + 1]);
+      }
+      let node = this._canvasCoverNodes[movie.key];
+      const url = this._coverUrlCache.get(movie.poster);
+      if (!node && url) {
+        if (!pending.has(url)) {
+          // helper 有独立图片缓存，按请求创建使绘完的节点可及时释放。
+          const helper = new CanvasHelper(canvas, ctx, size);
+          pending.set(url, helper.loadImage(url, 1, { directLocal: true })
+            .catch(() => null).finally(() => pending.delete(url)));
+        }
+        node = await pending.get(url);
+        if (this._destroyed || this.data.pendingFormat) return;
+        if (!node) this._coverUrlCache.delete(movie.poster);
+      }
+      if (!node && (movie.poster || this._needsDoubanCovers)) cacheable = false;
+      mosaic.batch(index, [movie], { [movie.key]: node });
+      done++;
+      if (done === movies.length || done % (movies.length > 100 ? 16 : 4) === 0) progress();
+    }, () => this._destroyed || !!this.data.pendingFormat);
+    if (this._destroyed || this.data.pendingFormat) return false;
+    mosaic.finish();
+    return cacheable;
+  },
+
+  // 缺图时仅在本页复用成图，翻回封面不用重新请求整年；重新进入可再试补图。
+  cachedPoster(key) {
+    return this._posterFiles.get(key) ||
+      (this._partialMosaic && this._partialMosaic.key === key ? this._partialMosaic.path : '');
+  },
+
+  async renderCoverToFile(canvas, mode, key) {
+    const size = mosaicSize(this._issuePlan.cover.length);
     canvas.width = size.width;
     canvas.height = size.height;
-    const targetMovies = isSplitCard(cardId)
-      ? getCardMovies(this._review, cardId)
-      : (this._review.movies || []).slice(0, MAX_OVERVIEW_MOVIES);
-    await this.resolveRecordCovers(targetMovies);
-    if (this._destroyed) return '';
-    const [covers, qrImage] = await Promise.all([
-      targetMovies.length ? this.loadCanvasCovers(canvas, targetMovies) : Promise.resolve(Object.create(null)),
-      this.loadQrImage(canvas)
-    ]);
-    if (this._destroyed) return '';
-    drawAnnualOverview(canvas.getContext('2d'), this._review, covers, mode, { qrImage, card: cardId });
-    const cacheable = targetMovies.every(movie => !movie.poster || covers[movie.key]);
+    const cacheable = await this.drawMosaicBatches(canvas, mode, size);
+    if (this._destroyed || this.data.pendingFormat) return '';
     const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
-    if (this._destroyed) return '';
+    if (this._destroyed || this.data.pendingFormat) return '';
     if (cacheable) this._posterFiles.set(key, image.tempFilePath);
+    else this._partialMosaic = { key, path: image.tempFilePath };
     return image.tempFilePath;
   },
 
   async renderPoster(poster) {
-    if (!this._review || this.data.drawing || this.data.saving || this.data.savingAll || this._destroyed) return;
-    const mode = normalizePosterMode(poster, this.data.overviewPalette || 'editorial');
-    const patch = { poster: mode, posterError: '' };
+    if (!this._review || this.data.drawing || this.data.saving || this._destroyed) return;
+    const mode = normalizePosterMode(poster, this.data.overviewPalette);
+    // 小票没有封面。进入时打开两列，翻页或重绘时保留用户的临时选择。
+    const { rangeStyle, showTitle, showRating } = this.data;
+    const isStatement = mode === 'records' && rangeStyle === 'statement';
+    if (isStatement && !this._beforeStatement) {
+      this._beforeStatement = { showTitle, showRating };
+      this.setData({ showTitle: true, showRating: true });
+    } else if (!isStatement && this._beforeStatement) {
+      this.setData(this._beforeStatement);
+      this._beforeStatement = null;
+    }
+    const patch = { poster: mode, posterError: '', mosaicProgress: '' };
     if (mode !== 'records') {
       patch.overviewPalette = mode;
     } else {
@@ -579,32 +628,41 @@ Page({
       this.data.recordPageIndex = pageIdx;
     }
     const key = this.posterCacheKey(mode);
-    const cached = this._posterFiles.get(key);
+    const cached = this.cachedPoster(key);
     patch.posterPath = cached || '';
+    const cover = mode !== 'records';
     this.setData(patch);
     this.syncVipState();
-    if (cached) return;
+    if (cached) {
+      if (cover) this.prepareShareImage(cached);
+      return;
+    }
     this.setData({ drawing: true });
     try {
       const canvas = await this.getCanvas();
-      if (this._destroyed) return;
+      if (this._destroyed || this.data.pendingFormat) return;
       let filePath = '';
       if (mode !== 'records') {
-        filePath = await this.renderOverviewToFile(canvas, mode, this.data.overviewCard || 'overview');
+        filePath = await this.renderCoverToFile(canvas, mode, key);
       } else {
         const cacheable = await this.drawFullRecords(canvas);
-        if (this._destroyed) return;
+        if (this._destroyed || this.data.pendingFormat) return;
         const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
-        if (this._destroyed) return;
+        if (this._destroyed || this.data.pendingFormat) return;
         filePath = image.tempFilePath;
         if (cacheable) this._posterFiles.set(key, filePath);
       }
       if (this._destroyed || !filePath) return;
       this.setData({ posterPath: filePath });
+      if (cover) this.prepareShareImage(filePath);
     } catch (_) {
       if (!this._destroyed) this.setData({ posterError: '海报生成失败，点击重试' });
     } finally {
       if (!this._destroyed) this.setData({ drawing: false });
+      if (!this._destroyed && this.data.pendingFormat) {
+        this._displayDirty = false;
+        return this.showPosterFormat(this.data.pendingFormat);
+      }
       if (!this._destroyed && this._displayDirty) {
         this._displayDirty = false;
         this.renderPoster(this.data.poster);
@@ -627,17 +685,24 @@ Page({
       recordPageLabel: currentPage.label
     });
     const pageMovies = currentPage.movies;
-    const baseTitle = appliedTitle || vocab.listPosterTitle;
+    const recordTheme = recordStyle.get(receiptPalette);
+    const baseTitle = appliedTitle || this.data.defaultTitle;
     const posterTitle = pages.length > 1 && currentPage.shortLabel
       ? `${baseTitle} (${currentPage.shortLabel})`.slice(0, 20)
       : baseTitle;
     const isBook = vocab && vocab.mediaType === 'book';
     let fontsReady = false;
     try { fontsReady = await ensureFonts(); } catch (_) {}
-    if (this._destroyed) return false;
+    if (this._destroyed || this.data.pendingFormat) return false;
 
     if (rangeStyle !== 'classic') {
-      const entries = toRangeEntries(pageMovies);
+      // 同一天的多条记录也要有独立的票根，封面则沿用年度封面的缓存。
+      const byFilmKey = new Map();
+      const entries = pageMovies.map((movie, index) => {
+        const ts = index + 1;
+        byFilmKey.set(`${movie.date}-${ts}`, movie);
+        return { ...movie, ts };
+      });
       const model = posterModel.fromDailyRange(entries, {
         mode: 'year',
         year: YEAR,
@@ -645,31 +710,34 @@ Page({
         ...displayOptions,
         customTitle: posterTitle
       });
+      model.annual = true;
+      model.spanText = [model.spanText, `${model.stats.count} ${unit}`].filter(Boolean).join(' · ');
       const layoutMod = posterIndex.get(rangeStyle);
       const neededFilms = layoutMod.coverFilms ? Array.from(new Set(layoutMod.coverFilms(model))) : [];
-      const entryByRangeKey = new Map(entries.map(e => [e.rangeKey, e]));
-      const neededMovies = neededFilms.map(f => entryByRangeKey.get(f.key)).filter(Boolean);
-      if (neededMovies.length) {
-        await this.resolveRecordCovers(neededMovies);
-        if (this._destroyed) return false;
-      }
-      const coverInputs = neededMovies.map(m => ({ ...m, key: m.rangeKey }));
-      const covers = coverInputs.length ? await this.loadCanvasCovers(canvas, coverInputs) : Object.create(null);
-      if (this._destroyed) return false;
+      const neededMovies = neededFilms.map(f => byFilmKey.get(f.key)).filter(Boolean);
       const size = layoutMod.measure(model);
       canvas.width = size.width;
       canvas.height = size.height;
+      await this.resolveRecordCovers(neededMovies);
+      if (this._destroyed || this.data.pendingFormat) return false;
+      const nodes = neededMovies.length ? await this.loadCanvasCovers(canvas, neededMovies, pages.length > 1) : {};
+      if (this._destroyed || this.data.pendingFormat) return false;
+      const covers = Object.create(null);
+      for (const film of neededFilms) {
+        const movie = byFilmKey.get(film.key);
+        if (movie) covers[film.key] = nodes[movie.key];
+      }
       layoutMod.draw(canvas.getContext('2d'), model, covers, {
         s: 1,
         fontsReady,
-        palette: receiptPalette,
+        recordTheme,
         inked: rangeStyle === 'statement' && receiptInk
       });
-      return coverInputs.every(m => !m.poster || covers[m.key]);
+      return neededMovies.every(m => !m.poster || nodes[m.key]);
     }
 
     await this.resolveRecordCovers(pageMovies);
-    if (this._destroyed) return false;
+    if (this._destroyed || this.data.pendingFormat) return false;
     const classicMovies = pageMovies.map(m => {
       const p = String(m.date || '').split('-');
       const dateLabel = p.length >= 3 ? `${Number(p[1])}月${Number(p[2])}日` : '';
@@ -682,10 +750,11 @@ Page({
     canvas.width = size.width;
     canvas.height = size.height;
     const ctx = canvas.getContext('2d');
-    const covers = await this.loadCanvasCovers(canvas, classicMovies);
-    if (this._destroyed) return false;
+    const covers = await this.loadCanvasCovers(canvas, classicMovies, pages.length > 1);
+    if (this._destroyed || this.data.pendingFormat) return false;
     new Drawer(canvas, ctx, size.width, size.height).draw({
       movies: classicMovies,
+      recordTheme,
       customTitle: posterTitle,
       periodLead: `${YEAR}年度`,
       fontsReady,
@@ -695,8 +764,9 @@ Page({
   },
 
   async onSavePoster() {
-    if (!this.data.posterPath || this.data.saving) return;
+    if (!this.data.posterPath || this.data.saving || this.data.drawing) return;
     this.syncVipState();
+    if (this.data.drawing || !this.data.posterPath) return;
     if (this.data.usingProFeature && !this.data.isVip) {
       const label = this.data.proFeatureLabel || 'Pro 限定样式';
       wx.showModal({
@@ -734,74 +804,23 @@ Page({
     }
   },
 
-  async onSaveAllCards() {
-    if (!this._review || this.data.drawing || this.data.saving || this.data.savingAll) return;
-    this.syncVipState();
-    if (this.data.usingProFeature && !this.data.isVip) {
-      const label = this.data.proFeatureLabel || 'Pro 限定样式';
-      wx.showModal({
-        title: 'Pro 会员专享样式',
-        content: `当前海报使用了「${label}」，开通 Pro 会员即可保存高清原图并免广告；也可以切回免费基础样式保存。`,
-        confirmText: '去开通 Pro',
-        cancelText: '切回基础样式',
-        success: res => {
-          if (res.confirm) this.onOpenVip();
-          else if (res.cancel) this.onResetFreeStyle();
-        }
-      });
-      return;
-    }
-    this.setData({ savingAll: true, savingAllText: `保存中 1/${SPLIT_CARD_IDS.length}…` });
-    try {
-      const granted = await rewardedSaveGate.ensureGrant(this);
-      if (!granted || this._destroyed) return;
-      const canvas = await this.getCanvas();
-      if (this._destroyed) return;
-      const mode = normalizePosterMode(this.data.overviewPalette || this.data.poster, 'editorial');
-      let saved = 0;
-      for (let i = 0; i < SPLIT_CARD_IDS.length; i++) {
-        if (this._destroyed) return;
-        this.setData({ savingAllText: `保存中 ${i + 1}/${SPLIT_CARD_IDS.length}…` });
-        const filePath = await this.renderOverviewToFile(canvas, mode, SPLIT_CARD_IDS[i]);
-        if (!filePath || this._destroyed) return;
-        await wx.saveImageToPhotosAlbum({ filePath });
-        saved += 1;
-      }
-      if (!this._destroyed) wx.showToast({ title: `已保存 ${saved} 张分卡到相册`, icon: 'success' });
-    } catch (error) {
-      if (this._destroyed) return;
-      if (/auth deny|authorize/i.test(error.errMsg || '')) {
-        wx.showModal({
-          title: '需要相册权限',
-          content: '请允许保存海报到相册。',
-          confirmText: '去设置',
-          success: result => { if (result.confirm) wx.openSetting(); }
-        });
-      } else {
-        wx.showToast({ title: '保存失败，请重试', icon: 'none' });
-      }
-    } finally {
-      if (!this._destroyed) this.setData({ savingAll: false, savingAllText: '' });
-    }
+  onViewData() {
+    this.triggerEvent('viewdata');
   },
 
-  shareTitle() {
-    const count = this._review && this._review.summary.movieCount;
-    const title = this._review && this._review.persona && this._review.persona.title;
-    const v = this.data.vocab || vocabOfSource('douban_movie');
-    if (count && title) return `2026 我是「${title}」，在${v.sourceName}${v.mediaType === 'book' ? '读过' : '看过'} ${count} ${v.itemNoun}`;
-    return '生成你的 2026 年度观影与阅读特刊';
-  },
-
-  onShareAppMessage() {
-    trackShare(THEME, 'appmsg', this.route);
-    const suffix = this.data.source === 'douban_movie' ? '?from=share' : `?from=share&source=${this.data.source}`;
-    return { title: this.shareTitle(), path: SHARE_PATH + suffix };
-  },
-
-  onShareTimeline() {
-    trackShare(THEME, 'timeline', this.route);
-    const q = this.data.source === 'douban_movie' ? 'from=share' : `from=share&source=${this.data.source}`;
-    return { title: this.shareTitle(), query: q };
+  onUpdateSource() {
+    this.triggerEvent('updatesource');
   }
+};
+
+const { data, onUnload, onShow, ...methods } = studio;
+Component({
+  options: { styleIsolation: 'apply-shared' },
+  data,
+  methods,
+  lifetimes: {
+    ready() { this.triggerEvent('studioready'); },
+    detached: onUnload
+  },
+  pageLifetimes: { show: onShow }
 });

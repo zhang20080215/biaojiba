@@ -142,28 +142,43 @@
 .hub-flagship-sub { display: block; margin-top: 8rpx; font-size: 22rpx; line-height: 1.45; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hub-flagship-cta { flex-shrink: 0; padding: 0 24rpx; height: 58rpx; line-height: 58rpx; border-radius: 999rpx; font-size: 24rpx; font-weight: 600; color: #FFFFFF; background: var(--hub-accent); }
 
-/* 首页年度入口。报告未开放时，影单自然占满这一行。 */
-.hub-annual-row { display: flex; gap: 14rpx; margin-top: 16rpx; }
+/* 年度海报与五个来源分别可点，个人年度最佳独立于海报开关。 */
+.hub-annual-row { display: flex; flex-direction: column; gap: 16rpx; margin-top: 20rpx; }
 .hub-annual-banner {
-  position: relative; overflow: hidden; flex: 1; min-width: 0; height: 144rpx; box-sizing: border-box;
-  display: flex; flex-direction: column; justify-content: center; padding-left: 22rpx;
-  border-radius: 20rpx; color: #F3EFE6; background: #0D0D0F;
-  border: 1rpx solid rgba(223, 193, 138, 0.24);
-  box-shadow: 0 6rpx 16rpx rgba(13, 13, 15, 0.16);
+  position: relative; overflow: hidden; min-width: 0; box-sizing: border-box; border-radius: 26rpx;
+  color: #232949; background: linear-gradient(116deg, #fce8ef, #eae8ff 54%, #c9e6ff);
+  box-shadow: inset 0 0 0 1rpx #48458718, 0 6rpx 18rpx #2d28400a;
 }
-.hub-annual-bg { position: absolute; right: 0; top: 0; width: 100%; height: 100%; }
+.hub-annual-main { position: relative; box-sizing: border-box; padding: 22rpx 24rpx 20rpx 28rpx; }
+.hub-annual-art { position: absolute; top: 0; right: 0; height: 100%; width: 250rpx; pointer-events: none; }
+.hub-annual-title, .hub-annual-sub { position: relative; display: block; white-space: nowrap; }
+.hub-annual-title { font-size: 37rpx; font-weight: 700; line-height: 48rpx; letter-spacing: 1rpx; }
+.hub-annual-sub { font-size: 24rpx; color: #515675; margin-top: 4rpx; line-height: 36rpx; }
+.hub-annual-action {
+  position: relative; display: inline-flex; align-items: center; gap: 16rpx; height: 54rpx;
+  margin-top: 14rpx; padding: 0 24rpx; border-radius: 28rpx; font-size: 24rpx; font-weight: 600;
+  color: #fff; background: #2b345b;
+}
+.hub-annual-arrow { position: relative; width: 23rpx; height: 3rpx; border-radius: 2rpx; background: currentColor; }
+.hub-annual-arrow::after {
+  content: ''; position: absolute; top: 50%; right: 0; width: 11rpx; height: 11rpx;
+  border-top: 3rpx solid; border-right: 3rpx solid; transform: translateY(-50%) rotate(45deg);
+}
+.hub-annual-sources { display: flex; gap: 8rpx; padding: 0 18rpx 18rpx; }
+.hub-annual-source {
+  flex: 1; min-width: 0; line-height: 66rpx; text-align: center; white-space: nowrap;
+  border-radius: 14rpx; font-size: 24rpx; font-weight: 500; color: #303857;
+  background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1rpx #ffffffbb;
+}
 .hub-annual-list {
-  color: #182732; background: #FAFBFC;
-  border: 1rpx solid rgba(78, 105, 130, 0.18);
-  box-shadow: 0 6rpx 16rpx rgba(41, 71, 95, 0.08);
+  padding-top: 26rpx; padding-bottom: 26rpx; color: #ffebbc;
+  background: radial-gradient(ellipse 290rpx 240rpx at 82% 30%, #70513a 0%, transparent 94%),
+    linear-gradient(112deg, #18161f, #281e21 76%, #372728);
+  box-shadow: inset 0 0 0 1rpx #d9aa6266, 0 6rpx 18rpx #361c1521;
 }
-.hub-annual-list .hub-annual-bg { width: 336rpx; }
-.hub-annual-title, .hub-annual-sub { position: relative; line-height: 1.4; white-space: nowrap; text-shadow: 0 2rpx 8rpx rgba(13, 13, 15, 0.45); }
-.hub-annual-title { font-size: 27rpx; font-weight: 700; }
-.hub-annual-sub { margin-top: 9rpx; font-size: 21rpx; color: #DFC18A; }
-.hub-annual-list .hub-annual-title,
-.hub-annual-list .hub-annual-sub { text-shadow: none; }
-.hub-annual-list .hub-annual-sub { color: #57728A; }
+.hub-annual-list .hub-annual-title { font-size: 39rpx; }
+.hub-annual-list .hub-annual-sub { color: #eedbc8; }
+.hub-annual-list .hub-annual-action { color: #3c2516; background: linear-gradient(112deg, #ffeab5, #f4c277); }
 
 /* 影迷玩法紧凑三格：替代原三张整宽卡，省出首屏空间给主力榜单 */
 .hub-games-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14rpx; margin-top: 14rpx; }

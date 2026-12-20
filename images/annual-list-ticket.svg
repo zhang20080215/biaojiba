@@ -1,68 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="672" height="288" viewBox="0 0 336 144">
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400" viewBox="0 0 250 200">
   <defs>
-    <linearGradient id="paperBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#EDF4FB"/>
-      <stop offset=".52" stop-color="#FAFBFC"/>
-      <stop offset="1" stop-color="#FBF2EC"/>
+    <linearGradient id="foil">
+      <stop stop-color="#ae5a1f"/><stop offset=".13" stop-color="#f4b54f"/><stop offset=".28" stop-color="#fff7c2"/>
+      <stop offset=".47" stop-color="#ffce68"/><stop offset=".76" stop-color="#b56623"/><stop offset=".94" stop-color="#ffdd89"/><stop offset="1" stop-color="#ffe4a3"/>
     </linearGradient>
-    <radialGradient id="mistBlue" cx=".12" cy=".15" r=".75">
-      <stop offset="0" stop-color="#D4E6F7" stop-opacity=".9"/>
-      <stop offset="1" stop-color="#D4E6F7" stop-opacity="0"/>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff8cc"/><stop offset=".52" stop-color="#ffce73"/><stop offset="1" stop-color="#c17a32"/>
+    </linearGradient>
+    <linearGradient id="base">
+      <stop stop-color="#63442c"/><stop offset=".15" stop-color="#322732"/><stop offset=".7" stop-color="#19141b"/><stop offset="1" stop-color="#462d23"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#f3ad49" stop-opacity=".48"/><stop offset="1" stop-color="#ee9d4b" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="blush" cx=".92" cy=".18" r=".68">
-      <stop offset="0" stop-color="#FCECE3" stop-opacity=".95"/>
-      <stop offset="1" stop-color="#FCECE3" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="slateCard" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#365975"/>
-      <stop offset="1" stop-color="#223B50"/>
-    </linearGradient>
-    <linearGradient id="ivoryCard" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#F2F6FA"/>
-    </linearGradient>
-    <linearGradient id="warmGold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#E6BA6E"/>
-      <stop offset="1" stop-color="#C28B44"/>
-    </linearGradient>
-  </defs>
-  <rect width="336" height="144" fill="url(#paperBg)"/>
-  <rect width="336" height="144" fill="url(#mistBlue)"/>
-  <rect width="336" height="144" fill="url(#blush)"/>
-  <!-- Soft translucent ribbon -->
-  <path d="M90 144 Q210 132 336 18 L336 72 Q220 136 142 144 Z" fill="#DCEAF7" opacity=".55"/>
-  <!-- Back slate-blue ticket -->
-  <g transform="translate(216 24) rotate(-12 32 48)">
-    <rect width="64" height="94" rx="7" fill="url(#slateCard)" opacity=".92"/>
-    <rect x="8" y="10" width="48" height="50" rx="3" fill="#FFFFFF" opacity=".14"/>
-    <line x1="10" y1="70" x2="54" y2="70" stroke="#DCEAF7" stroke-opacity=".45" stroke-dasharray="3 3" stroke-width="1.2"/>
-    <line x1="12" y1="80" x2="44" y2="80" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="1.6"/>
-  </g>
-  <!-- Front frosted paper 3x3 annual award card -->
-  <g transform="translate(240 20) rotate(9 35 50)">
-    <rect x="3" y="5" width="70" height="98" rx="8" fill="#29475F" opacity=".12"/>
-    <rect width="70" height="98" rx="8" fill="url(#ivoryCard)" stroke="#C6D7E6" stroke-width="1.4"/>
-    <!-- 3x3 mini grid motif inside card -->
-    <g transform="translate(9 10)">
-      <rect x="0" y="0" width="15" height="19" rx="2" fill="#DCEAF7"/>
-      <rect x="18.5" y="0" width="15" height="19" rx="2" fill="#29475F"/>
-      <rect x="37" y="0" width="15" height="19" rx="2" fill="#F5DFD3"/>
-      <rect x="0" y="22" width="15" height="19" rx="2" fill="#E6EFF6"/>
-      <rect x="18.5" y="22" width="15" height="19" rx="2" fill="#F3D6B4"/>
-      <rect x="37" y="22" width="15" height="19" rx="2" fill="#C9DCEC"/>
-      <rect x="0" y="44" width="15" height="19" rx="2" fill="#547492" opacity=".75"/>
-      <rect x="18.5" y="44" width="15" height="19" rx="2" fill="#E8EEF5"/>
-      <rect x="37" y="44" width="15" height="19" rx="2" fill="#DCEAF7"/>
-      <!-- Star on center tile -->
-      <path fill="url(#warmGold)" d="M26 26l1.7 3.4 3.8.5-2.7 2.6.6 3.8L26 34.5l-3.4 1.8.6-3.8-2.7-2.6 3.8-.5z"/>
+    <g id="sprig" fill="url(#rim)">
+      <path d="M93 169Q24 141 42 64" fill="none" stroke="#d6a058" stroke-width="1.8"/>
+      <path d="M40 83Q29 66 47 47Q50 64 40 83M38 98Q23 92 19 68Q34 77 38 98M39 100Q39 82 57 72Q54 93 39 100
+        M42 118Q24 115 14 93Q33 99 42 118M43 118Q39 99 53 91Q55 107 43 118
+        M51 136Q30 135 19 118Q39 119 51 136M52 135Q44 119 57 105Q61 119 52 135
+        M66 152Q49 156 30 140Q54 137 66 152M66 151Q53 140 64 121Q73 134 66 151
+        M85 164Q65 174 47 161Q66 155 85 164M83 163Q68 155 74 137Q86 145 83 163"/>
     </g>
-    <!-- Footer lines -->
-    <line x1="10" y1="80" x2="60" y2="80" stroke="#57728A" stroke-opacity=".28" stroke-dasharray="3 3" stroke-width="1.2"/>
-    <line x1="16" y1="89" x2="54" y2="89" stroke="#29475F" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
-  </g>
-  <!-- Delicate slate & gold accents -->
-  <path fill="#C28B44" opacity=".62" d="M204 28q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7"/>
-  <circle cx="316" cy="24" r="2" fill="#547492" opacity=".45"/>
-  <circle cx="198" cy="112" r="1.8" fill="#547492" opacity=".35"/>
-  <circle cx="322" cy="108" r="1.6" fill="#C28B44" opacity=".45"/>
+  </defs>
+  <circle cx="125" cy="102" r="116" fill="url(#light)"/>
+  <path d="M27 0h24l117 185H96zM223 0h-24L82 185h72z" fill="#ffda91" opacity=".055"/>
+  <ellipse cx="125" cy="178" rx="74" ry="6" fill="#0d0806" opacity=".29"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#sprig"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#sprig" transform="translate(250 0) scale(-1 1)"/>
+  <path d="M91 53H65Q60 93 106 102M159 53H185Q190 93 144 102" fill="none" stroke="url(#rim)" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M90 50H64Q60 91 106 99M160 50H186Q190 91 144 99" fill="none" stroke="#ffecad" stroke-width="1.7"/>
+  <path d="M114 107h22q-9 27 13 35v5h-48v-5q22-8 13-35" fill="url(#foil)"/>
+  <rect x="110" y="112" width="30" height="7" rx="3.5" fill="url(#rim)"/>
+  <path d="M80 40H170Q169 101 137 111Q125 115 113 111Q81 101 80 40Z" fill="url(#foil)" stroke="#eba95f" stroke-width="1"/>
+  <path d="M84 45C85 91 103 106 118 109Q95 96 92 45Z" fill="#fff5c1" opacity=".55"/>
+  <path d="M153 46Q154 89 136 108Q161 95 165 46Z" fill="#8a3a14" opacity=".4"/>
+  <rect x="76" y="36" width="98" height="10" rx="5" fill="url(#rim)"/>
+  <path d="M81 38h88" stroke="#fffbd0" stroke-width="2" stroke-linecap="round"/>
+  <path d="M125 55l6.3 12.6 14.1 2.1-10.2 10 2.4 14-12.6-6.6-12.6 6.6 2.4-14-10.2-10 14.1-2.1Z" fill="#af611e" stroke="#fff0a6" stroke-width="1.6"/>
+  <path d="M125 57v19l-18-6 12.8-1.5zm0 19 12 16-12-6-11 6z" fill="#e89731"/>
+  <rect x="97" y="141" width="56" height="7" rx="3" fill="url(#foil)"/>
+  <path d="M90 149h70l4 24H86z" fill="url(#base)" stroke="#c48a4d" stroke-width="1.5"/>
+  <rect x="102" y="154" width="46" height="13" rx="2" fill="url(#foil)"/>
+  <path d="M108 159h34m-29 4h24" stroke="#85501f" stroke-width="1.5"/>
+  <rect x="81" y="171" width="88" height="6" rx="2" fill="url(#foil)"/>
+  <path fill="#fff3c5" d="M59 17q1 12 10 14-9 1-10 14-2-13-10-14 9-2 10-14m124 7q1 7 7 8-6 1-7 9-1-8-7-9 6-1 7-8m32 9q1 13 11 14-10 1-11 14-1-13-11-14 10-1 11-14M83 101q1 11 9 12-8 1-9 12-1-11-9-12 8-1 9-12m77 11q1 7 7 8-6 1-7 9-1-8-7-9 6-1 7-8"/>
+  <g fill="#ffe2a5"><circle cx="26" cy="54" r="2"/><circle cx="93" cy="22" r="2"/><circle cx="156" cy="14" r="1.5"/><circle cx="222" cy="164" r="2"/><circle cx="38" cy="174" r="1.5"/></g>
 </svg>

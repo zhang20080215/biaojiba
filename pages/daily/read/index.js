@@ -777,6 +777,7 @@ Page({
           toast.show(this, '删除失败');
           return;
         }
+        require('../../../utils/annualEntry').invalidate('read');
         toast.show(this, '已删除', { icon: 'success' });
         this._lastYearDays = null; // 年缓存作废，切「年」时重取
         this.fetchMonth();

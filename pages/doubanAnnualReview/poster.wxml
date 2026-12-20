@@ -1,96 +1,34 @@
-<view class="studio">
-  <view class="studio-head">
-    <text class="studio-kicker">POSTER STUDIO · {{vocab.sourceName}}</text>
-    <text class="studio-title">印制你的年度海报</text>
+<view class="studio {{poster === 'records' && (isVip || !needRewardedAd) ? 'studio-no-hint' : ''}}">
+  <canvas type="2d" id="share-thumb" class="review-canvas" />
+  <view wx:if="{{hasRecords}}" class="cover-styles poster-formats {{saving ? 'controls-busy' : ''}}" aria-label="海报版式">
+    <view wx:for="{{posterFormats}}" wx:key="id" class="cover-style {{(pendingFormat || (poster === 'records' ? rangeStyle : 'cover')) === item.id ? 'style-active' : ''}}" data-id="{{item.id}}" bindtap="onPosterFormat" role="button" aria-pressed="{{(pendingFormat || (poster === 'records' ? rangeStyle : 'cover')) === item.id}}">{{item.name}}</view>
   </view>
 
-  <view class="poster-switch" aria-label="海报风格">
-    <view class="switch-tab {{poster !== 'records' ? 'switch-active' : ''}}" data-poster="overview" bindtap="onPosterTab" role="button">年度特刊</view>
-    <view class="switch-tab {{poster === 'records' ? 'switch-active' : ''}}" data-poster="records" bindtap="onPosterTab" role="button">{{vocab.listTabLabel}}</view>
-  </view>
-
-  <view wx:if="{{poster !== 'records'}}" class="records-controls {{drawing || saving || savingAll ? 'controls-busy' : ''}}">
-    <view class="control-row control-row-top">
-      <text class="control-label control-label-top">页面</text>
-      <view class="palette-list">
-        <view wx:for="{{overviewCards}}" wx:key="id" class="card-btn {{overviewCard === item.id ? 'card-active' : ''}}" data-id="{{item.id}}" bindtap="onPickOverviewCard" role="button">{{item.name}}</view>
+  <view class="preview-stack">
+    <canvas type="2d" id="review-poster" class="live-canvas {{drawing && mosaicProgress && poster !== 'records' ? 'live-visible' : ''}}" />
+    <view wx:if="{{poster !== 'records'}}" class="issue-preview">
+      <image wx:if="{{posterPath}}" class="issue-image" src="{{posterPath}}" mode="aspectFit" show-menu-by-longpress="{{false}}" aria-label="年度封面" />
+      <view wx:elif="{{posterError}}" class="poster-placeholder issue-placeholder">
+        <text>{{posterError}}</text><button class="secondary-button" bindtap="onRetryPoster">重新生成</button>
+      </view>
+      <view wx:elif="{{drawing && mosaicProgress}}" class="mosaic-progress">正在拼贴　{{mosaicProgress}}</view>
+      <view wx:else class="poster-placeholder issue-placeholder">
+        <view class="spinner"></view>正在生成年度封面
       </view>
     </view>
-    <view class="control-row control-row-top">
-      <text class="control-label control-label-top">配色</text>
-      <view class="palette-list">
-        <view wx:for="{{overviewPalettes}}" wx:key="id" class="palette-btn {{overviewPalette === item.id ? 'palette-active' : ''}}" data-id="{{item.id}}" bindtap="onPickOverviewPalette" role="button">
-          <view class="palette-swatch" style="background: {{item.swatch}};" />
-          <text class="palette-name">{{item.name}}</text>
-          <text wx:if="{{item.pro && !isVip}}" class="pro-tag">PRO</text>
-        </view>
+    <view wx:else class="poster-stage">
+      <view wx:if="{{posterPath}}" class="poster-frame">
+        <scroll-view scroll-y="{{true}}" class="poster-scroll" show-scrollbar="{{false}}">
+          <image class="poster-image" src="{{posterPath}}" mode="widthFix" show-menu-by-longpress="{{false}}" aria-label="海报预览" />
+        </scroll-view>
       </view>
-    </view>
-  </view>
-
-  <view wx:if="{{poster === 'records'}}" class="records-controls {{drawing || saving ? 'controls-busy' : ''}}">
-    <view class="control-row">
-      <text class="control-label">版式</text>
-      <view class="control-pills">
-        <view wx:for="{{rangeStyles}}" wx:key="id" class="pill-btn {{rangeStyle === item.id ? 'pill-active' : ''}}" data-id="{{item.id}}" bindtap="onPickRangeStyle" role="button">{{item.name}}</view>
-      </view>
-    </view>
-    <view wx:if="{{rangeStyle === 'classic'}}" class="control-row">
-      <text class="control-label">排法</text>
-      <view class="control-pills">
-        <view wx:for="{{classicLayouts}}" wx:key="id" class="pill-btn {{posterLayout === item.id ? 'pill-active' : ''}}" data-id="{{item.id}}" bindtap="onPickClassicLayout" role="button">{{item.name}}</view>
-      </view>
-    </view>
-    <view class="control-row control-row-top">
-      <text class="control-label control-label-top">配色</text>
-      <view class="palette-list">
-        <view wx:for="{{receiptPalettes}}" wx:key="id" class="palette-btn {{receiptPalette === item.id ? 'palette-active' : ''}}" data-id="{{item.id}}" bindtap="onPickPalette" role="button">
-          <view class="palette-swatch" style="background: {{item.swatch}};" />
-          <text class="palette-name">{{item.name}}</text>
-        </view>
-      </view>
-    </view>
-    <view wx:if="{{rangeStyle === 'statement'}}" class="qr-toggle-row compact-toggle" bindtap="onToggleInk" role="switch" aria-checked="{{receiptInk}}">
-      <text class="qr-toggle-label">油墨铅印字效果</text>
-      <view class="qr-pill {{receiptInk ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
-    </view>
-    <view class="control-row">
-      <text class="control-label">标题</text>
-      <view class="title-input-wrap">
-        <input
-          class="title-input"
-          value="{{customTitle}}"
-          maxlength="20"
-          confirm-type="done"
-          placeholder="默认：{{vocab.listPosterTitle}}"
-          placeholder-class="title-placeholder"
-          bindinput="onCustomTitleInput"
-          bindconfirm="onApplyCustomTitle"
-          bindblur="onApplyCustomTitle"
-        />
-        <view wx:if="{{customTitle}}" class="title-clear" bindtap="onClearCustomTitle" role="button">重置</view>
-      </view>
-    </view>
-    <view class="control-row">
-      <text class="control-label">显示</text>
-      <view class="display-switches">
-        <view class="display-item" role="switch" aria-label="显示{{vocab.mediaType === 'book' ? '书名' : '片名'}}" aria-checked="{{showTitle}}" data-key="showTitle" bindtap="onDisplayTap">
-          <view class="qr-pill {{showTitle ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
-          <text class="display-name">{{vocab.mediaType === 'book' ? '书名' : '片名'}}</text>
-        </view>
-        <view wx:if="{{rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="display-item" role="switch" aria-label="显示评分" aria-checked="{{showRating}}" data-key="showRating" bindtap="onDisplayTap">
-          <view class="qr-pill {{showRating ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
-          <text class="display-name">评分</text>
-        </view>
-        <view class="display-item" role="switch" aria-label="去除底部水印" aria-checked="{{hideWatermark}}" data-key="hideWatermark" bindtap="onDisplayTap">
-          <view class="qr-pill {{hideWatermark ? 'qr-pill-on' : ''}}"><view class="qr-knob" /></view>
-          <text class="display-name">去水印</text>
-          <text wx:if="{{!isVip}}" class="pro-tag">PRO</text>
-        </view>
+      <view wx:elif="{{drawing}}" class="poster-placeholder"><view class="spinner"></view>正在生成海报</view>
+      <view wx:elif="{{posterError}}" class="poster-placeholder">
+        <text>{{posterError}}</text>
+        <button class="secondary-button" bindtap="onRetryPoster">重新生成</button>
       </view>
     </view>
   </view>
-
   <view wx:if="{{poster === 'records' && recordPageCount > 1}}" class="pager-bar {{drawing || saving ? 'controls-busy' : ''}}">
     <view class="pager-btn {{recordPageIndex <= 0 ? 'pager-disabled' : ''}}" bindtap="onPrevRecordPage" role="button">‹ 上一页</view>
     <view class="pager-meta">
@@ -100,31 +38,85 @@
     <view class="pager-btn {{recordPageIndex >= recordPageCount - 1 ? 'pager-disabled' : ''}}" bindtap="onNextRecordPage" role="button">下一页 ›</view>
   </view>
 
-  <view class="poster-stage">
-    <image wx:if="{{posterPath}}" class="poster-image" src="{{posterPath}}" mode="widthFix" aria-label="年度海报预览" />
-    <view wx:elif="{{drawing}}" class="poster-placeholder">
-      <text class="mono-label">PRINTING EDITION…</text>
-      <text class="poster-status">正在精排高清海报并补全封面，请稍候…</text>
+  <view wx:if="{{poster !== 'records'}}" class="control-row control-row-top {{drawing || saving ? 'controls-busy' : ''}}" aria-label="封面配色">
+    <text class="control-label control-label-top">配色</text>
+    <view class="palette-list">
+      <view wx:for="{{overviewPalettes}}" wx:key="id" class="palette-btn {{overviewPalette === item.id ? 'palette-active' : ''}}" data-id="{{item.id}}" bindtap="onPickOverviewPalette" role="button" aria-pressed="{{overviewPalette === item.id}}">
+        <view class="palette-swatch" style="background: {{item.swatch}}; color: {{item.ink}};">
+          {{item.name}}
+          <text wx:if="{{item.pro && !isVip}}" class="issue-pro">PRO</text>
+        </view>
+      </view>
     </view>
-    <view wx:elif="{{posterError}}" class="poster-placeholder">
-      <text class="poster-status">{{posterError}}</text>
-      <button class="secondary-button" bindtap="onRetryPoster">重新生成</button>
+  </view>
+
+  <view wx:if="{{poster === 'records'}}" class="records-controls {{drawing || saving ? 'controls-busy' : ''}}">
+    <view wx:if="{{rangeStyle === 'classic'}}" class="control-row">
+      <text class="control-label">排法</text>
+      <view class="control-pills">
+        <view wx:for="{{classicLayouts}}" wx:key="id" class="pill-btn {{posterLayout === item.id ? 'pill-active' : ''}}" data-id="{{item.id}}" bindtap="onPickClassicLayout" role="button">{{item.name}}</view>
+      </view>
+    </view>
+    <view class="control-row control-row-top">
+      <text class="control-label control-label-top">配色</text>
+      <view class="palette-list">
+        <view wx:for="{{receiptPalettes}}" wx:key="id" class="palette-btn {{receiptPalette === item.id ? 'palette-active' : ''}}" data-id="{{item.id}}" bindtap="onPickPalette" role="button" aria-pressed="{{receiptPalette === item.id}}">
+          <view class="palette-swatch" style="background: {{item.swatch}}; color: {{item.ink}};">{{item.name}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{poster === 'records'}}" class="settings {{drawing || saving ? 'controls-busy' : ''}}">
+    <view class="title-row">
+      <text class="control-label">标题</text>
+      <view class="title-input-wrap">
+        <input class="title-input" aria-label="海报标题" value="{{customTitle}}" maxlength="20" confirm-type="done"
+          placeholder="{{defaultTitle}}" placeholder-class="title-placeholder"
+          bindinput="onCustomTitleInput" bindconfirm="onApplyCustomTitle" bindblur="onApplyCustomTitle" />
+        <view wx:if="{{customTitle}}" class="title-clear" bindtap="onClearCustomTitle" role="button" aria-label="恢复默认标题">重置</view>
+      </view>
+    </view>
+    <view class="display-switches">
+      <view class="display-item" role="switch" aria-label="显示{{vocab.mediaType === 'book' ? '书名' : '片名'}}" aria-checked="{{showTitle}}" data-key="showTitle" bindtap="onDisplayTap">
+        <text>{{vocab.mediaType === 'book' ? '书名' : '片名'}}</text>
+        <view class="setting-track {{showTitle ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
+      </view>
+      <view wx:if="{{rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="display-item" role="switch" aria-label="显示评分" aria-checked="{{showRating}}" data-key="showRating" bindtap="onDisplayTap">
+        <text>评分</text>
+        <view class="setting-track {{showRating ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
+      </view>
+      <view wx:if="{{rangeStyle === 'statement'}}" class="display-item" bindtap="onToggleInk" role="switch" aria-label="油墨铅印字效果" aria-checked="{{receiptInk}}">
+        <text>油墨</text>
+        <view class="setting-track {{receiptInk ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="poster-tools">
+    <view class="tool-link display-item watermark-tool {{drawing || saving ? 'controls-busy' : ''}}" role="switch" aria-label="去除底部水印" aria-checked="{{hideWatermark}}" data-key="hideWatermark" bindtap="onDisplayTap">
+      <text>去水印</text>
+      <text wx:if="{{!isVip}}" class="pro-tag">PRO</text>
+      <view class="setting-track {{hideWatermark ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
+    </view>
+    <view class="tool-link" bindtap="onViewData" role="button" hover-class="tool-pressed">
+      <view class="tool-icon stats-icon" aria-hidden="true" />年度数据
+    </view>
+    <view class="tool-link" bindtap="onUpdateSource" role="button" hover-class="tool-pressed" aria-label="{{source === 'weread' ? '重新同步微信读书' : source === 'daily_read' || source === 'daily_movie' ? '刷新最新记录' : '更换或重新导入豆瓣主页'}}">
+      <view class="tool-icon refresh-icon" aria-hidden="true" />{{source === 'weread' ? '重新同步' : source === 'daily_read' || source === 'daily_movie' ? '刷新记录' : '重新导入'}}
     </view>
   </view>
 
   <view class="studio-actions">
-    <view wx:if="{{poster !== 'records' && posterPath && !(usingProFeature && !isVip)}}" class="action-split">
-      <button class="secondary-button split-btn" bindtap="onSavePoster" disabled="{{saving || savingAll || drawing}}" loading="{{saving}}">{{saving ? '保存中…' : '保存当前'}}</button>
-      <button class="primary-button split-btn split-btn-wide" bindtap="onSaveAllCards" disabled="{{saving || savingAll || drawing}}" loading="{{savingAll}}">{{savingAll ? (savingAllText || '保存中…') : '一键保存 4 张分卡'}}</button>
+    <view class="action-row">
+      <button class="share-btn" open-type="share" disabled="{{!posterPath || drawing || saving}}" aria-label="分享给好友"><view class="tool-icon share-icon" aria-hidden="true" />分享</button>
+      <button class="primary-button" bindtap="onSavePoster" disabled="{{!posterPath || drawing || saving}}" loading="{{saving}}"><view wx:if="{{!saving && !(usingProFeature && !isVip)}}" class="tool-icon download-icon" aria-hidden="true" />{{saving ? '保存中…' : usingProFeature && !isVip ? '开通 Pro 保存此款海报' : poster !== 'records' ? '保存年度封面' : '保存高清图到相册'}}</button>
     </view>
-    <button wx:elif="{{posterPath}}" class="primary-button" bindtap="onSavePoster" disabled="{{saving || savingAll}}" loading="{{saving}}">{{usingProFeature && !isVip ? '开通 Pro 保存此款海报' : '保存高清海报到相册'}}</button>
     <view wx:if="{{posterPath && usingProFeature && !isVip}}" class="pro-hint-row">
-      <text class="save-note">当前含 Pro 专享「{{proFeatureLabel}}」</text>
-      <text class="reset-link" bindtap="onResetFreeStyle">切回基础样式</text>
+      <text class="save-note">Pro 专享 · {{proFeatureLabel}}</text>
+      <text class="reset-link" bindtap="onResetFreeStyle">恢复免费样式</text>
     </view>
-    <text wx:elif="{{posterPath && needRewardedAd && !isVip}}" class="save-note save-note-link" bindtap="onOpenVip">需观看广告后保存 · 开通 Pro 免广告并享全部限定配色 ›</text>
-    <button class="secondary-button share-btn" open-type="share">分享给好友</button>
+    <text wx:elif="{{posterPath && needRewardedAd && !isVip}}" class="save-note save-note-link" bindtap="onOpenVip">看完广告即可保存  ·  Pro 免广告 ›</text>
+    <text wx:elif="{{posterPath && poster !== 'records'}}" class="save-note">保存高清图，可发朋友圈或小红书</text>
   </view>
-
-  <canvas type="2d" id="review-poster" class="review-canvas" />
 </view>

@@ -64,7 +64,7 @@ function layout(model) {
   const lines = rows.length + (more > 0 ? 1 : 0);
   const fixed = HEAD_H + DASH_H + TH_H + DASH_H + DASH_H + TOTAL_H + DASH_H + CODE_GAP + CODE_H + PAD_BOTTOM;
   const room = MIN_H - MARGIN - MARGIN - fixed - monthBreaks * monthH;
-  const rowH = Math.max(rowMin, Math.min(ROW_MAX, Math.floor(room / Math.max(1, lines))));
+  const rowH = Math.max(rowMin, Math.min(model.annual ? 62 : ROW_MAX, Math.floor(room / Math.max(1, lines))));
   const contentH = fixed + lines * rowH + monthBreaks * monthH;
   const height = Math.max(MIN_H, MARGIN + contentH + MARGIN);
   return {
@@ -79,7 +79,7 @@ function measure(model) {
 }
 
 function dashAt(ctx, y, P) {
-  kit.dashed(ctx, X0, y + DASH_H / 2, X1, y + DASH_H / 2, 1.5, P.faint, 4, 5);
+  kit.dashed(ctx, X0, y + DASH_H / 2, X1, y + DASH_H / 2, P.annual ? 1 : 1.5, P.faint, 4, 5);
   return y + DASH_H;
 }
 
@@ -96,7 +96,8 @@ function drawTableHead(ctx, y, P, V, model) {
 
 function drawRows(ctx, rule, L, y, P, fontsReady, V, model) {
   const titleX = X0 + COL_TITLE;
-  const starX = X1 - STARS_W;
+  const star = P.annual ? 16 : STAR;
+  const starX = X1 - (P.annual ? 5 * star + 4 * STAR_GAP : STARS_W);
   const titleMax = (model.hideScore ? X1 : starX - 36) - titleX;
   let prevM = -1;
   L.rows.forEach((f, i) => {
@@ -128,13 +129,21 @@ function drawRows(ctx, rule, L, y, P, fontsReady, V, model) {
     text.drawTabular(ctx, f.md, X0 + COL_DATE, mid);
     ctx.fillStyle = P.ink;
     ctx.font = P.f(500 + P.fw, 26);
-    const title = model.hideTitle ? '' : text.ellipsis(f.title || V.untitled, titleMax, s => ctx.measureText(s).width);
-    if (title) ctx.fillText(title, titleX, mid);
-    const end = titleX + ctx.measureText(title).width + 14;
+    let titleWidth = 0;
+    if (!model.hideTitle) {
+      if (P.annual) {
+        titleWidth = P.drawCaption(ctx, f.title || V.untitled, titleX, mid, titleMax, L.rowH - 3, 25, 'left');
+      } else {
+        const title = text.ellipsis(f.title || V.untitled, titleMax, s => ctx.measureText(s).width);
+        ctx.fillText(title, titleX, mid);
+        titleWidth = ctx.measureText(title).width;
+      }
+    }
+    const end = titleX + titleWidth + 14;
     const showStars = !model.hideScore && f.rating > 0;
     const stop = showStars ? starX - 14 : X1;
-    if (end < stop) kit.dashed(rule, end, mid + 2, stop, mid + 2, 1.5, P.faint, 1.5, 6);
-    if (showStars) kit.stars(ctx, starX, mid - STAR / 2, f.rating, STAR, STAR_GAP, P.accent, P.faint);
+    if (end < stop) kit.dashed(rule, end, mid + 2, stop, mid + 2, P.annual ? 1 : 1.5, P.faint, 1.5, P.annual ? 9 : 6);
+    if (showStars) kit.stars(ctx, starX, mid - star / 2, f.rating, star, STAR_GAP, P.star || P.accent, P.faint);
     y += L.rowH;
   });
   if (L.more > 0) {
@@ -211,7 +220,8 @@ function draw(ctx, model, covers, env) {
   drawCode(pen, model, y, P, fontsReady);
   // 署名：条码下面
   pen.textBaseline = 'alphabetic';
-  if (!model.hideWatermark) kit.watermark(pen, W / 2, y + 136, 1, e.inked ? P.soft : P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
+  if (!model.hideWatermark && P.annual) P.sign(pen, W / 2, y + 145, 1, e.inked ? P.soft : P.wm);
+  else if (!model.hideWatermark) kit.watermark(pen, W / 2, y + 136, 1, e.inked ? P.soft : P.wm, P.accent, (w, size) => P.f(w + P.fw, size));
   if (layer) {
     // 大字晕得开，小字只能轻压，不然笔画糊成一团；浅字压在深底上显粗，阈值抬一点；抬过 0.25 细横线（片名「一一」）就断了
     const small = { radius: 1, strength: 0.16, threshold: P.deep ? 0.24 : 0.2 };

@@ -48,6 +48,7 @@ module.exports = function createFixture(kind, options = {}) {
     },
     './hubFlags': { recordsOpen: !options.recordsLocked },
     './hubIcons': require('../utils/hubIcons'),
+    './annualEntry': require('../utils/annualEntry'),
     './wishLike': loadWishLike(),
     './hubModel': model, './hubStore': store, './themeCatalog': catalog, './hubStats': require('../utils/hubStats'),
     './track': { track: (name, data) => tracked.push({ name, data }) }, './adConfig': adConfig,
