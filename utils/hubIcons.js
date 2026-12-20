@@ -34,7 +34,9 @@ const ICONS = {
   // 探照灯猜片：灯口、收窄的灯身和三束光，沿用填词图标的单色实心圆角。
   spotlight: `<g transform='rotate(40 12 12)'><path d='M12 1.3v2.8M5.9 2.8l1.5 2.3M18.1 2.8l-1.5 2.3'/><g fill='{c}' stroke='none'><rect x='6' y='6.9' width='12' height='3.2' rx='1.2'/><path d='M6.8 11.2h10.4l-2.1 3.4v5.9a2 2 0 0 1-2 2h-2.2a2 2 0 0 1-2-2v-5.9z'/></g></g>`,
   // 每日选片：转盘 —— 圆盘四条直径分八格，圆心一个实心小轴，顶上一个实心指针
-  wheel: `<circle cx='12' cy='13.2' r='8.3'/><path d='M12 4.9v16.6M3.7 13.2h16.6M6.1 7.3l11.8 11.8M17.9 7.3L6.1 19.1'/><circle cx='12' cy='13.2' r='2.1' fill='{c}'/><path d='M9.8 1.6h4.4L12 4.6z' fill='{c}'/>`
+  wheel: `<circle cx='12' cy='13.2' r='8.3'/><path d='M12 4.9v16.6M3.7 13.2h16.6M6.1 7.3l11.8 11.8M17.9 7.3L6.1 19.1'/><circle cx='12' cy='13.2' r='2.1' fill='{c}'/><path d='M9.8 1.6h4.4L12 4.6z' fill='{c}'/>`,
+  // 电子游戏榜单：游戏手柄线条图标
+  gamepad: `<path d='M6.5 7.5h11a4 4 0 0 1 3.9 4.8l-.8 3.8a2.6 2.6 0 0 1-4.4 1.3l-1.9-1.9H9.7l-1.9 1.9a2.6 2.6 0 0 1-4.4-1.3l-.8-3.8a4 4 0 0 1 3.9-4.8z'/><path d='M8 10.5v3M6.5 12h3'/><circle cx='15.5' cy='11' r='.8' fill='{c}' stroke='none'/><circle cx='17.5' cy='12.8' r='.8' fill='{c}' stroke='none'/>`
 };
 
 // 本地目录里的主题按 id 指定；没列到的（含云端注册表新主题）按分类兜底
@@ -52,7 +54,7 @@ const ICON_BY_ID = {
   daily_movie: 'clapper', daily_read: 'reading', daily_sport: 'dumbbell', daily_water: 'droplet', daily_steps: 'footprints', daily_sleep: 'moon',
   movie_search_all_platforms: 'search', child_growth: 'ruler', guess_cross: 'crossword', guess_poster: 'spotlight', daily_pick: 'wheel'
 };
-const ICON_BY_CATEGORY = { movie: 'film', oscar: 'trophy', tv: 'tv', anime: 'sparkle', reading: 'book', travel: 'pin', parenting: 'ruler', daily: 'sparkle', game: 'film' };
+const ICON_BY_CATEGORY = { movie: 'film', oscar: 'trophy', tv: 'tv', anime: 'sparkle', reading: 'book', travel: 'pin', videogame: 'gamepad', parenting: 'ruler', daily: 'sparkle', game: 'film' };
 
 function keyFor(theme) {
   if (!theme) return 'film';

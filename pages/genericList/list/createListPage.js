@@ -53,6 +53,18 @@ module.exports = (immersive = false) => ({
         tempNickname: '',
         theme: '',
         cfg: {},
+        vocab: {
+            watched: '已看',
+            wish: '想看',
+            unwatched: '未看',
+            none: '没看过',
+            noun: '电影',
+            unit: '部',
+            posterBtn: '生成观影海报',
+            posterWallDesc: '已看电影封面拼成海报墙',
+            textCardDesc: '全部电影标记状态一览',
+            shareSuffix: '标记你的观影清单'
+        },
         listId: '',        // 自建影单 id（cfg.custom 时才有）
         listMaxItems: MAX_ITEMS,
         annualList: immersive,
@@ -101,11 +113,25 @@ module.exports = (immersive = false) => ({
         if (cfg.custom && options && options.title) cfg.title = decodeURIComponent(options.title);
         if (annualList) cfg.slogan = '';
         const menu = (immersive && wx.getMenuButtonBoundingClientRect()) || {};
+        const isGame = cfg.category === 'videogame' || cfg.vocab === 'game';
+        const vocab = isGame ? {
+            watched: '已玩',
+            wish: '想玩',
+            unwatched: '未玩',
+            none: '没玩过',
+            noun: '游戏',
+            unit: '款',
+            posterBtn: '生成游戏海报',
+            posterWallDesc: '已玩游戏封面拼成海报墙',
+            textCardDesc: '全部游戏标记状态一览',
+            shareSuffix: '标记你的游戏清单'
+        } : this.data.vocab;
         this.setData({
             headerPadTop: immersive ? menu.top || wx.getWindowInfo().statusBarHeight + 6 : 0,
             menuBtnHeight: immersive ? menu.height || 32 : 0,
             theme,
             cfg,
+            vocab,
             listId,
             annualList,
             annualTitle: annualList ? annualHeading(cfg.title) : {},
@@ -414,9 +440,10 @@ module.exports = (immersive = false) => ({
                 // 想让老主题也有，逐个跑 { theme, backfillRatings: true, autoContinue: true } 即可。
                 // IMDb 榜的评分人数字段叫 voteCount
                 const votes = formatVotes(m.ratingCount || m.voteCount);
-                // 评分后追加的小胶囊（年份 / 全球票房），按 cfg.extraChips 顺序，取不到值的不渲染
+                // 评分后追加的小胶囊（年份 / 上映日期 / 票房），按 cfg.extraChips 顺序，取不到值的不渲染
                 const chips = (cfg.extraChips || []).map(kind => {
                     if (kind === 'year') return !this.data.annualList && m.year ? { type: 'year', text: String(m.year) } : null;
+                    if (kind === 'releaseDate') return m.releaseDate ? { type: 'releaseDate', text: String(m.releaseDate) } : null;
                     if (kind === 'boxOffice') {
                         const text = m.boxOfficeText || formatBoxOffice(m.boxOffice);
                         return text ? { type: 'boxOffice', text } : null;
@@ -733,7 +760,8 @@ module.exports = (immersive = false) => ({
         // 设为 / 切换到 targetStatus
         const now = new Date().toISOString();
         this.applySingleMarkLocally(movieId, targetStatus, now, existingRecordId);
-        this.showCustomToast(targetStatus === 'watched' ? '✓ 已标记为已看' : '✓ 已标记为想看');
+        const v = this.data.vocab;
+        this.showCustomToast(targetStatus === 'watched' ? `✓ 已标记为${v.watched}` : `✓ 已标记为${v.wish}`);
 
         // 改已有标记走云函数：这条可能是云函数写的，小程序端改不动（见 utils/markSync.js）
         const persist = existingRecordId
@@ -827,28 +855,29 @@ module.exports = (immersive = false) => ({
 
     onBatchWatch() {
         if (this.data.selectedMovieIds.length === 0) {
-            wx.showToast({ title: '请选择电影', icon: 'none' }); return;
+            wx.showToast({ title: `请选择${this.data.vocab.noun}`, icon: 'none' }); return;
         }
         this.batchUpdateMarks(this.data.selectedMovieIds, 'watched');
     },
 
     onBatchWish() {
         if (this.data.selectedMovieIds.length === 0) {
-            wx.showToast({ title: '请选择电影', icon: 'none' }); return;
+            wx.showToast({ title: `请选择${this.data.vocab.noun}`, icon: 'none' }); return;
         }
         this.batchUpdateMarks(this.data.selectedMovieIds, 'wish');
     },
 
     onBatchUnwatch() {
         if (this.data.selectedMovieIds.length === 0) {
-            wx.showToast({ title: '请选择电影', icon: 'none' }); return;
+            wx.showToast({ title: `请选择${this.data.vocab.noun}`, icon: 'none' }); return;
         }
         // 批量取消会经 movie_alias 扩散到其他榜单里的同一部影片——误点一次的代价从「毁掉当前榜单」
         // 变成「毁掉全部榜单」，而且没有撤销。批量标记是加法不用拦，取消必须二次确认。
         const ids = this.data.selectedMovieIds;
+        const v = this.data.vocab;
         wx.showModal({
             title: '确认取消标记',
-            content: '将取消 ' + ids.length + ' 部影片的标记，其他榜单中的同一部影片也会一并取消，且无法撤销。',
+            content: `将取消 ${ids.length} ${v.unit}${v.noun}的标记，其他榜单中的同一项也会一并取消，且无法撤销。`,
             confirmText: '确认取消',
             confirmColor: '#E64340',
             success: (res) => { if (res.confirm) this.batchUpdateMarks(ids, 'unwatched'); }
@@ -931,7 +960,7 @@ module.exports = (immersive = false) => ({
         trackShare(this.data.theme, 'appmsg', this.route);
         if (this.data.cfg.custom && !this.data.isPublic) return { title: '标记吧', path: '/pages/category/category' };
         return {
-            title: `${this.data.cfg.title} - 标记你的观影清单`,
+            title: `${this.data.cfg.title} - ${this.data.vocab.shareSuffix}`,
             path: `/pages/genericList/${this.data.annualList ? 'annual/annual' : 'list/list'}?${this.shareQuery()}`
         };
     },
@@ -939,7 +968,7 @@ module.exports = (immersive = false) => ({
     onShareTimeline() {
         trackShare(this.data.theme, 'timeline', this.route);
         if (this.data.cfg.custom && !this.data.isPublic) return { title: '标记吧', query: '' };
-        return { title: `${this.data.cfg.title} - 标记你的观影清单`, query: this.shareQuery() };
+        return { title: `${this.data.cfg.title} - ${this.data.vocab.shareSuffix}`, query: this.shareQuery() };
     },
 
     // ========== 广告 ==========

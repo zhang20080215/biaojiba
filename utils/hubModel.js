@@ -1,6 +1,6 @@
 // Pure selection logic shared by the four root pages and regression tests.
 const hubIcons = require('./hubIcons');
-const LABELS = { movie: '电影', tv: '剧集', anime: '动漫', reading: '读书', travel: '旅行', daily: '每日记录', parenting: '育儿' };
+const LABELS = { movie: '电影', tv: '剧集', anime: '动漫', reading: '读书', travel: '旅行', videogame: '游戏', daily: '每日记录', parenting: '育儿' };
 const ROUTES = { douban_movies: 'douban', travel_provinces: 'province', travel_cities: 'city', daily_movie: 'daily:movie', daily_read: 'daily:read', daily_sport: 'daily:sport', daily_water: 'daily:water', daily_steps: 'daily:steps', daily_sleep: 'daily:sleep' };
 const normalize = s => String(s || '').toLowerCase().replace(/\s+/g, '');
 function routeKey(t) {
@@ -68,7 +68,7 @@ function filter(themes, category, query, sort, keywords) {
 }
 function withProgress(t, row) {
   if (!row) return { ...t, progressText: '最近浏览 · 继续探索', progressPercent: 0 };
-  const verb = t.domain === 'reading' ? '已读' : t.domain === 'travel' ? '去过' : '已看';
+  const verb = t.domain === 'reading' ? '已读' : t.domain === 'travel' ? '去过' : t.domain === 'videogame' ? '已玩' : '已看';
   return { ...t, progressText: `${verb} ${row.done} / ${row.total}${row.wish ? ' · 待完成 ' + row.wish : ''}`,
     progressPercent: row.total ? Math.min(100, Math.round(row.done / row.total * 100)) : 0 };
 }

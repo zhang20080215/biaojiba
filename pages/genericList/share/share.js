@@ -108,6 +108,7 @@ Page({
             wx.setNavigationBarTitle({ title: '海报预览' });
             const windowInfo = wx.getWindowInfo();
             const menuBtn = wx.getMenuButtonBoundingClientRect();
+            const isGame = cfg.category === 'videogame' || cfg.vocab === 'game';
             this.setData({
                 shareType: listId && options.type === 'annual' ? 'annual' : options.type === 'poster' ? 'poster' : 'text',
                 statusBarHeight: windowInfo.statusBarHeight || 20,
@@ -115,7 +116,14 @@ Page({
                 menuBtnHeight: menuBtn.height,
                 theme,
                 cfg,
-                'uiText.cardTitle': `${cfg.title}观影海报`
+                'uiText.cardTitle': isGame ? `${cfg.title}游戏海报` : `${cfg.title}观影海报`,
+                ...(isGame ? {
+                    'uiText.watched': '已玩',
+                    'uiText.wish': '想玩',
+                    'uiText.unwatched': '未玩',
+                    'uiText.emptyPoster': '暂无已玩游戏',
+                    'uiText.emptyMovie': '暂无游戏数据'
+                } : {})
             });
             if (this.data.shareType === 'annual') {
                 // 年度海报不绘制头像，读取本机身份即可。

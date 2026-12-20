@@ -41,9 +41,9 @@
   <view class="sticky-top-group">
     <view class="tabs-bar" wx:if="{{!localList}}">
       <view class="tab {{activeTab === 0 ? 'active' : ''}}" data-idx="0" bindtap="onTabChange">全部({{allCount}})</view>
-      <view class="tab {{activeTab === 1 ? 'active' : ''}}" data-idx="1" bindtap="onTabChange">已看({{watchedCount}})</view>
-      <view class="tab {{activeTab === 2 ? 'active' : ''}}" data-idx="2" bindtap="onTabChange">想看({{wishCount}})</view>
-      <view class="tab {{activeTab === 3 ? 'active' : ''}}" data-idx="3" bindtap="onTabChange">未看({{unwatchedCount}})</view>
+      <view class="tab {{activeTab === 1 ? 'active' : ''}}" data-idx="1" bindtap="onTabChange">{{vocab.watched}}({{watchedCount}})</view>
+      <view class="tab {{activeTab === 2 ? 'active' : ''}}" data-idx="2" bindtap="onTabChange">{{vocab.wish}}({{wishCount}})</view>
+      <view class="tab {{activeTab === 3 ? 'active' : ''}}" data-idx="3" bindtap="onTabChange">{{vocab.unwatched}}({{unwatchedCount}})</view>
     </view>
 
     <!-- 操作区域（吸顶） -->
@@ -54,9 +54,9 @@
             <view class="icon-btn batch-icon" bindtap="onStartBatchEdit">批量标记</view>
           </block>
           <block wx:elif="{{isBatchEditing}}">
-            <view class="icon-btn action-watched" bindtap="onBatchWatch">批量已看</view>
-            <view class="icon-btn action-wish" bindtap="onBatchWish">批量想看</view>
-            <view class="icon-btn action-unwatched" bindtap="onBatchUnwatch">批量未看</view>
+            <view class="icon-btn action-watched" bindtap="onBatchWatch">批量{{vocab.watched}}</view>
+            <view class="icon-btn action-wish" bindtap="onBatchWish">批量{{vocab.wish}}</view>
+            <view class="icon-btn action-unwatched" bindtap="onBatchUnwatch">批量{{vocab.unwatched}}</view>
             <view class="icon-btn action-cancel" bindtap="onCancelBatchEdit">取消</view>
           </block>
         </view>
@@ -64,11 +64,11 @@
         <view class="action-right {{localList ? 'local-actions' : ''}}" wx:if="{{cfg.custom && !isBatchEditing}}">
           <view class="icon-btn batch-icon" bindtap="onEditList" wx:if="{{isOwner}}"><view wx:if="{{annualList}}" class="annual-pen"></view>编辑影单</view>
           <view class="generate-card-wrapper" bindtap="onShareTap" wx:if="{{allCount > 0}}">
-            <view class="generate-card-btn"><view wx:if="{{annualList}}" class="annual-print"></view>{{annualList ? '生成海报' : '生成观影海报'}}</view>
+            <view class="generate-card-btn"><view wx:if="{{annualList}}" class="annual-print"></view>{{annualList ? '生成海报' : vocab.posterBtn}}</view>
           </view>
         </view>
         <view class="generate-card-wrapper" bindtap="onShareTap" wx:elif="{{!isBatchEditing}}">
-          <view class="generate-card-btn">生成观影海报</view>
+          <view class="generate-card-btn">{{vocab.posterBtn}}</view>
         </view>
       </view>
     </view>
@@ -117,14 +117,14 @@
               <text wx:for="{{item.chips}}" wx:for-item="chip" wx:key="type" class="movie-meta-chip {{chip.type}}">{{chip.text}}</text>
               <view class="movie-action" wx:if="{{!isBatchEditing && !localList}}">
                 <block wx:if="{{markStatusMap[item._id] === 'watched'}}">
-                  <view class="mark-tag watched" data-id="{{item._id}}" catchtap="onOpenMarkSheet">{{markDateMap[item._id]}}已看 ▾</view>
+                  <view class="mark-tag watched" data-id="{{item._id}}" catchtap="onOpenMarkSheet">{{markDateMap[item._id]}}{{vocab.watched}} ▾</view>
                 </block>
                 <block wx:elif="{{markStatusMap[item._id] === 'wish'}}">
-                  <view class="mark-tag wish" data-id="{{item._id}}" catchtap="onOpenMarkSheet">{{markDateMap[item._id]}}想看 ▾</view>
+                  <view class="mark-tag wish" data-id="{{item._id}}" catchtap="onOpenMarkSheet">{{markDateMap[item._id]}}{{vocab.wish}} ▾</view>
                 </block>
                 <block wx:else>
-                  <view class="mark-btn mark-btn-wish" data-id="{{item._id}}" data-type="wish" catchtap="onMarkTap">想看</view>
-                  <view class="mark-btn" data-id="{{item._id}}" data-type="watched" catchtap="onMarkTap">已看</view>
+                  <view class="mark-btn mark-btn-wish" data-id="{{item._id}}" data-type="wish" catchtap="onMarkTap">{{vocab.wish}}</view>
+                  <view class="mark-btn" data-id="{{item._id}}" data-type="watched" catchtap="onMarkTap">{{vocab.watched}}</view>
                 </block>
               </view>
             </view>
@@ -158,15 +158,15 @@
   <view class="mark-sheet {{markSheetVisible ? 'show' : ''}}">
     <view class="mark-sheet-title">修改标记</view>
     <view class="mark-sheet-opt {{markSheetStatus === 'watched' ? 'active' : ''}}" data-status="watched" catchtap="onMarkSheetPick">
-      <text class="mark-sheet-opt-text">已看</text>
+      <text class="mark-sheet-opt-text">{{vocab.watched}}</text>
       <text wx:if="{{markSheetStatus === 'watched'}}" class="mark-sheet-check">✓</text>
     </view>
     <view class="mark-sheet-opt {{markSheetStatus === 'wish' ? 'active' : ''}}" data-status="wish" catchtap="onMarkSheetPick">
-      <text class="mark-sheet-opt-text">想看</text>
+      <text class="mark-sheet-opt-text">{{vocab.wish}}</text>
       <text wx:if="{{markSheetStatus === 'wish'}}" class="mark-sheet-check">✓</text>
     </view>
     <view class="mark-sheet-opt {{!markSheetStatus ? 'active' : ''}}" data-status="" catchtap="onMarkSheetPick">
-      <text class="mark-sheet-opt-text">没看过</text>
+      <text class="mark-sheet-opt-text">{{vocab.none}}</text>
       <text wx:if="{{!markSheetStatus}}" class="mark-sheet-check">✓</text>
     </view>
     <view class="mark-sheet-cancel" catchtap="onCloseMarkSheet">取消</view>
@@ -187,7 +187,7 @@
           </view>
           <view class="share-option-info">
             <text class="share-option-name">海报墙</text>
-            <text class="share-option-desc">已看电影封面拼成海报墙</text>
+            <text class="share-option-desc">{{vocab.posterWallDesc}}</text>
           </view>
           <text class="share-option-arrow">›</text>
         </view>
@@ -197,7 +197,7 @@
           </view>
           <view class="share-option-info">
             <text class="share-option-name">文字卡片</text>
-            <text class="share-option-desc">全部电影标记状态一览</text>
+            <text class="share-option-desc">{{vocab.textCardDesc}}</text>
           </view>
           <text class="share-option-arrow">›</text>
         </view>

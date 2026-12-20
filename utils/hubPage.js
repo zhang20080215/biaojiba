@@ -54,7 +54,7 @@ function recordsDemoRows(dynCovers, demo, now) {
   ];
 }
 
-var SEARCH_CATEGORY_LABELS = { movie: '电影', tv: '剧集', anime: '动漫', oscar: '奥斯卡', reading: '读书', travel: '旅行', parenting: '育儿' };
+var SEARCH_CATEGORY_LABELS = { movie: '电影', tv: '剧集', anime: '动漫', oscar: '奥斯卡', reading: '读书', travel: '旅行', videogame: '游戏', parenting: '育儿' };
 // 快捷词只展示主题词，不展示完整榜单名或搜索别名。
 var SEARCH_QUICK_WORDS = [
   '日剧', '韩剧', '美剧', '英剧', '华语', '外语',
@@ -114,7 +114,8 @@ var HOME_DOMAIN_SECTIONS = [
   { id: 'tv', title: '剧集', discoverCategory: 'tv' },
   { id: 'anime', title: '动漫', discoverCategory: 'anime' },
   { id: 'reading', title: '读书', discoverCategory: 'reading' },
-  { id: 'travel', title: '旅行', discoverCategory: 'travel' }
+  { id: 'travel', title: '旅行', discoverCategory: 'travel' },
+  { id: 'videogame', title: '游戏', discoverCategory: 'videogame' }
 ];
 
 // 每日主题横排块的图标/底色/文字色（按主题 id）—— 暖调协调配色
@@ -246,7 +247,7 @@ module.exports = function createHubPage(pageKind) {
     // 首页「每日选片」卡片（填词卡下面），见 pickCardView
     pickCard: { status: 'none', sub: '不知道看什么？从榜单里转一部', cta: '转一转' },
     popularityReady: false, statsState: 'loading', summaryState: 'loading', summaryRows: {},
-    categories: [{id:'all',label:'全部'},{id:'movie',label:'电影'},{id:'tv',label:'剧集'},{id:'anime',label:'动漫'},{id:'reading',label:'读书'},{id:'travel',label:'旅行'},{id:'tools',label:'工具'}],
+    categories: [{id:'all',label:'全部'},{id:'movie',label:'电影'},{id:'tv',label:'剧集'},{id:'anime',label:'动漫'},{id:'reading',label:'读书'},{id:'travel',label:'旅行'},{id:'videogame',label:'游戏'},{id:'tools',label:'工具'}],
     userInfo: null,
     openid: '',
     pendingOpenid: '',
