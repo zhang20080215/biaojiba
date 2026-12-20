@@ -123,7 +123,7 @@ function normalizeSportEntry(entry, date) {
     icon: meta.icon || '🏃',
     duration: Number(meta.duration) || 0,
     distance: Number(meta.distance) || 0,
-    distanceUnit: meta.distanceUnit || 'km',
+    distanceUnit: meta.distanceUnit || (meta.type === '游泳' ? 'm' : 'km'),
     sets: Number(meta.sets) || 0,
     reps: Number(meta.reps) || 0,
     weight: Number(meta.weight) || 0,

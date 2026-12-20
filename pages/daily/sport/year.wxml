@@ -27,6 +27,7 @@
     </view>
 
     <block wx:else>
+      <navigator class="year-poster" url="/pages/daily/sport/share?year={{year}}">生成我的年度海报  ›</navigator>
       <view class="month-grid">
         <view class="month-card" wx:for="{{monthCards}}" wx:key="month">
           <text wx:if="{{item.icon}}" class="month-icon">{{item.icon}}</text>

@@ -1,4 +1,4 @@
-<view class="page-root">
+<view class="page-root {{year ? 'annual-mode' : ''}}">
   <view class="top-toast {{toast.show ? 'is-show' : ''}}">
     <text class="top-toast-icon" wx:if="{{toast.icon === 'success'}}">✓</text>
     <text class="top-toast-text">{{toast.text}}</text>
@@ -9,34 +9,46 @@
       <view class="nav-btn nav-btn-left" bindtap="onBack" hover-class="nav-btn-active">
         <text class="nav-chev">‹</text>
       </view>
-      <text class="nav-title">分享运动卡片</text>
+      <text class="nav-title">{{year ? year + ' 运动海报' : '分享运动卡片'}}</text>
     </view>
   </view>
 
   <!-- canvas 是原生组件，无法用 opacity/overflow 隐藏（DevTools 下尤其明显），所以直接把它当作
-       屏幕上的预览图：backing store 1080×1440（导出分辨率），CSS 缩放到 previewW×previewH 显示。
+       屏幕上的预览图：导出宽 1080，项目多时年度海报自动加长，CSS 按比例缩放。
        放在 content 内（导航栏之下、底部操作栏之上），避免原生层盖住其它 UI。 -->
   <view class="content" style="padding-top: {{navOffset}}px;">
-    <view class="preview-wrap" style="width: {{previewW}}px; height: {{previewH}}px;">
+    <view wx:if="{{error || empty}}" class="share-state">
+      <text>{{error || (year + ' 年还没有运动记录')}}</text>
+      <button wx:if="{{error}}" class="save-btn" bindtap="onRetry">重新加载</button>
+      <button wx:else class="save-btn" bindtap="onBack">返回</button>
+    </view>
+    <view wx:if="{{year && !error && !empty}}" class="formats">
+      <view class="format {{format === 'cover' ? 'selected' : ''}}" role="button" aria-pressed="{{format === 'cover'}}" data-format="cover" bindtap="onPickFormat">封面</view>
+      <view class="format {{format === 'receipt' ? 'selected' : ''}}" role="button" aria-pressed="{{format === 'receipt'}}" data-format="receipt" bindtap="onPickFormat">小票</view>
+    </view>
+    <view wx:if="{{!error && !empty}}" class="preview-wrap" style="width: {{previewW}}px; height: {{previewH}}px;">
       <canvas type="2d" id="sportCard" class="poster-canvas" style="width: {{previewW}}px; height: {{previewH}}px;"></canvas>
     </view>
-    <text class="preview-tip">{{ready ? '点下方「保存到相册」即可保存这张运动卡片' : (loading ? '加载记录中…' : '生成卡片中…')}}</text>
+    <text wx:if="{{!empty && !error && (!year || !ready)}}" class="preview-tip">{{ready ? '点下方「保存到相册」即可保存这张运动卡片' : (loading ? '加载记录中…' : '生成卡片中…')}}</text>
 
     <!-- 主题色选择（本地记住上次选择） -->
-    <view class="theme-row" wx:if="{{!loading}}">
+    <view class="theme-row" wx:if="{{!loading && !empty && !error}}">
       <view wx:for="{{themes}}" wx:key="id"
             class="theme-dot {{themeId === item.id ? 'is-active' : ''}}"
             style="background: {{item.swatch}};"
-            bindtap="onPickTheme" data-id="{{item.id}}">
+            bindtap="onPickTheme" data-id="{{item.id}}" role="button" aria-label="{{item.name}}" aria-pressed="{{themeId === item.id}}">
         <text wx:if="{{themeId === item.id}}" class="theme-check">✓</text>
       </view>
     </view>
   </view>
 
-  <view class="action-bar">
-    <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating || !ready}}" loading="{{isGenerating}}">
-      {{isGenerating ? '保存中...' : '保存到相册'}}
-    </button>
+  <view wx:if="{{!error && !empty}}" class="action-bar">
+    <view class="share-actions">
+      <button wx:if="{{year}}" class="share-friend" open-type="share" disabled="{{isGenerating || !ready}}">分享</button>
+      <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating || !ready}}" loading="{{isGenerating}}">
+        {{isGenerating ? '保存中...' : '保存到相册'}}
+      </button>
+    </view>
     <text wx:if="{{needRewardedAd && ready}}" class="save-sub">需观看广告后保存</text>
     <!-- Pro 会员引导：常驻，不弹窗。样式在 app.wxss，可见性由 rewardedSaveGate 下发 -->
     <navigator class="vip-inline" wx:if="{{needRewardedAd && ready && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">

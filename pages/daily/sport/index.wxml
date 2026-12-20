@@ -14,7 +14,7 @@
   </view>
 
   <view class="content" style="padding-top: {{navOffset}}px;">
-    <!-- 顶部控制：月份切换（左） + 视图切换（右） -->
+    <!-- 年度海报沿用当前月份所在年份 -->
     <view class="top-controls">
       <view class="month-nav">
         <view class="month-arrow" bindtap="onPrevMonth" hover-class="tap-soft">‹</view>
@@ -25,6 +25,9 @@
         <view class="seg-item {{viewMode === 'calendar' ? 'active' : ''}}" data-view="calendar" bindtap="onViewTap">日历</view>
         <view class="seg-item {{viewMode === 'timeline' ? 'active' : ''}}" data-view="timeline" bindtap="onViewTap">时间轴</view>
       </view>
+      <navigator class="annual-entry" url="/pages/daily/sport/share?year={{year}}" hover-class="tap-soft" aria-label="生成{{year}}年运动海报">
+        <text>✦</text> 我的年度海报
+      </navigator>
     </view>
 
     <!-- ===== 时间轴 ===== -->

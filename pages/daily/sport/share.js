@@ -3,6 +3,8 @@ const rewardedSaveGate = require('../../../utils/rewardedSaveGate.js');
 const SportPosterDrawer = require('../../../utils/sportPosterDrawer.js');
 const { getNavMetrics, getWindowInfoCompat, todayStr, formatDateCN, flattenSports } = require('./common.js');
 
+const { buildSportYear, drawSportYear, sportHighlight, posterHeight } = require('./annualPoster');
+
 const CANVAS_W = 1080;
 const CANVAS_H = 1440;
 const WEEK_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -55,6 +57,10 @@ Page({
     navOffset: 68,
 
     date: '',
+    year: 0,
+    format: 'cover',
+    error: '',
+    empty: false,
     loading: true,
     ready: false,
     previewW: 300,
@@ -66,7 +72,7 @@ Page({
     themeId: SportPosterDrawer.DEFAULT_THEME
   },
 
-  dayData: null,
+  posterData: null,
   _ready: false,
   _rendered: false,
   _destroyed: false,
@@ -83,11 +89,20 @@ Page({
 
   onLoad(options) {
     const nav = getNavMetrics();
-    const date = (options && options.date) || todayStr();
-    // 预览显示尺寸：按屏宽自适应，保持 3:4，封顶 340px
+    const today = todayStr();
+    const date = (options && options.date) || today;
+    const thisYear = Number(today.slice(0, 4));
+    const requested = Number(options && options.year);
+    const year = options && options.year
+      ? (Number.isInteger(requested) && requested >= 1970 && requested <= thisYear ? requested : thisYear)
+      : 0;
+    // 年度预览预留版式、配色及操作栏空间，单日卡片保持原尺寸。
     const win = getWindowInfoCompat();
     const screenW = win.windowWidth || 375;
-    const previewW = Math.min(Math.round(screenW * 0.84), 340);
+    const safe = win.safeArea ? Math.max(0, win.screenHeight - win.safeArea.bottom) || 0 : 0;
+    const space = (win.windowHeight || 700) - nav.navOffset - safe - screenW * 440 / 750;
+    const previewW = year ? Math.floor(Math.min(screenW * .91, Math.max(218, space * .75), 460))
+      : Math.min(Math.round(screenW * 0.84), 340);
     const previewH = Math.round(previewW * CANVAS_H / CANVAS_W);
     // 上次选过的主题色（本地记住），无则用默认
     let themeId = SportPosterDrawer.DEFAULT_THEME;
@@ -102,12 +117,14 @@ Page({
       previewW,
       previewH,
       date,
+      year,
       themeId
     });
     wx.setNavigationBarColor({ frontColor: '#000000', backgroundColor: '#FAFBFF' });
-    wx.setNavigationBarTitle({ title: '分享运动卡片' });
+    wx.setNavigationBarTitle({ title: year ? '我的年度运动海报' : '分享运动卡片' });
     rewardedSaveGate.refreshHint(this);
-    this.fetchDay();
+    if (year) this.fetchYear();
+    else this.fetchDay();
   },
 
   onReady() {
@@ -122,6 +139,16 @@ Page({
   },
 
   onShareAppMessage() {
+    if (this.data.year && this.data.ready) {
+      const hero = sportHighlight(this.posterData);
+      return {
+        title: this.data.year + ' 年，' + (this.data.format === 'cover'
+          ? hero.title + ' ' + hero.value + ' ' + hero.unit
+          : '我的运动小票，共 ' + this.posterData.total + ' 次'),
+        path: '/pages/daily/sport/index',
+        imageUrl: this._shareThumb || this._previewTemp
+      };
+    }
     return {
       title: '我的每日运动打卡',
       path: '/pages/daily/sport/index'
@@ -133,10 +160,55 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!id || id === this.data.themeId) return;
     // 卡片还没首次出图，或正在重绘，先不响应（避免并发查节点）
-    if (!this.data.ready || !this.dayData) return;
+    if (!this.data.ready || this.data.isGenerating || !this.posterData) return;
     try { wx.setStorageSync(THEME_STORAGE_KEY, id); } catch (err) {}
     this.setData({ themeId: id, ready: false });
-    this.generatePoster();
+    return this.generatePoster();
+  },
+
+  onPickFormat(e) {
+    const format = e.currentTarget.dataset.format;
+    if (!this.data.year || !this.data.ready || this.data.isGenerating ||
+        !['cover', 'receipt'].includes(format) || format === this.data.format) return;
+    const previewH = Math.round(this.data.previewW * posterHeight(this.posterData, format) / CANVAS_W);
+    this.setData({ format, previewH, ready: false });
+    return this.generatePoster();
+  },
+
+  async fetchYear() {
+    const year = this.data.year;
+    this.safeSetData({ loading: true, error: '', empty: false, ready: false });
+    try {
+      const response = await wx.cloud.callFunction({
+        name: 'syncDailyLog', data: { action: 'getYear', theme: 'sport', year }
+      });
+      if (this._destroyed) return;
+      const result = response && response.result;
+      if (!result || !result.success || !Array.isArray(result.days)) throw new Error('getYear failed');
+      const summary = buildSportYear(result.days, year);
+      if (!summary.total) {
+        this.safeSetData({ loading: false, empty: true });
+        return;
+      }
+      this.posterData = summary;
+      const previewH = Math.round(this.data.previewW * posterHeight(summary, this.data.format) / CANVAS_W);
+      this.safeSetData({ loading: false, previewH });
+      this.maybeGenerate();
+    } catch (_) {
+      this.safeSetData({ loading: false, error: '运动记录加载失败' });
+    }
+  },
+
+  onRetry() {
+    if (this.data.loading || !this.data.error) return;
+    if (this.posterData) {
+      this.setData({ error: '' }, () => this.maybeGenerate());
+    } else if (this.data.year) {
+      this.fetchYear();
+    } else {
+      this.setData({ error: '', loading: true });
+      this.fetchDay();
+    }
   },
 
   fetchDay() {
@@ -158,7 +230,7 @@ Page({
           });
           return;
         }
-        this.dayData = {
+        this.posterData = {
           dateLabel: formatDateCN(date),
           weekdayLabel: weekdayOf(date),
           count: entries.length,
@@ -181,7 +253,7 @@ Page({
       fail: err => {
         if (this._destroyed) return;
         console.error('sport share getRange fail', err);
-        toast.show(this, '加载失败');
+        this.safeSetData({ loading: false, error: '运动记录加载失败' });
       }
     });
   },
@@ -189,7 +261,7 @@ Page({
   // 仅当「首屏已渲染」且「数据已就绪」时才出图，且只出一次
   maybeGenerate() {
     if (this._rendered || this._destroyed) return;
-    if (!this._ready || !this.dayData) return;
+    if (!this._ready || !this.posterData) return;
     this._rendered = true;
     this.generatePoster();
   },
@@ -205,15 +277,16 @@ Page({
       });
       if (this._destroyed) return;
       canvas.width = CANVAS_W;
-      canvas.height = CANVAS_H;
+      canvas.height = this.data.year ? posterHeight(this.posterData, this.data.format) : CANVAS_H;
       const ctx = canvas.getContext('2d');
 
-      // 右下角插画（按日期随机选一张；加载失败则不画）
-      const illus = await this._loadIllus(canvas, pickIllus(this.data.date));
-      if (this._destroyed) return;
-
-      const drawer = new SportPosterDrawer(canvas, ctx, CANVAS_W, CANVAS_H);
-      drawer.draw(this.dayData, illus, this.data.themeId);
+      if (this.data.year) {
+        drawSportYear(ctx, this.posterData, this.data.themeId, this.data.format);
+      } else {
+        const illus = await this._loadIllus(canvas, pickIllus(this.data.date));
+        if (this._destroyed) return;
+        new SportPosterDrawer(canvas, ctx, CANVAS_W, CANVAS_H).draw(this.posterData, illus, this.data.themeId);
+      }
 
       // 双帧让 Canvas 2D 把绘制提交到 bitmap，避免导出空白
       await new Promise(resolve => {
@@ -224,12 +297,29 @@ Page({
       const res = await wx.canvasToTempFilePath({ canvas, fileType: 'png', quality: 1 });
       if (this._destroyed) return;
       this._previewTemp = res.tempFilePath;
+      this._shareThumb = '';
       this.safeSetData({ ready: true });
+      if (this.data.year) this.prepareShareThumb(canvas, res.tempFilePath);
     } catch (err) {
       console.error('sport share render fail', err);
       this._rendered = false;
-      if (!this._destroyed) toast.show(this, '生成失败');
+      this.safeSetData({ ready: false, error: '海报生成失败' });
     }
+  },
+
+  // 好友分享使用横向缩略图，长海报按原比例缩放。
+  async prepareShareThumb(canvas, path) {
+    if (!wx.createOffscreenCanvas) return;
+    try {
+      const thumb = wx.createOffscreenCanvas({ type: '2d', width: 750, height: 600 });
+      const ctx = thumb.getContext('2d');
+      ctx.fillStyle = '#e9edfa';
+      ctx.fillRect(0, 0, 750, 600);
+      const width = Math.round(576 * canvas.width / canvas.height);
+      ctx.drawImage(canvas, Math.round((750 - width) / 2), 12, width, 576);
+      const file = await wx.canvasToTempFilePath({ canvas: thumb, fileType: 'jpg', quality: .92 });
+      if (!this._destroyed && this._previewTemp === path) this._shareThumb = file.tempFilePath;
+    } catch (_) { /* 不支持离屏画布时直接分享原图。 */ }
   },
 
   // 加载本地插画为 canvas Image；无路径或失败都返回 null（海报照常出图）
@@ -245,18 +335,18 @@ Page({
 
   async saveImage() {
     if (this.data.isGenerating) return;
-    if (!this._previewTemp) {
+    if (!this.data.ready || !this._previewTemp) {
       toast.show(this, '图片还没生成好');
       return;
     }
-    const hasGrant = await rewardedSaveGate.ensureGrant(this);
-    if (!hasGrant) return;
-
+    this.setData({ isGenerating: true });
     try {
-      this.setData({ isGenerating: true });
+      const hasGrant = await rewardedSaveGate.ensureGrant(this);
+      if (!hasGrant || this._destroyed) return;
       await wx.saveImageToPhotosAlbum({ filePath: this._previewTemp });
-      toast.show(this, '已保存到相册', { icon: 'success' });
+      if (!this._destroyed) toast.show(this, '已保存到相册', { icon: 'success' });
     } catch (err) {
+      if (this._destroyed) return;
       console.error('sport share save fail', err);
       if (err.errMsg && err.errMsg.includes('auth deny')) {
         wx.showModal({

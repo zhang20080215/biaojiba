@@ -87,15 +87,15 @@ page {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  gap: 8rpx;
 }
 .month-nav {
   display: flex;
   align-items: center;
-  gap: 8rpx;
+  gap: 4rpx;
 }
 .month-arrow {
-  width: 48rpx;
+  width: 44rpx;
   height: 48rpx;
   border-radius: 50%;
   display: flex;
@@ -108,8 +108,9 @@ page {
   opacity: 0.25;
 }
 .month-label {
+  white-space: nowrap;
   text-align: center;
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 800;
   color: #222B45;
   font-variant-numeric: tabular-nums;
@@ -122,8 +123,8 @@ page {
   padding: 5rpx;
 }
 .seg-item {
-  height: 60rpx;
-  padding: 0 18rpx;
+  height: 56rpx;
+  padding: 0 13rpx;
   border-radius: 16rpx;
   display: flex;
   align-items: center;
@@ -137,6 +138,14 @@ page {
   color: #3D6BFF;
   box-shadow: 0 4rpx 12rpx rgba(34, 43, 69, 0.08);
 }
+
+.annual-entry {
+  display: flex; align-items: center; justify-content: center; gap: 7rpx;
+  height: 64rpx; padding: 0 15rpx; border-radius: 18rpx; white-space: nowrap;
+  background: linear-gradient(120deg, #345eea, #7950d7); color: #fff;
+  font-size: 23rpx; font-weight: 700; box-shadow: 0 6rpx 16rpx #435ce638;
+}
+.annual-entry text { color: #fff5a6; }
 
 /* 添加按钮 */
 .add-record-btn {

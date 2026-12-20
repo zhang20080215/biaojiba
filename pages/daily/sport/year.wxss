@@ -195,3 +195,5 @@ page {
   border-radius: 20rpx;
   padding: 20rpx;
 }
+
+.year-poster { margin: 20rpx auto; width: 300rpx; border-radius: 32rpx; background: #345eea; color: #fff; text-align: center; font-size: 26rpx; line-height: 68rpx; font-weight: 600; }

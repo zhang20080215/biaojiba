@@ -26,6 +26,7 @@
         <text class="hnum">{{headline.num}}</text><text class="hunit">次</text>
       </view>
       <text class="headline-sub">{{headline.sub}}</text>
+      <navigator wx:if="{{range === 'year' && !loading && headline.num}}" class="year-poster" url="/pages/daily/sport/share?year={{year}}">生成我的年度海报  ›</navigator>
     </view>
 
     <view class="chart-card">
