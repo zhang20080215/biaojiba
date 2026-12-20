@@ -52,7 +52,7 @@ test('片名归一化、同年重复和相同来源 ID 仍然去重', async () =
 });
 
 test('重访蓝丝绒：原名相同且年份差一仍合并', async () => {
-  const { candidates } = await search([db('1', 2016, '重访蓝丝绒', 'Blue Velvet Revisited')], [mt(2, 2015, '重访蓝丝绒', 'Blue Velvet Revisited')], '蓝丝绒');
+  const { candidates } = await search([db('1', 2016, '重访蓝丝绒', 'Blue Velvet Revisited')], [mt(2, 2015, '重访蓝丝绒', 'Blue Velvet Revisited')], '重访蓝丝绒');
   assert.equal(candidates.length, 1);
 });
 
@@ -111,4 +111,23 @@ test('保留时光网新封面，不将修正套到其它版本或其它影片',
    assert.equal((await search([], [], '坏小子特攻')).candidates.length, 0);
    assert.equal((await search([db('1305677', 2001, '坏小子')], [], '坏小子')).candidates.length, 1);
  });
+
+test('每日电影补回索多玛120天与蓝丝绒，豆瓣已返回时不重复', async () => {
+  for (const kw of ['索多玛120天', '索多玛120天 1975', '帕索里尼 索多玛120天', 'Salò']) {
+    const { candidates } = await search([db('4287466', 2002, '索多玛120天：前世与今生')], [], kw);
+    assert.equal(candidates[0].doubanId, '1293691');
+    assert.equal(candidates[0].title, '索多玛120天');
+    assert.equal(candidates[0].year, '1975');
+    assert.equal(candidates[0].rating, null);
+  }
+  assert.equal((await search([], [], '索多玛120天', false)).candidates.length, 0);
+
+  for (const kw of ['蓝丝绒', 'Blue Velvet', '大卫·林奇 蓝丝绒']) {
+    const { candidates } = await search([], [], kw);
+    assert.equal(candidates[0].doubanId, '1298697');
+    assert.equal(candidates[0].title, '蓝丝绒');
+    assert.equal(candidates[0].year, '1986');
+  }
+  assert.equal((await search([db('1298697', 1986, '蓝丝绒', 'Blue Velvet')], [], '蓝丝绒')).candidates.length, 1);
+});
 

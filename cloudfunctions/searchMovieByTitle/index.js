@@ -437,19 +437,72 @@ exports.main = async (event, context) => {
       candidates.push({ ...c, source: 'douban', key: `db${c.doubanId}` });
     });
 
-    // 人工核验的漏搜条目：豆瓣影人获奖页仍链接此 subject，但匿名搜索不返回。
-    // 仅每日电影补候选，不伪造评分；详情失败时客户端仍可直接记录。
-    const missingAliases = ['坏小子', '壞小子', '坏男人', '坏胚子', '烂泥情人', 'Bad Guy', '나쁜남자'];
+    // 人工核验的漏搜条目：豆瓣匿名搜索（甚至时光网）挡掉的正片，仅每日电影（includeMtime）补候选，
+    // 不伪造评分；详情接口若被豆瓣权限锁拦截，客户端仍可直接记录。
+    const KNOWN_HIDDEN_FILMS = [
+      {
+        doubanId: '1305677',
+        title: '坏小子',
+        originalTitle: '나쁜남자',
+        year: '2001',
+        director: '金基德',
+        directorAliases: ['金基德'],
+        posterUrl: '',
+        aliases: ['坏小子', '壞小子', '坏男人', '坏胚子', '烂泥情人', 'Bad Guy', '나쁜남자']
+      },
+      {
+        doubanId: '1293691',
+        title: '索多玛120天',
+        originalTitle: 'Salò o le 120 giornate di Sodoma',
+        year: '1975',
+        director: '皮埃尔·保罗·帕索里尼',
+        directorAliases: ['帕索里尼', '皮埃尔·保罗·帕索里尼'],
+        posterUrl: '',
+        aliases: [
+          '索多玛120天', '索多瑪120天', '索多玛一百二十天', '索多玛的120天', '萨罗', '薩羅',
+          'Salo', 'Salò', 'Salò, or the 120 Days of Sodom', 'Salò o le 120 giornate di Sodoma',
+          'The 120 Days of Sodom', '120 Days of Sodom'
+        ]
+      },
+      {
+        doubanId: '1298697',
+        title: '蓝丝绒',
+        originalTitle: 'Blue Velvet',
+        year: '1986',
+        director: '大卫·林奇',
+        directorAliases: ['大卫·林奇', '林奇'],
+        posterUrl: 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p1280170030.jpg',
+        aliases: ['蓝丝绒', '藍絲絨', '蓝色夜合花', 'Blue Velvet']
+      }
+    ];
     const query = normalizeForMatch(keyword);
-    const knownMatch = missingAliases.some(alias => {
-      const name = normalizeForMatch(alias);
-      return query === name || query === name + '2001' || query === '金基德' + name || query === name + '金基德';
-    });
-    if (includeMtime && knownMatch && !seenId.has('1305677')) {
-      candidates.unshift({ source: 'douban', key: 'db1305677', doubanId: '1305677',
-        title: '坏小子', originalTitle: '나쁜남자', year: '2001', director: '金基德',
-        posterUrl: '', subtype: 'movie', rating: null, ratingCount: null,
-        url: 'https://movie.douban.com/subject/1305677/' });
+    if (includeMtime && query) {
+      KNOWN_HIDDEN_FILMS.forEach(film => {
+        if (seenId.has(film.doubanId)) return;
+        const dirs = (film.directorAliases || []).map(normalizeForMatch).filter(Boolean);
+        const matched = film.aliases.some(alias => {
+          const name = normalizeForMatch(alias);
+          if (!name) return false;
+          if (query === name || query === name + film.year) return true;
+          return dirs.some(d => query === d + name || query === name + d);
+        });
+        if (!matched) return;
+        seenId.add(film.doubanId);
+        candidates.unshift({
+          source: 'douban',
+          key: `db${film.doubanId}`,
+          doubanId: film.doubanId,
+          title: film.title,
+          originalTitle: film.originalTitle,
+          year: film.year,
+          director: film.director,
+          posterUrl: film.posterUrl || '',
+          subtype: 'movie',
+          rating: null,
+          ratingCount: null,
+          url: `https://movie.douban.com/subject/${film.doubanId}/`
+        });
+      });
     }
 
     // 时光网候选：先过相关性闸门，再跳过豆瓣已有的，最多补 MTIME_MAX 条（都无评分）。
