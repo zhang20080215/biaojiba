@@ -441,6 +441,16 @@ exports.main = async (event, context) => {
     // 不伪造评分；详情接口若被豆瓣权限锁拦截，客户端仍可直接记录。
     const KNOWN_HIDDEN_FILMS = [
       {
+        doubanId: '1292790',
+        title: '感官世界',
+        originalTitle: '愛のコリーダ',
+        year: '1976',
+        director: '大岛渚',
+        directorAliases: ['大岛渚', '大島渚'],
+        posterUrl: '',
+        aliases: ['感官世界', '感官王国', '感官王國', '官能王国', '官能王國', '愛のコリーダ', 'In the Realm of the Senses']
+      },
+      {
         doubanId: '1305677',
         title: '坏小子',
         originalTitle: '나쁜남자',
