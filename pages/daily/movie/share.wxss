@@ -228,9 +228,12 @@ page {
 .theme-name { font-size: 24rpx; color: #6B6356; }
 .theme-chip.is-active .theme-name { color: #2A2620; font-weight: 600; }
 
-/* 范围切换：‹ 2026年 › 靠右 */
+/* 三个范围按钮给右侧的两位数月份留出空间 */
+.range-modes { gap: 8rpx; flex-wrap: nowrap; }
+.range-modes .mode-tab { padding: 10rpx 14rpx; white-space: nowrap; }
 .range-nav {
   margin-left: auto;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 4rpx;

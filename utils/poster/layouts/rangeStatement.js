@@ -21,6 +21,7 @@ const CODE_GAP = 28;                            // TOTAL 下面的虚线到条�
 const MARGIN = 104;                             // 内容上下最小留白
 const MAX_ROWS = 110;
 const COL_DATE = 56, COL_TITLE = 146;           // 日期、片名相对 X0 的位置
+const titleColumn = model => model.mode === 'all' ? 212 : COL_TITLE;  // 全部记录的日期带年份
 const STAR = 18, STAR_GAP = 4, STARS_W = 5 * STAR + 4 * STAR_GAP;
 const ROW_MIN = 40, ROW_MIN_HD = 36, ROW_MAX = 50;
 const MONTH_H = 38, MONTH_H_HD = 34;
@@ -89,13 +90,13 @@ function drawTableHead(ctx, y, P, V, model) {
   ctx.font = P.f(600 + P.fw, 21);
   text.drawSpaced(ctx, '#', X0, mid, 0, 'left');
   text.drawSpaced(ctx, '日期', X0 + COL_DATE, mid, 3, 'left');
-  if (!model.hideTitle) text.drawSpaced(ctx, V.titleCol, X0 + COL_TITLE, mid, 3, 'left');
+  if (!model.hideTitle) text.drawSpaced(ctx, V.titleCol, X0 + titleColumn(model), mid, 3, 'left');
   if (!model.hideScore) text.drawSpaced(ctx, '评分', X1, mid, 3, 'right');
   return y + TH_H;
 }
 
 function drawRows(ctx, rule, L, y, P, fontsReady, V, model) {
-  const titleX = X0 + COL_TITLE;
+  const titleX = X0 + titleColumn(model);
   const star = P.annual ? 16 : STAR;
   const starX = X1 - (P.annual ? 5 * star + 4 * STAR_GAP : STARS_W);
   const titleMax = (model.hideScore ? X1 : starX - 36) - titleX;
@@ -126,7 +127,7 @@ function drawRows(ctx, rule, L, y, P, fontsReady, V, model) {
     ctx.fillStyle = P.soft;
     ctx.font = P.n(500 + P.fw, 20, fontsReady);
     text.drawTabular(ctx, i < 9 ? `0${i + 1}` : String(i + 1), X0, mid);
-    text.drawTabular(ctx, f.md, X0 + COL_DATE, mid);
+    text.drawTabular(ctx, model.mode === 'all' ? f.dateDot : f.md, X0 + COL_DATE, mid);
     ctx.fillStyle = P.ink;
     ctx.font = P.f(500 + P.fw, 26);
     let titleWidth = 0;
@@ -208,7 +209,7 @@ function draw(ctx, model, covers, env) {
   const pen = layer ? layer.getContext('2d') : ctx;
   pen.textBaseline = 'middle';
   pen.textAlign = 'left';
-  const title = model.customTitle || (model.mode === 'month' ? `${model.periodTitle}${V.receiptHead}` : `${model.periodTitle} ${V.receiptHead}`);
+  const title = model.customTitle || `${model.periodTitle}${model.mode === 'year' ? ' ' : ''}${V.receiptHead}`;
   const titleBox = V.cinema
     ? drawHeader(pen, X0, X1, y, title, model.spanText, P, fontsReady, '', V.icon)
     : drawTitleBlock(pen, X0, X1, y + PROJECTOR_MID, title, model.spanText, P, fontsReady);

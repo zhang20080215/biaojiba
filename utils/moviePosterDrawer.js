@@ -404,6 +404,7 @@ class MoviePosterDrawer {
     this.periodLead = String(d.periodLead || '');   // 「2026年度」/「2026年6月」，有则长图标题不再从日期推
     // 范围内超过 MAX_MOVIES 部时分享页只传前 300 部，但统计按全量（fullStats）、页脚注明只展示了前 N 部
     this.fullStats = d.fullStats || null;
+    this.dateSpan = d.dateSpan || '';
     this.totalCount = Number(d.totalCount) || movies.length;
 
     if (!movies.length) { this._drawEmptyPoster(); return; }
@@ -691,7 +692,7 @@ class MoviePosterDrawer {
     const title = this.customTitle || `${titleLead || ''}${V.verb}总结`;
     const accent = this.customTitle ? '' : V.verb;
     const count = this.fullStats ? this.fullStats.count : movies.length;
-    const span = spanTextOf(movies, V.unit, count);
+    const span = this.dateSpan ? `${this.dateSpan} · ${count} ${V.unit}` : spanTextOf(movies, V.unit, count);
     ctx.save();
     ctx.scale(s, s);
     ctx.textBaseline = 'middle';
@@ -754,7 +755,17 @@ class MoviePosterDrawer {
       const top = sec.top;
       const labelY = top + L.secPad + Math.round(62 * s);
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      if (sec.kind === 'month') {
+      if (sec.kind === 'month' && this.dateSpan) {
+        // 全部记录可能跨多个年份，月份栏同时标年，稀疏长图按分区高度缩放。
+        const mid = top + sec.h / 2;
+        const size = Math.min(38, Math.floor(sec.h / 3));
+        ctx.fillStyle = C.ink;
+        ctx.font = P.n(700, size, fr);
+        ctx.fillText(`${sec.year}.${String(sec.month).padStart(2, '0')}`, L.PAD, mid);
+        ctx.fillStyle = C.inkSoft;
+        ctx.font = P.f(400, Math.round(size * 0.8));
+        ctx.fillText(`${sec.movies.length} ${unit}`, L.PAD, mid + size);
+      } else if (sec.kind === 'month') {
         // 月号 / 中文月 · 部数
         ctx.font = P.n(700, Math.round(72 * s), fr);
         ctx.fillStyle = C.ink;

@@ -12,8 +12,8 @@ const { getNavMetrics, getWindowInfoCompat, formatDateCN, todayStr, flattenMovie
 
 // 两种进入方式：
 //   1. 时间轴条目「分享」：app.globalData.moviePosterSelection = [一部] → 单部海报（比例 / 隐藏评分）
-//   2. 日历页右上「海报」：?year=&month= → 范围海报：拉全部记录，按「年度 / 月度」范围筛选，
-//      版式 票夹 / 杂志 / 拍立得 / 印样 / 小票（utils/poster）+ 经典；经典下面才有 整体 / 按月份 / 按评分 / 日历（仅月度）
+//   2. 日历页右上「海报」：?year=&month= → 范围海报：拉全部记录，按「全部 / 年度 / 月度」筛选，
+//      版式 票夹 / 小票（utils/poster）+ 经典；经典下面才有 整体 / 按月份 / 按评分 / 日历（仅月度）
 //      和三套背景（对齐豆瓣 TOP250 海报页），这部分是上线已久的旧逻辑。
 const MODE_STORAGE_KEY = 'moviePosterMode';   // 'xhs'(小红书 3:4) | 'raw'(原始海报比例)
 const HIDE_RATINGS_KEY = 'moviePosterHideRatings';   // 单部海报是否隐藏全部平台评分（豆瓣/IMDb/烂番茄）
@@ -82,7 +82,7 @@ Page({
     hideWatermark: false,
 
     // 范围海报
-    rangeMode: 'month',  // 'year' | 'month'；每次进来都是月度，年度封面多、出图慢，要的人自己切
+    rangeMode: 'month',  // 'all' | 'year' | 'month'，默认月度
     rangeYear: 0,
     rangeMonth: 0,
     rangeLabel: '',
@@ -299,6 +299,7 @@ Page({
 
   // 范围文案 / 下一段是否可用 / 日历是否可选
   _rangePatch(mode, y, m) {
+    if (mode === 'all') return { rangeMode: mode, rangeLabel: '全部', canNextRange: false, calendarOk: false };
     const today = this._today || todayStr();
     const curY = Number(today.slice(0, 4)), curM = Number(today.slice(5, 7));
     const isMonth = mode === 'month';
@@ -314,14 +315,16 @@ Page({
   _applyRange() {
     const { rangeMode, rangeYear, rangeMonth } = this.data;
     const prefix = rangeMode === 'month' ? `${rangeYear}-${pad2(rangeMonth)}` : String(rangeYear);
-    let list = (this._all || []).filter(m => String(m.date || '').indexOf(prefix) === 0);
+    const all = this._all || [];
+    let list = rangeMode === 'all' ? all : all.filter(m => String(m.date || '').indexOf(prefix) === 0);
     this._rangeRaw = list;   // 新版式的 model 自己去重：观影日要按去重前的记录算
     if (this._layout() !== 'calendar') list = dedupeMovies(list);
     list.sort((a, b) => (a.date !== b.date) ? (a.date < b.date ? -1 : 1) : ((a.ts || 0) - (b.ts || 0)));
     const lead = rangeMode === 'month' ? `${rangeYear}年${rangeMonth}月` : `${rangeYear}年度`;
     const keepTitle = this.posterData ? (this.posterData.customTitle || '') : '';
     this._buildPosterData(list);
-    this.posterData.periodLead = lead;
+    this.posterData.periodLead = rangeMode === 'all' ? '我的' : lead;
+    if (rangeMode === 'all') this.posterData.dateSpan = posterModel.allTimePeriod(all).spanText;
     this.posterData.customTitle = keepTitle;
     this.safeSetData({ empty: list.length === 0 });
   },
@@ -330,7 +333,7 @@ Page({
     const mode = e.currentTarget.dataset.mode;
     if (!mode || mode === this.data.rangeMode || !this.data.ready) return;
     const patch = this._rangePatch(mode, this.data.rangeYear, this.data.rangeMonth);
-    // 年度下没有「日历」：退回整体
+    // 离开月度时日历退回整体
     if (!patch.calendarOk && this.data.posterLayout === 'calendar') patch.posterLayout = 'whole';
     this._reRange(patch);
   },
@@ -339,7 +342,7 @@ Page({
   onNextRange() { if (this.data.canNextRange) this._stepRange(1); },
 
   _stepRange(dir) {
-    if (!this.data.ready) return;
+    if (!this.data.ready || this.data.rangeMode === 'all') return;
     let { rangeMode, rangeYear: y, rangeMonth: m } = this.data;
     if (rangeMode === 'month') {
       m += dir;
@@ -775,14 +778,15 @@ Page({
 
   onShareAppMessage() {
     const movies = (this.posterData && this.posterData.movies) || [];
+    const count = (this.posterData && this.posterData.totalCount) || movies.length;
     let title = '我的每日观影海报，来标记吧做同款';
     if (this._isSingle && this.data.showFilmTitle && movies[0] && movies[0].title) {
       title = `刚看完《${movies[0].title}》，分享我的电影票根`;
     } else if (!this._isSingle && movies.length > 0) {
-      const period = this.data.rangeMode === 'year'
-        ? `${this.data.rangeYear} 年`
-        : `${this.data.rangeMonth} 月`;
-      title = `我 ${period}看了 ${movies.length} 部电影，这是我的观影海报`;
+      const period = this.data.rangeMode === 'year' ? `${this.data.rangeYear} 年` : `${this.data.rangeMonth} 月`;
+      title = this.data.rangeMode === 'all'
+        ? `我一共看了 ${count} 部电影，这是我的观影海报`
+        : `我 ${period}看了 ${count} 部电影，这是我的观影海报`;
     }
     return {
       title,
@@ -793,10 +797,11 @@ Page({
 
   onShareTimeline() {
     const movies = (this.posterData && this.posterData.movies) || [];
+    const count = (this.posterData && this.posterData.totalCount) || movies.length;
     const title = this._isSingle && this.data.showFilmTitle && movies[0] && movies[0].title
       ? `刚看完《${movies[0].title}》，分享我的电影票根`
       : movies.length > 0
-        ? `我记录了 ${movies.length} 部电影，来看看我的观影海报`
+        ? `我记录了 ${count} 部电影，来看看我的观影海报`
         : '用标记吧记录每日观影，生成专属电影票根';
     return { title, query: '' };
   }

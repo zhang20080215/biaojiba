@@ -17,7 +17,7 @@
        屏幕上这块 canvas 即预览图；导出的临时文件仅供「保存到相册」。 -->
   <view class="content" style="padding-top: {{navOffset}}px;">
     <!-- 顶部选项面板（首屏即渲染、不做 wx:if 增删，避开 canvas 相邻节点重建的坑）：
-         单部 = 比例 + 评分开关；范围 = 范围(年度/月度 + 上下切换) + 版式 + 标题 + 背景 -->
+         单部 = 比例 + 评分开关；范围 = 全部/年度/月度 + 版式 + 标题 + 背景 -->
     <view class="opt-panel">
       <block wx:if="{{singleMovie}}">
         <!-- 版式：utils/poster 注册表里已实现的 + 经典；只有经典时整行不出现 -->
@@ -56,11 +56,12 @@
       <block wx:else>
         <view class="opt-row">
           <text class="opt-label">范围</text>
-          <view class="mode-row">
+          <view class="mode-row range-modes">
+            <view class="mode-tab {{rangeMode === 'all' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="all">全部</view>
             <view class="mode-tab {{rangeMode === 'year' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="year">年度</view>
             <view class="mode-tab {{rangeMode === 'month' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="month">月度</view>
           </view>
-          <view class="range-nav">
+          <view wx:if="{{rangeMode !== 'all'}}" class="range-nav">
             <view class="range-arrow" bindtap="onPrevRange" hover-class="tap-soft">‹</view>
             <text class="range-label">{{rangeLabel}}</text>
             <view class="range-arrow {{canNextRange ? '' : 'is-disabled'}}" bindtap="onNextRange" hover-class="tap-soft">›</view>

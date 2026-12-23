@@ -128,8 +128,23 @@ function fromDailySingle(entry, opts) {
   };
 }
 
+// 「全部」的日期取自原始记录，避免重看去重或版式截断改变起止日期。
+function allTimePeriod(list) {
+  let first = '', last = '';
+  list.forEach(({ date }) => {
+    if (!date) return;
+    if (!first || date < first) first = date;
+    if (date > last) last = date;
+  });
+  const start = first.slice(0, 4), end = last.slice(0, 4);
+  return {
+    ymDot: start === end ? start : `${start}–${end}`,
+    spanText: spanTextOf(first, last)
+  };
+}
+
 /**
- * 范围海报（月度 / 年度）。
+ * 范围海报（月度 / 年度 / 全部）。
  * list：范围内的记录（未去重，normalizeMovieEntry 输出）；opts.dedupe：页面传入 common.js 的 dedupeMovies，
  * 按「部」去重的口径只有那一份。
  */
@@ -170,13 +185,18 @@ function fromDailyRange(list, opts) {
     else groups.push({ date: f.date, md: f.md, weekdayCn: f.weekdayCn, films: [f] });
   });
 
-  const isMonth = o.mode === 'month';
-  const year = Number(o.year) || 0;
-  const month = Number(o.month) || 0;
+  const mode = o.mode === 'all' || o.mode === 'month' ? o.mode : 'year';
+  const isMonth = mode === 'month';
+  const year = mode === 'all' ? 0 : Number(o.year) || 0;
+  const month = mode === 'all' ? 0 : Number(o.month) || 0;
   const monthsWithData = Object.keys(monthset).length;
-  const periodTitle = isMonth ? (MONTH_CN[month - 1] || '') : String(year);
+  const periodTitle = mode === 'all' ? '我的' : isMonth ? (MONTH_CN[month - 1] || '') : String(year);
   const periodSub = isMonth ? String(year) : `共 ${monthsWithData} 个月有记录`;
-  const defaultTitle = isMonth ? `${periodTitle}${vocab.verb}` : `${year} ${vocab.verb}`;
+  const defaultTitle = mode === 'all' ? `我的${vocab.verb}记录` : isMonth ? `${periodTitle}${vocab.verb}` : `${year} ${vocab.verb}`;
+  const period = mode === 'all' ? allTimePeriod(raw) : {
+    ymDot: isMonth ? `${year}.${pad2(month)}` : String(year),
+    spanText: films.length ? spanTextOf(films[0].date, films[films.length - 1].date) : ''
+  };
   const custom = String(o.customTitle || '').trim();
 
   return {
@@ -185,15 +205,14 @@ function fromDailyRange(list, opts) {
     hideScore: !!o.hideScore,
     hideWatermark: !!o.hideWatermark,
     vocab,
-    mode: isMonth ? 'month' : 'year',
+    mode,
     year,
     month,
     title: custom || defaultTitle,
     periodTitle,
     periodSub,
     customTitle: custom,
-    ymDot: isMonth ? `${year}.${pad2(month)}` : String(year),
-    spanText: spanTextOf(films[0], films[films.length - 1]),
+    ...period,
     films,
     groups,
     favorite,
@@ -206,8 +225,10 @@ function fromDailyRange(list, opts) {
 /** 记录的起止日期「2026.10.02 — 10.31」，跨年写全 */
 function spanTextOf(first, last) {
   if (!first) return '';
-  if (first.date === last.date) return first.dateDot;
-  return `${first.dateDot} — ${first.date.slice(0, 4) === last.date.slice(0, 4) ? last.md : last.dateDot}`;
+  const start = dateParts(first).dot;
+  if (first === last) return start;
+  const end = dateParts(last);
+  return `${start} — ${first.slice(0, 4) === last.slice(0, 4) ? end.md : end.dot}`;
 }
 
 /** 版式放不下全部时挑哪些：星级高的优先，同分取早的，选完仍按时间排（films 已按时间升序） */
@@ -281,4 +302,4 @@ function fromRanking(items, marks, opts) {
   };
 }
 
-module.exports = { VOCAB, vocabOf, verdictOf, serialOf, topPicks, MONTH_CN, WEEK_CN, WEEK_EN, RECENT_MAX, dateParts, toFilm, ordinalOf, fromDailySingle, fromDailyRange, fromRanking };
+module.exports = { VOCAB, vocabOf, verdictOf, serialOf, topPicks, MONTH_CN, WEEK_CN, WEEK_EN, RECENT_MAX, dateParts, toFilm, ordinalOf, fromDailySingle, fromDailyRange, allTimePeriod, fromRanking };

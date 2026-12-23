@@ -201,7 +201,8 @@ function draw(ctx, model, covers, env) {
   ctx.textAlign = 'left';
 
   const count = String(model.stats.count);
-  const title = model.customTitle || V.ticketsTitle(`${model.periodTitle}${model.mode === 'month' ? '' : ' 年'}`, count);
+  const period = model.mode === 'all' ? '我' : `${model.periodTitle}${model.mode === 'month' ? '' : ' 年'}`;
+  const title = model.customTitle || V.ticketsTitle(period, count);
   const accent = model.customTitle ? '' : count;
   if (V.cinema) drawHeader(ctx, x0, x1, TOP, title, model.spanText, P, fontsReady, accent, V.icon);
   else drawTitleBlock(ctx, x0, x1, TOP + PROJECTOR_MID, title, model.spanText, P, fontsReady, accent);
