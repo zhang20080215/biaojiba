@@ -142,16 +142,17 @@ test('每日电影在上游漏搜时补回大岛渚 1976 年的《感官世界�
     assert.equal(film.title, '感官世界');
     assert.equal(film.year, '1976');
     assert.equal(film.director, '大岛渚');
+    assert.match(film.posterUrl, /^https:\/\/m\.media-amazon\.com\/images\/M\/.+\.jpg$/);
     assert.equal(film.rating, null);
   }
 });
 
 test('感官世界仅在每日电影精确匹配时补回，保留同名异年作品且跨来源去重', async () => {
-  const other = db('1234567', 1990, '感官世界', 'The Sensual World');
+  const other = db('5937928', 1990, '感官世界', 'The Sensual World');
   const original = db('1292790', 1976, '感官世界', '愛のコリーダ');
   const mtime = mt(123, 1976, '感官世界', 'In the Realm of the Senses');
   const { candidates } = await search([other], [mtime], '感官世界');
-  assert.deepEqual(candidates.map(c => c.key), ['db1292790', 'db1234567']);
+  assert.deepEqual(candidates.map(c => c.key), ['db1292790', 'db5937928']);
   const existing = await search([original], [mtime], '感官世界');
   assert.deepEqual(existing.candidates.map(c => c.key), ['db1292790']);
   assert.equal((await search([], [], '感官世界', false)).candidates.length, 0);
