@@ -158,18 +158,17 @@ function computeLayout(count, opts) {
   const innerW = W - 2 * PAD;
   const areaTop = HEADER + Math.round(16 * s);
   if (opts && opts.dense) {
-    // 保持封面比例，按内容拉长画布，超出高度预算才增加列数。
+    // 经典整体按本张实际部数选列数，保持封面比例，末行不足一行时居中。
+    const cols = n <= 300 ? 12 : n <= 400 ? 14 : 16;
     const gap = 12;
-    for (let cols = 10; cols <= 16; cols++) {
-      const cellW = Math.floor((innerW - (cols - 1) * gap) / cols);
-      const posterH = Math.round(cellW * 1.42);
-      const gridH = Math.ceil(n / cols) * (posterH + gap) - gap;
-      const height = areaTop + gridH + FOOTER + 64;
-      if (height <= LONG_MAX_H) return {
-        mode: 'grid', W, H: height, PAD, s, areaTop, headX: PAD, cols, cellW, posterH,
-        gridH, availH: gridH, ROWGAP: gap, COLGAP: gap, tier: 'bare', textH: 0
-      };
-    }
+    const cellW = Math.floor((innerW - (cols - 1) * gap) / cols);
+    const posterH = Math.round(cellW * 1.42);
+    const gridH = Math.ceil(n / cols) * (posterH + gap) - gap;
+    const height = areaTop + gridH + FOOTER + 64;
+    return {
+      mode: 'grid', W, H: height, PAD, s, areaTop, headX: PAD, cols, cellW, posterH,
+      gridH, availH: gridH, ROWGAP: gap, COLGAP: gap, tier: 'bare', textH: 0
+    };
   }
   const areaBottom = H - FOOTER;
   const availH = areaBottom - areaTop;

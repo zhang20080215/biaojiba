@@ -160,6 +160,24 @@ test('经典：四种排法、全部配色、电影和读书都画得出，整�
   assert.strictEqual(Movie.computeLayoutSize('calendar', oct).height, 2080, '5 行的月份日历正好 3:4');
 });
 
+test('每日电影经典整体按本张部数排 12、14、16 列，评分开关不改变行列', () => {
+  const Drawer = require('../utils/moviePosterDrawer');
+  for (const [n, cols] of [[201, 12], [300, 12], [301, 14], [400, 14], [401, 16], [500, 16]]) {
+    const movies = entries(n);
+    for (const hideScore of [true, false]) {
+      const data = { movies, dense: true, hideScore };
+      const size = Drawer.computeLayoutSize('whole', movies, data);
+      assert.strictEqual(size.cols, cols, `${n} 部`);
+      const drawer = new Drawer({}, fakeCtx(), size.width, size.height);
+      const rows = new Map();
+      drawer._drawTile = (x, y) => rows.set(y, (rows.get(y) || 0) + 1);
+      drawer.draw(data, {}, 'paper', 'whole');
+      assert.strictEqual(rows.size, Math.ceil(n / cols));
+      assert.strictEqual(Math.max(...rows.values()), cols);
+    }
+  }
+});
+
 test('每日电影经典长图：每部只画一次，评分随开关，页脚显示当前张数，所有封面均在画布内', () => {
   const Drawer = require('../utils/moviePosterDrawer');
   for (const n of [201, 300, 400, 500]) {
