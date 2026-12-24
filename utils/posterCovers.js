@@ -32,6 +32,7 @@ async function mapLimit(items, limit, fn, isCancelled) {
  *   nodes           key → image 节点 | null，就地写入
  *   getTempFileURL  fileIDs → Promise<{ fileList: [{ fileID, tempFileURL }] }>
  *   load            url → Promise<image 节点>
+ *   onCover         (movie, node) 即时绘制，传入时不缓存新节点（可选）
  *   onProgress      (done, total)，每加载完一张调一次（可选）
  *   isCancelled     () → bool，页面卸载后停止（可选）
  *   allowHttp       true 时 http(s) 封面不换链、直接交给 load（榜单页：封面可能是豆瓣直链，
@@ -71,7 +72,9 @@ async function ensureCoverNodes(opts) {
     if (url) {
       try { node = await load(url); } catch (e) { node = null; }
     }
-    nodes[m.key] = node;
+    if (opts.onCover) {
+      if (!isCancelled || !isCancelled()) opts.onCover(m, node);
+    } else nodes[m.key] = node;
     done += 1;
     if (onProgress) onProgress(done, pending.length);
   }, isCancelled);

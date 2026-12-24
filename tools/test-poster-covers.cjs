@@ -7,6 +7,23 @@ const { CONCURRENCY, mapLimit, ensureCoverNodes } = require(path.join(__dirname,
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+test('大片单逐张绘制，缺失或加载失败时也画占位，节点不驻留', async () => {
+  const movies = ['cloud://a', '', 'cloud://bad'].map((poster, key) => ({ key, poster }));
+  const nodes = {};
+  const seen = new Map();
+  await ensureCoverNodes({
+    movies, nodes,
+    getTempFileURL: async ids => ({ fileList: ids.map(fileID => ({ fileID, tempFileURL: fileID })) }),
+    load: async url => {
+      if (url.endsWith('bad')) throw new Error('bad image');
+      return 'cover';
+    },
+    onCover: (movie, node) => seen.set(movie, node)
+  });
+  assert.deepStrictEqual(movies.map(m => seen.get(m)), ['cover', null, null]);
+  assert.deepStrictEqual(nodes, {});
+});
+
 test('mapLimit：同时跑的不超过上限，全部跑完；取消后不再开新的', async () => {
   let running = 0, peak = 0;
   const seen = [];

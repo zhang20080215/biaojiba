@@ -160,6 +160,38 @@ test('经典：四种排法、全部配色、电影和读书都画得出，整�
   assert.strictEqual(Movie.computeLayoutSize('calendar', oct).height, 2080, '5 行的月份日历正好 3:4');
 });
 
+test('每日电影经典长图：每部只画一次，评分随开关，页脚显示当前张数，所有封面均在画布内', () => {
+  const Drawer = require('../utils/moviePosterDrawer');
+  for (const n of [201, 300, 400, 500]) {
+    const movies = entries(n).map((m, i) => ({ ...m, key: String(i) }));
+    for (const layout of ['whole', 'month', 'rating']) {
+      const coverJobs = new Map();
+      const data = {
+        movies, coverJobs, dense: true, hideScore: n > 300, numericMonths: true,
+        posterPage: 2, posterPages: 2, totalCount: n * 2
+      };
+      const { width, height } = Drawer.computeLayoutSize(layout, movies, data);
+      assert.ok(height > 2080 && height <= 6708);
+      const ctx = fakeCtx();
+      const texts = [];
+      ctx.fillText = t => texts.push(String(t));
+      const drawer = new Drawer({}, ctx, width, height);
+      const positions = new Set();
+      drawer._drawCover = (node, x, y, w, h) => {
+        assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h < height - 130);
+        positions.add([x, y].join(','));
+      };
+      drawer.draw(data, {}, 'paper', layout);
+      assert.strictEqual(coverJobs.size, n);
+      for (const m of movies.slice().reverse()) coverJobs.get(m)(null);
+      assert.strictEqual(positions.size, n);
+      assert.ok(texts.includes(`第 2 / 2 张 · 本张 ${n} 部`));
+      assert.ok(!texts.some(t => /最早|片\d/.test(t)));
+      assert.strictEqual(texts.filter(t => t.startsWith('★ ')).length, layout === 'rating' || data.hideScore ? 0 : n);
+    }
+  }
+});
+
 test('每日电影按月份排版：首排显示月号和部数，只有跨年时才单列年份', () => {
   const Drawer = require('../utils/moviePosterDrawer');
   function labels(dates) {

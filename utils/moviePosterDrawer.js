@@ -7,7 +7,7 @@
  *
  * 用法：
  *   const { width, height } = MoviePosterDrawer.computeSize(movies.length);        // layout 'whole'
- *   const { width, height } = MoviePosterDrawer.computeLayoutSize(layout, movies); // month/rating/calendar 长图（高随内容）
+ *   const { width, height } = MoviePosterDrawer.computeLayoutSize(layout, movies, data); // 分区、日历与 dense 长图
  *   canvas.width = width; canvas.height = height;
  *   new MoviePosterDrawer(canvas, ctx, width, height).draw(data, coverNodes, themeId, layout);
  *
@@ -77,14 +77,16 @@ const POSTER_W = 1242;
 const POSTER_H = 1660;
 const POSTER_W_XL = 1560;  // 整体版式 >= WIDE_FROM 部时加宽（仍 3:4 → 1560×2080），14 列封面墙
 const WIDE_FROM = 97;
-const MAX_MOVIES = 300;    // 绘制上限；分享页超出时按日期取前 300 部、统计仍按全量、页脚注明
+const MAX_MOVIES = 300;    // 日历及其他复用此绘制器的页面沿用原上限
+const PAGE_SIZE = 500;     // 每日电影经典长图
+const LONG_MAX_H = Math.round(POSTER_W_XL * 4.3);
 
 const HEAD_TOP = 72;       // 抬头上沿（设计稿 1080 宽的坐标，画的时候整体放大 s 倍）
 const FOOT_H = 92;         // 底部署名带
 const RICH_FROM = 150;     // 格宽（设计稿坐标）够这么多才写「片名 + 星级」
 const TITLE_FROM = 36;     // 够这么多才写片名，保证 200 部以内打开「片名」开关时均可见
 
-// ============ 布局：三种模式（画布始终 3:4）============
+// ============ 布局：三种模式（常规画布 3:4，dense 网格为长图）============
 //   n === 1        cover —— 海报满幅做背景 + 蒙版 + 悬浮文字（同「全网评分查询」详情）
 //   n === 2 / 3    rows  —— 纵向排列：海报在左、文案在右
 //   n >= 4         grid  —— 试每种列数，取封面最大的；差不多大时选最后一行空位少的（排满最整齐）
@@ -155,6 +157,20 @@ function computeLayout(count, opts) {
   const FOOTER = Math.round(FOOT_H * s);
   const innerW = W - 2 * PAD;
   const areaTop = HEADER + Math.round(16 * s);
+  if (opts && opts.dense) {
+    // 保持封面比例，按内容拉长画布，超出高度预算才增加列数。
+    const gap = 12;
+    for (let cols = 10; cols <= 16; cols++) {
+      const cellW = Math.floor((innerW - (cols - 1) * gap) / cols);
+      const posterH = Math.round(cellW * 1.42);
+      const gridH = Math.ceil(n / cols) * (posterH + gap) - gap;
+      const height = areaTop + gridH + FOOTER + 64;
+      if (height <= LONG_MAX_H) return {
+        mode: 'grid', W, H: height, PAD, s, areaTop, headX: PAD, cols, cellW, posterH,
+        gridH, availH: gridH, ROWGAP: gap, COLGAP: gap, tier: 'bare', textH: 0
+      };
+    }
+  }
   const areaBottom = H - FOOTER;
   const availH = areaBottom - areaTop;
 
@@ -173,7 +189,7 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function tidy(v) { const x = Number(v); return Number.isFinite(x) ? String(Math.round(x * 10) / 10) : ''; }
 
 // ============ 分区版式（按月份 / 按评分）：年度观影总结长图 ============
-//   画布宽固定 1560，高随内容伸展（下限 3:4，上限 4.3 倍宽——超出先加列（最多 12）、再整体缩小）。
+//   画布宽固定 1560，高随内容伸展（下限 3:4，上限 4.3 倍宽——超出先加列、再整体缩小）。
 //   每段：左侧标签栏（月份：两位月号/中文月/部数；评分：星级数/星星/力荐/部数），右侧封面网格（封面 + 单行片名）。
 //   参考小红书「年度阅读总结」长图的排版。
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -221,32 +237,33 @@ function groupByRating(movies) {
 const SECTION_TITLE_MIN = 80;
 function sectionTitleSize(cellW) { return Math.round(clamp(cellW * 0.22, 18, 26)); }
 
-function computeSectionLayout(groups, n) {
+function computeSectionLayout(groups, n, dense) {
   const W = SECTION_W;
   const s = W / 1080;
   const PAD = SECTION_PAD;
   const labelW = SECTION_LABEL_W;
   const HEADER = headerH(s);
-  const FOOTER = Math.round(FOOT_H * s);
+  const FOOTER = Math.round(FOOT_H * s) + (dense ? 48 : 0);
   const minH = Math.round(W * 4 / 3);
   const softH = Math.round(W * 3);      // 4680：超过就先加列（稀疏的 12 段长图别被大封面撑得老长）
-  const maxH = Math.round(W * 4.3);     // 6708：硬上限，12 个月 × 20 部（10 列两行、封面 105px 带片名）刚好放下；面积 1046 万像素 < iOS 1677 万上限
+  const maxH = LONG_MAX_H;
   const gridW = W - 2 * PAD - labelW;
 
-  // 起步列数随总数走（少的时候格子大），最多加到 12 列；12 列 × 12 月 × 2 行 = 288 部带片名
+  // 起步列数随总数走（少的时候格子大），常规最多 12 列，紧凑最多 15 列。
   const baseCols = n <= 6 ? 3 : n <= 12 ? 4 : n <= 24 ? 5 : n <= 60 ? 6 : n <= 120 ? 8 : 10;
   const build = (cols, k) => {
-    const gap = Math.round(20 * k);
+    const gap = Math.round((dense ? 12 : 20) * k);
     const cellW = Math.floor((gridW - (cols - 1) * gap) / cols * k);   // k<1：缩格，网格靠左不铺满
     const coverH = Math.round(cellW * 1.44);
-    const titled = cellW >= SECTION_TITLE_MIN;
+    const titled = !dense && cellW >= SECTION_TITLE_MIN;
     const titleH = titled ? 14 + sectionTitleSize(cellW) + 12 : 0;
-    const rowGap = Math.round(20 * k);
-    const secPad = Math.round(40 * k);
+    const rowGap = gap;
+    const secPad = Math.round((dense ? 26 : 40) * k);
     let y = HEADER;
     const secs = groups.map(g => {
       const rows = Math.ceil(g.movies.length / cols);
-      const h = secPad * 2 + rows * (coverH + titleH) + (rows - 1) * rowGap;
+      const gridH = rows * (coverH + titleH) + (rows - 1) * rowGap;
+      const h = secPad * 2 + (dense && g.kind === 'rating' ? Math.max(gridH, 250) : gridH);
       const sec = Object.assign({}, g, { rows, top: y, h });
       y += h;
       return sec;
@@ -255,33 +272,33 @@ function computeSectionLayout(groups, n) {
     return { W, s, PAD, headX: PAD, labelW, HEADER, FOOTER, cols, gap, cellW, coverH, titled, titleH, rowGap, secPad, secs, contentH, k };
   };
 
-  // 内容过高：先加列（最多 12 列，目标 softH），仍超硬上限则整体缩小格子
+  // 紧凑长图尽量铺满横向，保留封面尺寸。月份特别多时再缩小格子。
   let L = build(baseCols, 1);
-  for (let cols = baseCols + 1; L.contentH > softH && cols <= 12; cols++) {
+  for (let cols = baseCols + 1; L.contentH > (dense ? maxH : softH) && cols <= (dense ? 15 : 12); cols++) {
     const next = build(cols, 1);
     // 已经在硬上限内、再加列会把封面挤到 100px 以下：停，别为了「更短」牺牲可读性
     if (L.contentH <= maxH && next.cellW < 100) break;
     L = next;
   }
-  for (let i = 0; i < 3 && L.contentH > maxH; i++) {
+  for (let i = 0; i < 8 && L.contentH > maxH; i++) {
     // 分区高度各项都随 k 线性缩放，缩一两次即可逼近上限（片名去留会跳变，故迭代）
-    L = build(L.cols, L.k * (maxH - HEADER - FOOTER) / (L.contentH - HEADER - FOOTER));
+    L = build(L.cols, L.k * Math.min(0.99, (maxH - HEADER - FOOTER) / (L.contentH - HEADER - FOOTER)));
   }
   L.H = Math.max(minH, L.contentH);
   L.n = n;
   return L;
 }
 
-function computeMonthLayout(movies) {
-  const list = (movies || []).slice(0, MAX_MOVIES);
-  const L = computeSectionLayout(groupByMonth(list), Math.max(1, list.length));
+function computeMonthLayout(movies, dense) {
+  const list = (movies || []).slice(0, dense ? PAGE_SIZE : MAX_MOVIES);
+  const L = computeSectionLayout(groupByMonth(list), Math.max(1, list.length), dense);
   L.mode = 'month';
   return L;
 }
 
-function computeRatingLayout(movies) {
-  const list = (movies || []).slice(0, MAX_MOVIES);
-  const L = computeSectionLayout(groupByRating(list), Math.max(1, list.length));
+function computeRatingLayout(movies, dense) {
+  const list = (movies || []).slice(0, dense ? PAGE_SIZE : MAX_MOVIES);
+  const L = computeSectionLayout(groupByRating(list), Math.max(1, list.length), dense);
   L.mode = 'rating';
   return L;
 }
@@ -373,17 +390,21 @@ class MoviePosterDrawer {
   }
 
   // 长图类版式（month / rating / calendar）的画布尺寸：高随内容变，需要拿到 movies（含 date / rating）
-  static computeLayoutSize(layout, movies) {
+  static computeLayoutSize(layout, movies, opts = {}) {
     if (!movies || !movies.length) return { width: POSTER_W, height: POSTER_H, cols: 1 };
-    const l = layout === 'month' ? computeMonthLayout(movies)
-      : layout === 'rating' ? computeRatingLayout(movies)
+    const l = layout === 'month' ? computeMonthLayout(movies, opts.dense)
+      : layout === 'rating' ? computeRatingLayout(movies, opts.dense)
       : layout === 'calendar' ? computeCalendarLayout(movies)
-      : computeLayout((movies || []).length);
+      : computeLayout(movies.length, opts);
     return { width: l.W, height: l.H, cols: l.cols || 1 };
   }
 
   // 所选电影是否都在同一个月——「日历」版式的前提
   static isSingleMonth(movies) { return isSingleMonth(movies); }
+
+  static orderByRating(movies) {
+    return groupByRating(movies).reduce((list, group) => list.concat(group.movies), []);
+  }
 
   // layout: 'whole'（默认；1 部 cover / 2~3 部 rows / 4+ 网格）
   //       | 'month' 逐月分区 | 'rating' 逐星级分区 | 'calendar' 单月日历（均仅多部生效）
@@ -395,26 +416,30 @@ class MoviePosterDrawer {
     const ctx = this.ctx;
     const d = data || {};
     const hideScore = layout === 'rating' ? false : !!d.hideScore;
-    this.hideTitle = !!d.hideTitle;
+    this.hideTitle = !!d.hideTitle || !!d.dense;
+    this.coverJobs = d.coverJobs;
     this.hideWatermark = !!d.hideWatermark;
     this.showCompactScore = layout === 'rating' ? false : d.hideScore === false;
-    const movies = (d.movies || []).slice(0, MAX_MOVIES).map(m => hideScore
+    // 紧凑网格只用角标显示评分，保留原对象供封面加载完成后定位。
+    const movies = (d.movies || []).slice(0, d.dense ? PAGE_SIZE : MAX_MOVIES).map(m => hideScore && !d.dense
       ? { ...m, rating: 0, platformRatings: [] } : m);
     this.fontsReady = !!d.fontsReady;
     this.customTitle = String(d.customTitle || '').trim().slice(0, 20);
     this.periodLead = String(d.periodLead || '');   // 「2026年度」/「2026年6月」，有则长图标题不再从日期推
-    // 范围内超过 MAX_MOVIES 部时分享页只传前 300 部，但统计按全量（fullStats）、页脚注明只展示了前 N 部
+    this.posterPage = d.posterPage;
+    this.posterPages = d.posterPages;
+    this.crossYear = d.crossYear;
     this.fullStats = d.fullStats || null;
     this.dateSpan = d.dateSpan || '';
     this.totalCount = Number(d.totalCount) || movies.length;
 
     if (!movies.length) { this._drawEmptyPoster(); return; }
     if (layout !== 'whole' && movies.length >= 1) {
-      if (layout === 'month') { this._drawSectionPoster(movies, computeMonthLayout(movies), d.numericMonths); return; }
-      if (layout === 'rating') { this._drawSectionPoster(movies, computeRatingLayout(movies)); return; }
+      if (layout === 'month') { this._drawSectionPoster(movies, computeMonthLayout(movies, d.dense), d.numericMonths); return; }
+      if (layout === 'rating') { this._drawSectionPoster(movies, computeRatingLayout(movies, d.dense)); return; }
       if (layout === 'calendar') { this._drawCalendarPoster(movies, computeCalendarLayout(movies)); return; }
     }
-    const L = computeLayout(movies.length || 1, { hideTitle: this.hideTitle, hideScore, annual: this.P.annual });
+    const L = computeLayout(movies.length || 1, { dense: d.dense, hideTitle: this.hideTitle, hideScore, annual: this.P.annual });
 
     // cover 模式：海报即背景，独立走一套绘制（不画渐变底/头部/水印）
     if (L.mode === 'cover') {
@@ -731,7 +756,10 @@ class MoviePosterDrawer {
     ctx.font = this.P.f(500, 20 * s);
     ctx.fillStyle = C.inkSoft;
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(`共 ${this.totalCount} ${this.V.unit}，海报按时间展示最早的 ${shown} ${this.V.unit}`, this.w / 2, this.h - Math.round(76 * s));
+    const text = this.posterPages > 1
+      ? `第 ${this.posterPage} / ${this.posterPages} 张 · 本张 ${shown} ${this.V.unit}`
+      : `共 ${this.totalCount} ${this.V.unit}，海报按时间展示最早的 ${shown} ${this.V.unit}`;
+    ctx.fillText(text, this.w / 2, this.h - Math.round(76 * s));
     ctx.textAlign = 'left';
   }
 
@@ -782,7 +810,7 @@ class MoviePosterDrawer {
 
     const gridX = L.PAD + L.labelW;
     const unit = this.V.unit;
-    const crossYear = L.secs.length > 1 && L.secs[0].year !== L.secs[L.secs.length - 1].year;
+    const crossYear = this.crossYear || (L.secs.length > 1 && L.secs[0].year !== L.secs[L.secs.length - 1].year);
     L.secs.forEach((sec, si) => {
       const top = sec.top;
       const labelY = top + L.secPad + Math.round(62 * s);
@@ -824,8 +852,7 @@ class MoviePosterDrawer {
         const row = Math.floor(i / L.cols), col = i % L.cols;
         const x = gridX + col * (L.cellW + L.gap);
         const y = top + L.secPad + row * (L.coverH + L.titleH + L.rowGap);
-        this._drawShadowCover(m, x, y, L.cellW, L.coverH, Math.max(6, Math.round(L.cellW * 0.05)), s);
-        if (sec.kind === 'month') this._compactScore(m, x, y, L.cellW, L.coverH);
+        this._drawGridCover(m, x, y, L.cellW, L.coverH, s, sec.kind === 'month');
         if (L.titled && !this.hideTitle) {
           const fs = sectionTitleSize(L.cellW);
           ctx.font = P.f(500, fs);
@@ -1000,8 +1027,27 @@ class MoviePosterDrawer {
     ctx.restore();
   }
 
-  // 带阴影的圆角封面（长图版式共用）
+  _drawGridCover(m, x, y, w, h, s, withScore) {
+    const r = Math.max(6, Math.round(w * 0.05));
+    if (this.coverJobs) {
+      // 先按排版顺序画阴影，再异步填图，加载顺序不影响相邻封面和角标。
+      this._drawShadow(x, y, w, h, r, s);
+      this.coverJobs.set(m, node => {
+        this._drawCover(node, x, y, w, h, r, '');
+        if (withScore) this._compactScore(m, x, y, w, h);
+      });
+      return;
+    }
+    this._drawShadowCover(m, x, y, w, h, r, s);
+    if (withScore) this._compactScore(m, x, y, w, h);
+  }
+
   _drawShadowCover(m, x, y, w, h, r, s) {
+    this._drawShadow(x, y, w, h, r, s);
+    this._drawCover(this.covers[m.key], x, y, w, h, r, this.hideTitle ? '' : m.title);
+  }
+
+  _drawShadow(x, y, w, h, r, s) {
     const ctx = this.ctx, C = this.C;
     ctx.save();
     ctx.shadowColor = `rgba(${this.P.shadow},0.26)`;
@@ -1011,7 +1057,6 @@ class MoviePosterDrawer {
     ctx.fillStyle = C.ph2;
     ctx.fill();
     ctx.restore();
-    this._drawCover(this.covers[m.key], x, y, w, h, r, this.hideTitle ? '' : m.title);
   }
 
   // ============ 2~3 部：纵向排列，海报左、文案右 ============
@@ -1085,8 +1130,7 @@ class MoviePosterDrawer {
   // ============ 网格单元：封面 + 片名（够宽再加一行：日期靠左、星星靠右）============
   _drawTile(x, y, L, m) {
     const ctx = this.ctx, C = this.C, P = this.P, s = L.s, w = L.cellW;
-    this._drawShadowCover(m, x, y, w, L.posterH, Math.max(6, Math.round(w * 0.05)), s);
-    if (L.tier !== 'rich') this._compactScore(m, x, y, w, L.posterH);
+    this._drawGridCover(m, x, y, w, L.posterH, s, L.tier !== 'rich');
     if (L.tier === 'bare') return;
 
     const size = tileTitleSize(w, s);
@@ -1314,6 +1358,7 @@ class MoviePosterDrawer {
 }
 
 MoviePosterDrawer.THEMES = THEME_LIST;
+MoviePosterDrawer.PAGE_SIZE = PAGE_SIZE;
 MoviePosterDrawer.DEFAULT_THEME = DEFAULT_THEME;
 MoviePosterDrawer.MOVIE_VOCAB = MOVIE_VOCAB;
 

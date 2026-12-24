@@ -31,7 +31,6 @@ const RECEIPT_INK_KEY = 'moviePosterReceiptInk';           // 油墨字：'on' =
 const receiptLayout = posterIndex.get('statement');
 const ORDINAL_WAIT = 2500;                             // 「我记录的第 N 部」最多等这么久，超时就先不画
 const TITLE_MAX = 20;                                  // 自定义标题字数上限
-const MAX_MOVIES = 300;                                // 绘制器上限：超出按日期取前 300 部，统计仍按全量、海报页脚注明
 
 function keyOf(m) { return `${m.date}-${m.ts}`; }
 
@@ -62,6 +61,7 @@ Page({
     empty: false,        // 范围内没有观影记录（画空态，保存按钮禁用）
     previewW: 300,
     previewH: 400,
+    previewPath: '',
     slotH: 400,          // 预览槽固定高度：切换比例时按钮不跳动
     isGenerating: false,
     needRewardedAd: false,
@@ -78,6 +78,12 @@ Page({
     hideRatings: false,  // 单部电影是否隐藏全部平台评分
     showFilmTitle: true,
     showRating: true,
+    dense: false,
+    largeList: false,
+    largeRating: false,   // 超过 300 部时单独记住本次选择，不覆盖普通片单的偏好
+    posterPage: 1,
+    posterPages: 1,
+    pageMovies: 0,
     posterPro: false,
     hideWatermark: false,
 
@@ -134,6 +140,12 @@ Page({
     const key = e.currentTarget.dataset.key;
     if (!this.data.ready || this.data.isGenerating || !['showFilmTitle', 'showRating', 'hideWatermark'].includes(key)) return;
     if (key === 'showRating' && !this._isSingle && this._style() === 'classic' && this.data.posterLayout === 'rating') return;
+    if (key === 'showFilmTitle' && this.data.dense) return;
+    if (key === 'showRating' && this.data.largeList) {
+      this.setData({ largeRating: !this.data.largeRating, ready: false });
+      this.generatePoster();
+      return;
+    }
     if (key === 'hideWatermark' && !adConfig.isAdFree()) {
       wx.showModal({
         title: 'Pro 会员专享',
@@ -266,10 +278,6 @@ Page({
     else wx.redirectTo({ url: '/pages/daily/movie/index' });
   },
 
-  onShareAppMessage() {
-    return { title: '我的观影记录', path: '/pages/daily/movie/index' };
-  },
-
   // ================= 范围模式：取数 + 筛选 =================
   fetchAll() {
     wx.cloud.callFunction({
@@ -312,7 +320,7 @@ Page({
   },
 
   // 按当前范围筛出电影 → 重建 posterData（除日历外按「部」去重，与日历页统计口径一致）
-  _applyRange() {
+  _applyRange(page = 1) {
     const { rangeMode, rangeYear, rangeMonth } = this.data;
     const prefix = rangeMode === 'month' ? `${rangeYear}-${pad2(rangeMonth)}` : String(rangeYear);
     const all = this._all || [];
@@ -322,12 +330,27 @@ Page({
     list.sort((a, b) => (a.date !== b.date) ? (a.date < b.date ? -1 : 1) : ((a.ts || 0) - (b.ts || 0)));
     const lead = rangeMode === 'month' ? `${rangeYear}年${rangeMonth}月` : `${rangeYear}年度`;
     const keepTitle = this.posterData ? (this.posterData.customTitle || '') : '';
-    this._buildPosterData(list);
+    this._buildPosterData(list, page);
+    const { movies, dense, posterPages, totalCount } = this.posterData;
     this.posterData.numericMonths = true;
     this.posterData.periodLead = rangeMode === 'all' ? '我的' : lead;
-    if (rangeMode === 'all') this.posterData.dateSpan = posterModel.allTimePeriod(all).spanText;
+    if (rangeMode === 'all' || posterPages > 1) this.posterData.dateSpan = posterModel.allTimePeriod(this._rangeRaw).spanText;
+    this.posterData.crossYear = list.length > 1 && String(list[0].date).slice(0, 4) !== String(list[list.length - 1].date).slice(0, 4);
     this.posterData.customTitle = keepTitle;
-    this.safeSetData({ empty: list.length === 0 });
+    this.safeSetData({
+      empty: !totalCount, dense, largeList: dense && totalCount > 300,
+      posterPage: page, posterPages, pageMovies: movies.length
+    });
+  },
+
+  onPosterPage(e) {
+    const { ready, isGenerating, posterPage, posterPages } = this.data;
+    const dir = Number(e.currentTarget.dataset.dir);
+    const page = posterPage + dir;
+    if (!ready || isGenerating || Math.abs(dir) !== 1 || page < 1 || page > posterPages) return;
+    this.setData({ ready: false });
+    this._applyRange(page);
+    this.generatePoster();
   },
 
   onRangeMode(e) {
@@ -362,11 +385,21 @@ Page({
   },
 
   // ---- 组装海报数据（标题/副标题/均分/逐部字段）；返回需要 setData 的补丁，由调用方合批 ----
-  _buildPosterData(selection) {
-    // 绘制器最多渲染 300 部：超出的按日期截前 300，但统计（部数/平均分/观影日）按全量算，海报页脚会注明
+  _buildPosterData(selection, posterPage = 1) {
     const totalCount = selection.length;
     const fullStats = MoviePosterDrawer.summarize(selection);
-    if (selection.length > MAX_MOVIES) selection = selection.slice(0, MAX_MOVIES);
+    const layout = this._layout();
+    const classic = !this._isSingle && this._style() === 'classic' && layout !== 'calendar';
+    const dense = classic && totalCount > 200;
+    const posterPages = classic ? Math.max(1, Math.ceil(totalCount / MoviePosterDrawer.PAGE_SIZE)) : 1;
+    if (posterPages > 1) {
+      // 先按全量排星级，再均分，避免末张只剩一两部。
+      if (layout === 'rating') selection = MoviePosterDrawer.orderByRating(selection);
+      const boundary = i => Math.floor(i * totalCount / posterPages);
+      selection = selection.slice(boundary(posterPage - 1), boundary(posterPage));
+    } else if (!classic) {
+      selection = selection.slice(0, 300);
+    }
     const n = selection.length;
     let subtitle = '';
     if (n) {
@@ -399,7 +432,7 @@ Page({
       note: m.note || '',
       platformRatings: m.platformRatings || []
     }));
-    this.posterData = { title: '我的观影记录', subtitle, avgText, movies, customTitle: '', periodLead: '', totalCount, fullStats };
+    this.posterData = { title: '我的观影记录', subtitle, avgText, movies, customTitle: '', periodLead: '', totalCount, fullStats, dense, posterPage, posterPages };
 
     // 单部电影：记住完整平台评分，按开关整体隐藏
     let hasRatings = false;
@@ -410,7 +443,7 @@ Page({
     }
     const size = this._isSingle
       ? MoviePosterDrawer.computeSize(Math.max(1, n))
-      : MoviePosterDrawer.computeLayoutSize(this._layout(), movies);
+      : MoviePosterDrawer.computeLayoutSize(layout, movies, this.posterData);
     this._canvasW = size.width;
     this._canvasH = size.height;
     return { hasRatings };
@@ -451,10 +484,8 @@ Page({
     if (layout === 'calendar' && !this.data.calendarOk) { toast.show(this, '日历版式只在「月度」范围下可用'); return; }
     if (!this.data.ready) return;
     try { wx.setStorageSync(LAYOUT_STORAGE_KEY, layout); } catch (err) {}
-    const wasCal = this._layout() === 'calendar';
     this.setData({ posterLayout: layout, ready: false });
-    // 日历不去重（同一部剧多天各占一格），其余版式按部去重：跨过日历边界要重筛
-    if (wasCal !== (layout === 'calendar')) this._applyRange();
+    this._applyRange();
     this.generatePoster();
   },
 
@@ -486,10 +517,8 @@ Page({
     try { wx.setStorageSync(RANGE_STYLE_KEY, id); } catch (err) {}
     this._posterLayout = this._layoutTag(id);
     if (id !== 'classic') ensureFonts();
-    const wasCal = this._layout() === 'calendar';
     this.setData({ rangeStyle: id, stageOk: posterIndex.hasStage(id), ready: false });
-    // 只有经典的日历不去重：跨过这个边界要重筛
-    if (wasCal !== (this._layout() === 'calendar')) this._applyRange();
+    this._applyRange();
     this.generatePoster();
   },
 
@@ -582,8 +611,8 @@ Page({
   _displayOptions() {
     const lockScore = !this._isSingle && this._style() === 'classic' && this.data.posterLayout === 'rating';
     return {
-      hideTitle: !this.data.showFilmTitle,
-      hideScore: lockScore ? false : !this.data.showRating,
+      hideTitle: this.data.dense || !this.data.showFilmTitle,
+      hideScore: lockScore ? false : !(this.data.largeList ? this.data.largeRating : this.data.showRating),
       hideWatermark: this.data.hideWatermark && adConfig.isAdFree()
     };
   },
@@ -632,9 +661,9 @@ Page({
   _resolveCanvasSize() {
     const layout = this._layout();
     const movies = this.posterData.movies;
-    const base = (this._isSingle || (layout === 'whole' && movies.length))
+    const base = this._isSingle
       ? MoviePosterDrawer.computeSize(Math.max(1, movies.length))
-      : MoviePosterDrawer.computeLayoutSize(layout, movies);
+      : MoviePosterDrawer.computeLayoutSize(layout, movies, this.posterData);
     let W = base.width, H = base.height;
     if (this.data.posterMode === 'raw' && this._isSingle && movies.length) {
       const node = this._coverNodes[movies[0].key];
@@ -660,6 +689,7 @@ Page({
 
   async generatePoster() {
     this._previewTemp = '';
+    if (this.data.previewPath) this.safeSetData({ previewPath: '' });
     try {
       const canvas = await new Promise((resolve, reject) => {
         wx.createSelectorQuery().in(this).select('#movieCard').fields({ node: true, size: true }).exec(res => {
@@ -679,7 +709,10 @@ Page({
       const coverList = rangeModel
         ? Array.from(new Set(posterIndex.get(style).coverFilms(rangeModel)))
         : this.posterData.movies;
-      await this._ensureCovers(canvas, ctx, coverList);
+      // 大片单先画底图，封面加载一张就画一张，不同时持有几百张原图。
+      const jobs = this.posterData.dense ? new Map() : null;
+      if (jobs) this._coverNodes = {};
+      else await this._ensureCovers(canvas, ctx, coverList);
       if (this._destroyed) return;
 
       let next = null;
@@ -704,7 +737,11 @@ Page({
         next.layout.draw(ctx, next.model, this._coverNodes, next.env);
       } else {
         const drawer = new MoviePosterDrawer(canvas, ctx, this._canvasW, this._canvasH);
-        drawer.draw({ ...this.posterData, ...this._displayOptions() }, this._coverNodes, this.data.receiptPalette, this._layout());
+        drawer.draw({ ...this.posterData, ...this._displayOptions(), coverJobs: jobs }, this._coverNodes, this.data.receiptPalette, this._layout());
+        if (jobs) {
+          await this._ensureCovers(canvas, ctx, coverList, (movie, node) => jobs.get(movie)(node));
+          if (this._destroyed) return;
+        }
       }
 
       await new Promise(resolve => {
@@ -718,27 +755,30 @@ Page({
         return this.generatePoster();
       }
       this._previewTemp = res.tempFilePath;
-      this.safeSetData({ ready: true });
+      this.safeSetData({ ready: true, previewPath: jobs ? this._previewTemp : '' });
       if (this._titleDirty) { this._titleDirty = false; this.onTitleCommit(); }
     } catch (err) {
       console.error('movie share render fail', err);
       this._rendered = false;
       if (!this._destroyed) {
         toast.show(this, '生成失败');
-        this.safeSetData({ ready: true });   // 别把控件锁死，让用户能换个范围/版式再试
+        this.safeSetData({ ready: true, coverText: '' });   // 别把控件锁死，让用户能换个范围/版式再试
       }
     }
   },
 
   // 加载缺失的封面为 image 节点（并发加载、只认 cloud:// 封面，见 utils/posterCovers.js）；
   // 要加载的多于 12 张时，忙碌提示显示进度，年度海报不至于干等。
-  async _ensureCovers(canvas, ctx, movies) {
-    const helper = new CanvasHelper(canvas, ctx, { width: this._canvasW, height: this._canvasH });
+  async _ensureCovers(canvas, ctx, movies, onCover) {
+    const size = { width: this._canvasW, height: this._canvasH };
+    // CanvasHelper 也会缓存解码后的图片。逐张绘制时只在单次加载中使用它。
+    const helper = onCover ? null : new CanvasHelper(canvas, ctx, size);
     await ensureCoverNodes({
       movies,
       nodes: this._coverNodes,
+      onCover,
       getTempFileURL: fileList => wx.cloud.getTempFileURL({ fileList }),
-      load: url => helper.loadImage(url, 2),
+      load: url => helper ? helper.loadImage(url, 2) : new CanvasHelper(canvas, ctx, size).loadImage(url, 2, { directLocal: true }),
       isCancelled: () => this._destroyed,
       onProgress: (done, total) => {
         if (total <= 12) return;
@@ -777,6 +817,11 @@ Page({
     }
   },
 
+  _pageSuffix() {
+    const { posterPage, posterPages } = this.data;
+    return posterPages > 1 ? `（第 ${posterPage}/${posterPages} 张）` : '';
+  },
+
   onShareAppMessage() {
     const movies = (this.posterData && this.posterData.movies) || [];
     const count = (this.posterData && this.posterData.totalCount) || movies.length;
@@ -790,7 +835,7 @@ Page({
         : `我 ${period}看了 ${count} 部电影，这是我的观影海报`;
     }
     return {
-      title,
+      title: title + this._pageSuffix(),
       path: '/pages/daily/movie/index',
       imageUrl: this._previewTemp || ''
     };
@@ -804,6 +849,8 @@ Page({
       : movies.length > 0
         ? `我记录了 ${count} 部电影，来看看我的观影海报`
         : '用标记吧记录每日观影，生成专属电影票根';
-    return { title, query: '' };
+    const message = { title: title + this._pageSuffix(), query: '' };
+    if (this.data.posterPages > 1 && this._previewTemp) message.imageUrl = this._previewTemp;
+    return message;
   }
 });
