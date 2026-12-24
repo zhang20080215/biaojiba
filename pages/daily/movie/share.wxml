@@ -56,7 +56,7 @@
         <view class="opt-row">
           <text class="opt-label">范围</text>
           <view class="mode-row range-modes">
-            <view class="mode-tab {{rangeMode === 'all' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="all">全部</view>
+            <view class="mode-tab range-all {{rangeMode === 'all' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="all" role="button" aria-label="{{posterPro ? '全部' : '全部，Pro 会员专享'}}">全部<text wx:if="{{!posterPro}}" class="pro-badge">PRO</text></view>
             <view class="mode-tab {{rangeMode === 'year' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="year">年度</view>
             <view class="mode-tab {{rangeMode === 'month' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="month">月度</view>
           </view>

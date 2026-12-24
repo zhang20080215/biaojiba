@@ -120,9 +120,44 @@ Page({
 
   onShow() { this.syncPosterPro(); },
 
+  canSelectRange(mode) {
+    if (mode !== 'all') return true;
+    this.syncPosterPro();
+    if (this.data.posterPro) {
+      this._previousRange = this.data.rangeMode;
+      return true;
+    }
+    wx.showModal({
+      title: 'Pro 会员专享',
+      content: '开通 Pro 后，可以把历年的观影记录合在一起生成海报。年度和月度海报可继续免费使用。',
+      confirmText: '去开通 Pro',
+      cancelText: '暂不开通',
+      success: res => {
+        if (res.confirm && !this._destroyed) wx.navigateTo({ url: '/pages/vip/index?from=movie_poster_all' });
+      }
+    });
+    return false;
+  },
+
+  _allRangeLocked() {
+    return !this._isSingle && this.data.rangeMode === 'all' && !adConfig.isAdFree();
+  },
+
   syncPosterPro() {
     const posterPro = adConfig.isAdFree();
-    if (this._destroyed || posterPro === this.data.posterPro) return;
+    if (this._destroyed) return;
+    if (!posterPro && !this._isSingle && this.data.rangeMode === 'all') {
+      // 会员到期或撤销时，作废当前图片和仍在绘制的全部范围海报。
+      this._previewTemp = '';
+      this._displayDirty = false;
+      const { rangeYear, rangeMonth } = this.data;
+      this._reRange({
+        ...this._rangePatch(this._previousRange || 'month', rangeYear, rangeMonth),
+        posterPro: false, hideWatermark: false, previewPath: '', coverText: ''
+      });
+      return;
+    }
+    if (posterPro === this.data.posterPro) return;
     const hideWatermark = posterPro && !!this._preferNoWatermark;
     const redraw = this.data.hideWatermark !== hideWatermark && this._rendered;
     this.setData({ posterPro, hideWatermark });
@@ -597,6 +632,9 @@ Page({
   },
 
   async generatePoster() {
+    if (this._allRangeLocked()) { this.syncPosterPro(); return; }
+    const data = this.posterData;
+    const stale = () => this._destroyed || this.posterData !== data;
     this._previewTemp = '';
     if (this.data.previewPath) this.safeSetData({ previewPath: '' });
     try {
@@ -606,7 +644,7 @@ Page({
           else resolve(res[0].node);
         });
       });
-      if (this._destroyed) return;
+      if (stale()) return;
       const ctx = canvas.getContext('2d');
 
       // 范围内没有记录：新版式没东西可画，走经典的空态（保存按钮是禁用的）
@@ -622,13 +660,13 @@ Page({
       const jobs = this.posterData.dense ? new Map() : null;
       if (jobs) this._coverNodes = {};
       else await this._ensureCovers(canvas, ctx, coverList);
-      if (this._destroyed) return;
+      if (stale()) return;
 
       let next = null;
       if (rangeModel) next = await this._prepareRange(style, rangeModel);
       else if (style !== 'classic') next = await this._prepareStyle(style);
-      else this.posterData.fontsReady = await ensureFonts();
-      if (this._destroyed) return;
+      else data.fontsReady = await ensureFonts();
+      if (stale()) return;
 
       // 封面就绪后再定画布尺寸（raw 单部要用海报真实比例），随后同步预览框
       if (next) {
@@ -645,20 +683,23 @@ Page({
       if (next) {
         next.layout.draw(ctx, next.model, this._coverNodes, next.env);
       } else {
+        const display = this._displayOptions();
+        if (stale()) return;
         const drawer = new MoviePosterDrawer(canvas, ctx, this._canvasW, this._canvasH);
-        drawer.draw({ ...this.posterData, ...this._displayOptions(), coverJobs: jobs }, this._coverNodes, this.data.receiptPalette, this._layout());
+        drawer.draw({ ...data, ...display, coverJobs: jobs }, this._coverNodes, this.data.receiptPalette, this._layout());
         if (jobs) {
           await this._ensureCovers(canvas, ctx, coverList, (movie, node) => jobs.get(movie)(node));
-          if (this._destroyed) return;
+          if (stale()) return;
         }
       }
 
       await new Promise(resolve => {
         canvas.requestAnimationFrame(() => canvas.requestAnimationFrame(resolve));
       });
-      if (this._destroyed) return;
+      if (stale()) return;
       const res = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
-      if (this._destroyed) return;
+      if (stale()) return;
+      if (this._allRangeLocked()) { this.syncPosterPro(); return; }
       if (this._displayDirty) {
         this._displayDirty = false;
         return this.generatePoster();
@@ -667,6 +708,7 @@ Page({
       this.safeSetData({ ready: true, previewPath: jobs ? this._previewTemp : '' });
       if (this._titleDirty) { this._titleDirty = false; this.onTitleCommit(); }
     } catch (err) {
+      if (stale()) return;
       console.error('movie share render fail', err);
       this._rendered = false;
       if (!this._destroyed) {
@@ -679,6 +721,7 @@ Page({
   // 加载缺失的封面为 image 节点（并发加载、只认 cloud:// 封面，见 utils/posterCovers.js）；
   // 要加载的多于 12 张时，忙碌提示显示进度，年度海报不至于干等。
   async _ensureCovers(canvas, ctx, movies, onCover) {
+    const data = this.posterData;
     const size = { width: this._canvasW, height: this._canvasH };
     // CanvasHelper 也会缓存解码后的图片。逐张绘制时只在单次加载中使用它。
     const helper = onCover ? null : new CanvasHelper(canvas, ctx, size);
@@ -688,9 +731,9 @@ Page({
       onCover,
       getTempFileURL: fileList => wx.cloud.getTempFileURL({ fileList }),
       load: url => helper ? helper.loadImage(url, 2) : new CanvasHelper(canvas, ctx, size).loadImage(url, 2, { directLocal: true }),
-      isCancelled: () => this._destroyed,
+      isCancelled: () => this._destroyed || this.posterData !== data,
       onProgress: (done, total) => {
-        if (total <= 12) return;
+        if (total <= 12 || this.posterData !== data) return;
         if (done === total) this.safeSetData({ coverText: '' });
         else if (done === 1 || done % 4 === 0) this.safeSetData({ coverText: `加载封面 ${done}/${total}` });
       }
@@ -727,6 +770,10 @@ Page({
   },
 
   onShareAppMessage() {
+    if (this._allRangeLocked()) {
+      this.syncPosterPro();
+      return { title: '用标记吧记录每日观影', path: '/pages/daily/movie/index' };
+    }
     const movies = (this.posterData && this.posterData.movies) || [];
     const count = (this.posterData && this.posterData.totalCount) || movies.length;
     let title = '我的每日观影海报，来标记吧做同款';
@@ -746,6 +793,10 @@ Page({
   },
 
   onShareTimeline() {
+    if (this._allRangeLocked()) {
+      this.syncPosterPro();
+      return { title: '用标记吧记录每日观影', query: '' };
+    }
     const movies = (this.posterData && this.posterData.movies) || [];
     const count = (this.posterData && this.posterData.totalCount) || movies.length;
     const title = this._isSingle && this.data.showFilmTitle && movies[0] && movies[0].title

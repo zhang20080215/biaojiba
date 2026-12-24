@@ -70,6 +70,7 @@
   <!-- 权益 -->
   <view class="card">
     <view class="card-title">会员权益</view>
+    <view class="right"><text class="right-dot">·</text><text>每日电影海报可选「全部」，汇总历年观影记录</text></view>
     <view class="right"><text class="right-dot">·</text><text>去除小程序内所有广告位，保存海报、每日猜电影也不用再看视频（微信启动时的封面广告由平台展示，不在此列）</text></view>
     <view class="right"><text class="right-dot">·</text><text>后续推出的进阶会员功能、更多平台接入与标记能力也会陆续包含</text></view>
     <view class="right"><text class="right-dot">·</text><text>续费按原到期日往后顺延，不浪费</text></view>

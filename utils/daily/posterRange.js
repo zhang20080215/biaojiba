@@ -71,6 +71,7 @@ function posterRangeMethods(Drawer, dedupe, todayStr) {
     onRangeMode(e) {
       const mode = e.currentTarget.dataset.mode;
       if (!mode || mode === this.data.rangeMode || !this.data.ready) return;
+      if (this.canSelectRange && !this.canSelectRange(mode)) return;
       const patch = this._rangePatch(mode, this.data.rangeYear, this.data.rangeMonth);
       // 离开月度时日历退回整体
       if (!patch.calendarOk && this.data.posterLayout === 'calendar') patch.posterLayout = 'whole';

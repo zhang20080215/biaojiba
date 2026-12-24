@@ -6,13 +6,21 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const layouts = require('../utils/poster');
 
-function posterPage(records, theme = 'movie') {
+function posterPage(records, theme = 'movie', access = { pro: true }) {
   const file = path.resolve(__dirname, '../pages/daily', theme, 'share.js');
+  const local = createRequire(file);
   let page;
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
-    require: createRequire(file), Page(config) { page = config; }
+    wx: access.wx || {},
+    require(id) {
+      if (id.endsWith('/adConfig.js')) return { isAdFree: () => access.pro, isAdFreePassActive: () => true };
+      if (id.endsWith('/rewardedSaveGate.js') && access.gate) return access.gate;
+      return local(id);
+    },
+    Page(config) { page = config; }
   });
   page.setData = patch => Object.assign(page.data, patch);
+  page.renderForTest = page.generatePoster;
   page.generatePoster = () => page.setData({ ready: true });
   page._all = records;
   page._today = '2026-12-23';
@@ -23,6 +31,88 @@ function posterPage(records, theme = 'movie') {
 
 const select = (page, mode) => page.onRangeMode({ currentTarget: { dataset: { mode } } });
 const film = (date, ts, id = ts) => ({ date, ts, doubanId: String(id), title: '电影' + id });
+
+test('每日电影「全部」仅 Pro 可选，取消保留范围和海报，开通后可选，读书不受限', () => {
+  const records = [film('2025-09-01', 1), film('2026-11-01', 2)];
+  const dialogs = [], routes = [];
+  const access = { pro: false, wx: {
+    showModal: opts => dialogs.push(opts),
+    navigateTo: opts => routes.push(opts.url)
+  } };
+  const p = posterPage(records, 'movie', access);
+  const original = p.posterData;
+  for (const style of ['classic', 'tickets', 'statement']) {
+    p.data.rangeStyle = style;
+    select(p, 'all');
+    assert.equal(p.data.rangeMode, 'month');
+    assert.equal(p.posterData, original);
+    dialogs.at(-1).success({ confirm: false });
+  }
+  assert.equal(dialogs.length, 3);
+  assert.deepEqual(routes, []);
+  select(p, 'year');
+  select(p, 'all');
+  assert.equal(p.data.rangeMode, 'year');
+  dialogs.at(-1).success({ confirm: true });
+  assert.deepEqual(routes, ['/pages/vip/index?from=movie_poster_all']);
+  const book = posterPage(records, 'read', access);
+  select(book, 'all');
+  assert.equal(book.posterData.totalCount, 2);
+  access.pro = true;
+  p.onShow();
+  select(p, 'all');
+  assert.equal(p.data.rangeMode, 'all');
+  assert.equal(p.posterData.totalCount, 2);
+  assert.equal(dialogs.length, 4);
+});
+
+test('Pro 到期退回之前的范围，保存和两种分享不再使用全部海报', async () => {
+  for (const action of ['onShow', 'saveImage', 'onShareAppMessage', 'onShareTimeline', 'expireDuringSave']) {
+    const saved = [];
+    const access = {
+      pro: true,
+      wx: { saveImageToPhotosAlbum: opts => saved.push(opts.filePath) },
+      gate: { async ensureGrant() { access.pro = false; return true; } }
+    };
+    const p = posterPage([film('2025-01-01', 1), film('2026-11-01', 2)], 'movie', access);
+    select(p, 'year');
+    select(p, 'all');
+    p._previewTemp = 'all.jpg';
+    p.data.previewPath = 'all.jpg';
+    access.pro = action === 'expireDuringSave';
+    const msg = await p[action === 'expireDuringSave' ? 'saveImage' : action]();
+    assert.equal(p.data.rangeMode, 'year');
+    assert.equal(p.posterData.totalCount, 1);
+    assert.equal(p.data.posterPro, false);
+    assert.equal(p._previewTemp, '');
+    assert.equal(p.data.previewPath, '');
+    assert.deepEqual(saved, []);
+    if (msg) {
+      assert.equal(msg.imageUrl, undefined);
+      assert.doesNotMatch(msg.title, /2 部/);
+    }
+  }
+});
+
+test('全部海报生成中失去会员资格，旧画布回调不能覆盖恢复后的月度预览', async () => {
+  let resume;
+  const query = {
+    in() { return this; }, select() { return this; }, fields() { return this; },
+    exec(callback) { resume = callback; }
+  };
+  const access = { pro: true, wx: { createSelectorQuery: () => query } };
+  const p = posterPage([film('2026-11-01', 1), film('2025-01-01', 2)], 'movie', access);
+  select(p, 'all');
+  p.setData({ ready: false });
+  const pending = p.renderForTest();
+  access.pro = false;
+  p.onShow();
+  assert.equal(p.data.rangeMode, 'month');
+  p._previewTemp = 'month.jpg';
+  resume([{ node: { getContext() { assert.fail('不应继续绘制旧海报'); } } }]);
+  await pending;
+  assert.equal(p._previewTemp, 'month.jpg');
+});
 
 test('全部跨年去重，重看仍计入日期跨度，切回年度/月度保留原位置与自定义标题', () => {
   const p = posterPage([

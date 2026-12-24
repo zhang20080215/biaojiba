@@ -233,6 +233,8 @@ page {
 /* 三个范围按钮给右侧的两位数月份留出空间 */
 .range-modes { gap: 8rpx; flex-wrap: nowrap; }
 .range-modes .mode-tab { padding: 10rpx 14rpx; white-space: nowrap; }
+.range-all { position: relative; }
+.range-all .pro-badge { position: absolute; top: -15rpx; right: -5rpx; padding: 1rpx 6rpx; }
 .range-nav {
   margin-left: auto;
   white-space: nowrap;
