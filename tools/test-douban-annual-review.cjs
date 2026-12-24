@@ -692,9 +692,7 @@ test('500+ movies: editorial extends vertically up to 16x32, wall paginates by 1
   // 2. Poster studio pagination for 250 movies:
   //    - tickets: 3 pages (100, 100, 50)
   //    - statement: 3 pages
-  //    - classic-whole: 3 pages
-  //    - classic-month: split on whole-month boundaries
-  //    - classic-rating: split on star-rating boundaries
+  //    - classic: all 250 fit on one page in each layout
   const review250 = buildDoubanAnnualReview(bigMovies.slice(0, 250));
   const appState = { globalData: { annualPosterPayload: { review: review250, source: 'douban_movie', reviewVersion: 'v250', needsDoubanCovers: false } } };
   const ctx = new Proxy({
@@ -759,16 +757,20 @@ test('500+ movies: editorial extends vertically up to 16x32, wall paginates by 1
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(posterPage.data.showTitle, false);
   assert.equal(posterPage.data.showRating, false);
-  assert.equal(posterPage.data.recordPageCount, 2);
+  assert.equal(posterPage.data.recordPageCount, 1);
+  assert.equal(posterPage.data.dense, true);
+  assert.equal(posterPage.data.posterError, '');
 
   posterPage.onPickClassicLayout({ currentTarget: { dataset: { id: 'month' } } });
   await new Promise(resolve => setTimeout(resolve, 30));
-  assert.ok(posterPage.data.recordPageCount >= 2);
+  assert.equal(posterPage.data.recordPageCount, 1);
+  assert.equal(posterPage.data.posterError, '');
   assert.ok(posterPage.data.recordPageLabel.includes('月'));
 
   posterPage.onPickClassicLayout({ currentTarget: { dataset: { id: 'rating' } } });
   await new Promise(resolve => setTimeout(resolve, 30));
-  assert.ok(posterPage.data.recordPageCount >= 2);
+  assert.equal(posterPage.data.recordPageCount, 1);
+  assert.equal(posterPage.data.posterError, '');
   assert.ok(posterPage.data.recordPageLabel.includes('★'));
 });
 

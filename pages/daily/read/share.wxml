@@ -13,11 +13,10 @@
     </view>
   </view>
 
-  <!-- canvas 原生组件无法用 opacity 隐藏：backing store = 导出分辨率（computeSize），CSS 缩放到 previewW×previewH 显示，
-       屏幕上这块 canvas 即预览图；导出的临时文件仅供「保存到相册」。（结构与 pages/daily/movie/share 逐行对应） -->
-  <view class="content" style="padding-top: {{navOffset}}px;">
+  <!-- 普通海报直接预览 canvas。紧凑长图用导出的图片预览，避免原生画布挡住底部翻页和保存按钮。 -->
+  <view class="content {{posterPages > 1 ? 'paged' : ''}}" style="padding-top: {{navOffset}}px;">
     <!-- 顶部选项面板（首屏即渲染、不做 wx:if 增删，避开 canvas 相邻节点重建的坑）：
-         单本 = 版式 + 背景 + 比例 + 评分开关；范围 = 范围(年度/月度 + 上下切换) + 版式 + 标题 + 背景 -->
+         单本 = 比例 + 评分开关；范围 = 全部/年度/月度 + 版式 + 标题 + 背景 -->
     <view class="opt-panel">
       <block wx:if="{{singleBook}}">
         <!-- 版式：utils/poster 注册表里已实现的 + 经典；只有经典时整行不出现 -->
@@ -56,11 +55,12 @@
       <block wx:else>
         <view class="opt-row">
           <text class="opt-label">范围</text>
-          <view class="mode-row">
+          <view class="mode-row range-modes">
+            <view class="mode-tab {{rangeMode === 'all' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="all">全部</view>
             <view class="mode-tab {{rangeMode === 'year' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="year">年度</view>
             <view class="mode-tab {{rangeMode === 'month' ? 'is-active' : ''}}" bindtap="onRangeMode" data-mode="month">月度</view>
           </view>
-          <view class="range-nav">
+          <view wx:if="{{rangeMode !== 'all'}}" class="range-nav">
             <view class="range-arrow" bindtap="onPrevRange" hover-class="tap-soft">‹</view>
             <text class="range-label">{{rangeLabel}}</text>
             <view class="range-arrow {{canNextRange ? '' : 'is-disabled'}}" bindtap="onNextRange" hover-class="tap-soft">›</view>
@@ -122,11 +122,12 @@
       </block>
       <view class="opt-row display-row">
         <text class="opt-label">显示</text>
-        <view class="douban-row" role="switch" aria-label="显示书名" aria-checked="{{showBookTitle}}" data-key="showBookTitle" bindtap="onDisplayTap">
+        <text wx:if="{{dense}}" class="dense-hint">已隐藏书名</text>
+        <view wx:else class="douban-row" role="switch" aria-label="显示书名" aria-checked="{{showBookTitle}}" data-key="showBookTitle" bindtap="onDisplayTap">
           <view class="douban-switch {{showBookTitle ? 'is-on' : ''}}"><view class="douban-knob"></view></view>书名
         </view>
-        <view wx:if="{{singleBook || rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="douban-row" role="switch" aria-label="显示评分" aria-checked="{{showRating}}" data-key="showRating" bindtap="onDisplayTap">
-          <view class="douban-switch {{showRating ? 'is-on' : ''}}"><view class="douban-knob"></view></view>评分
+        <view wx:if="{{singleBook || rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="douban-row" role="switch" aria-label="显示评分" aria-checked="{{largeList ? largeRating : showRating}}" data-key="showRating" bindtap="onDisplayTap">
+          <view class="douban-switch {{(largeList ? largeRating : showRating) ? 'is-on' : ''}}"><view class="douban-knob"></view></view>评分
         </view>
         <view class="douban-row" role="switch" aria-label="去除底部水印" aria-checked="{{hideWatermark}}" data-key="hideWatermark" bindtap="onDisplayTap">
           <view class="douban-switch {{hideWatermark ? 'is-on' : ''}}"><view class="douban-knob"></view></view>去水印<text wx:if="{{!posterPro}}" class="pro-badge">PRO</text>
@@ -136,17 +137,23 @@
 
     <view class="preview-slot" style="height: {{slotH}}px;">
       <view class="preview-wrap" style="width: {{previewW}}px; height: {{previewH}}px;">
-        <canvas type="2d" id="bookCard" class="poster-canvas" style="width: {{previewW}}px; height: {{previewH}}px;"></canvas>
+        <canvas type="2d" id="bookCard" class="poster-canvas {{dense ? 'offscreen' : ''}}" style="width: {{previewW}}px; height: {{previewH}}px;"></canvas>
+        <image wx:if="{{dense && previewPath}}" class="poster-preview" src="{{previewPath}}" mode="aspectFit" />
       </view>
     </view>
-    <text class="preview-tip">{{(loading || !ready) ? ' ' : (empty ? '这段时间还没有读书记录，换个范围试试' : '点下方「保存到相册」即可保存这张阅读海报')}}</text>
+    <text class="preview-tip">{{(loading || !ready) ? ' ' : (empty ? '这段时间还没有读书记录，换个范围试试' : (posterPages > 1 ? '保存和分享仅针对当前这张海报' : '点下方「保存到相册」即可保存这张阅读海报'))}}</text>
   </view>
 
   <view class="action-bar">
+    <view wx:if="{{posterPages > 1}}" class="poster-pager">
+      <button data-dir="-1" bindtap="onPosterPage" disabled="{{!ready || isGenerating || posterPage <= 1}}">‹ 上一张</button>
+      <text>{{posterPage}} / {{posterPages}} · 本张 {{pageMovies}} 本</text>
+      <button data-dir="1" bindtap="onPosterPage" disabled="{{!ready || isGenerating || posterPage >= posterPages}}">下一张 ›</button>
+    </view>
     <view class="action-row">
       <button class="share-friend-btn" open-type="share" disabled="{{!ready || empty}}">发给好友</button>
       <button class="save-btn" bindtap="saveImage" disabled="{{isGenerating || !ready || empty}}" loading="{{isGenerating}}">
-        {{isGenerating ? '保存中...' : '保存到相册'}}
+        {{isGenerating ? '保存中...' : (posterPages > 1 ? '保存本张' : '保存到相册')}}
       </button>
     </view>
     <navigator class="vip-inline" wx:if="{{needRewardedAd && ready && vipHintVisible}}" url="/pages/vip/index?from=poster" hover-class="vip-inline-hover">

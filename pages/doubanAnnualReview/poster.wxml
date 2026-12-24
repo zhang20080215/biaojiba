@@ -22,7 +22,7 @@
           <image class="poster-image" src="{{posterPath}}" mode="widthFix" show-menu-by-longpress="{{false}}" aria-label="海报预览" />
         </scroll-view>
       </view>
-      <view wx:elif="{{drawing}}" class="poster-placeholder"><view class="spinner"></view>正在生成海报</view>
+      <view wx:elif="{{drawing}}" class="poster-placeholder"><view class="spinner"></view>{{mosaicProgress ? '加载封面 ' + mosaicProgress : '正在生成海报'}}</view>
       <view wx:elif="{{posterError}}" class="poster-placeholder">
         <text>{{posterError}}</text>
         <button class="secondary-button" bindtap="onRetryPoster">重新生成</button>
@@ -78,13 +78,14 @@
       </view>
     </view>
     <view class="display-switches">
-      <view class="display-item" role="switch" aria-label="显示{{vocab.mediaType === 'book' ? '书名' : '片名'}}" aria-checked="{{showTitle}}" data-key="showTitle" bindtap="onDisplayTap">
+      <text wx:if="{{dense}}" class="display-item">已隐藏{{vocab.mediaType === 'book' ? '书名' : '片名'}}</text>
+      <view wx:else class="display-item" role="switch" aria-label="显示{{vocab.mediaType === 'book' ? '书名' : '片名'}}" aria-checked="{{showTitle}}" data-key="showTitle" bindtap="onDisplayTap">
         <text>{{vocab.mediaType === 'book' ? '书名' : '片名'}}</text>
         <view class="setting-track {{showTitle ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
       </view>
-      <view wx:if="{{rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="display-item" role="switch" aria-label="显示评分" aria-checked="{{showRating}}" data-key="showRating" bindtap="onDisplayTap">
+      <view wx:if="{{rangeStyle !== 'classic' || posterLayout !== 'rating'}}" class="display-item" role="switch" aria-label="显示评分" aria-checked="{{largeList ? largeRating : showRating}}" data-key="showRating" bindtap="onDisplayTap">
         <text>评分</text>
-        <view class="setting-track {{showRating ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
+        <view class="setting-track {{(largeList ? largeRating : showRating) ? 'setting-on' : ''}}"><view class="setting-thumb" /></view>
       </view>
       <view wx:if="{{rangeStyle === 'statement'}}" class="display-item" bindtap="onToggleInk" role="switch" aria-label="油墨铅印字效果" aria-checked="{{receiptInk}}">
         <text>油墨</text>

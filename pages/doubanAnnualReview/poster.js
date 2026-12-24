@@ -35,7 +35,6 @@ const CLASSIC_LAYOUTS = [
   { id: 'rating', name: '按评分' }
 ];
 const RECORD_PAGE_SIZE = 100;
-const CLASSIC_PAGE_SIZE = 200;
 const MOSAIC_WINDOW = 50; // 与豆瓣分页、云文件换链上限对齐
 const MOSAIC_CONCURRENCY = 8;
 const DISPLAY_STORAGE_KEY = 'annualRecordsDisplay';
@@ -55,7 +54,7 @@ function monthOfMovie(m) {
 function buildRecordPages(allMovies, rangeStyle, posterLayout, unit = '部') {
   const list = Array.isArray(allMovies) ? allMovies : [];
   if (!list.length) return [{ movies: [], label: `0 ${unit}`, shortLabel: '' }];
-  const pageLimit = rangeStyle === 'classic' ? CLASSIC_PAGE_SIZE : RECORD_PAGE_SIZE;
+  const pageLimit = MoviePosterDrawer.PAGE_SIZE;
 
   if (rangeStyle === 'classic' && posterLayout === 'month') {
     const byMonth = new Map();
@@ -82,7 +81,7 @@ function buildRecordPages(allMovies, rangeStyle, posterLayout, unit = '部') {
       const bucket = byMonth.get(mm);
       if (bucket.length > pageLimit) {
         flush();
-        const parts = chunkList(bucket, pageLimit);
+        const parts = MoviePosterDrawer.splitClassicPages(bucket);
         parts.forEach((p, idx) => {
           const mLabel = mm ? `${mm}月` : '其他';
           pages.push({
@@ -102,12 +101,9 @@ function buildRecordPages(allMovies, rangeStyle, posterLayout, unit = '部') {
   }
 
   if (rangeStyle === 'classic' && posterLayout === 'rating') {
-    const starsOrder = [5, 4, 3, 2, 1, 0];
-    const buckets = starsOrder.map(star => ({
-      star,
-      name: star > 0 ? `${star}★` : '未评分',
-      movies: list.filter(m => (Number(m.rating) || 0) === star)
-    })).filter(b => b.movies.length > 0);
+    const buckets = MoviePosterDrawer.ratingGroups(list).map(({ level, movies }) => ({
+      name: level > 0 ? `${level}★` : '未评分', movies
+    }));
     const pages = [];
     let cur = [];
     let curNames = [];
@@ -121,7 +117,7 @@ function buildRecordPages(allMovies, rangeStyle, posterLayout, unit = '部') {
     for (const b of buckets) {
       if (b.movies.length > pageLimit) {
         flush();
-        const parts = chunkList(b.movies, pageLimit);
+        const parts = MoviePosterDrawer.splitClassicPages(b.movies);
         parts.forEach((p, idx) => {
           pages.push({
             movies: p,
@@ -139,11 +135,12 @@ function buildRecordPages(allMovies, rangeStyle, posterLayout, unit = '部') {
     return pages.length ? pages : [{ movies: list, label: `${list.length}${unit}`, shortLabel: '' }];
   }
 
-  // tickets / statement: <= 100 per page; classic-whole: <= 200 per page
-  const chunks = chunkList(list, pageLimit);
+  // 经典整体均分页，票夹和小票沿用每页 100 条。
+  const chunks = rangeStyle === 'classic' ? MoviePosterDrawer.splitClassicPages(list) : chunkList(list, RECORD_PAGE_SIZE);
+  let end = 0;
   return chunks.map((chunk, idx) => {
-    const start = idx * pageLimit + 1;
-    const end = start + chunk.length - 1;
+    const start = end + 1;
+    end += chunk.length;
     return {
       movies: chunk,
       label: `第 ${start}–${end} ${unit}`,
@@ -188,6 +185,9 @@ const studio = {
     receiptInk: false,
     showTitle: true,
     showRating: true,
+    dense: false,
+    largeList: false,
+    largeRating: false,
     hideWatermark: false,
     customTitle: '',
     appliedTitle: '',
@@ -348,6 +348,11 @@ const studio = {
     if (this.data.drawing || this.data.saving || !['showTitle', 'showRating', 'hideWatermark'].includes(key)) return;
     if (this.data.poster !== 'records' && key !== 'hideWatermark') return;
     if (key === 'showRating' && this.data.poster === 'records' && this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating') return;
+    if (key === 'showTitle' && this.data.dense) return;
+    if (key === 'showRating' && this.data.largeList) {
+      this.setData({ largeRating: !this.data.largeRating });
+      return this.renderPoster('records');
+    }
     if (key === 'hideWatermark' && !this.data.isVip) {
       wx.showModal({
         title: 'Pro 会员专享',
@@ -376,8 +381,8 @@ const studio = {
   _displayOptions(mode = this.data.poster) {
     const lockScore = mode === 'records' && this.data.rangeStyle === 'classic' && this.data.posterLayout === 'rating';
     return {
-      hideTitle: !this.data.showTitle,
-      hideScore: lockScore ? false : !this.data.showRating,
+      hideTitle: this.data.dense || !this.data.showTitle,
+      hideScore: lockScore ? false : !(this.data.largeList ? this.data.largeRating : this.data.showRating),
       hideWatermark: this.data.hideWatermark && this.data.isVip
     };
   },
@@ -539,6 +544,17 @@ const studio = {
     const mosaic = startMosaic(ctx, this._review, this._issuePlan, recordStyle.get(mode), options, size);
     const total = this._review.movies.length;
     const note = total > movies.length ? '（从 ' + total + ' ' + this.data.vocab.unit + '中选取）' : '';
+    const cacheable = await this.drawCoverBatches(canvas, size, movies, (movie, node, index) => {
+      mosaic.batch(index, [movie], { [movie.key]: node });
+    }, note);
+    if (this._destroyed || this.data.pendingFormat) return false;
+    mosaic.finish();
+    return cacheable;
+  },
+
+  // 年度封面和经典长图共用分批加载，绘完即释放原图。
+  async drawCoverBatches(canvas, size, movies, draw, note = '') {
+    const ctx = canvas.getContext('2d');
     const windows = chunkList(movies, MOSAIC_WINDOW);
     const pending = new Map();
     let cacheable = true;
@@ -574,13 +590,11 @@ const studio = {
         if (!node) this._coverUrlCache.delete(movie.poster);
       }
       if (!node && (movie.poster || this._needsDoubanCovers)) cacheable = false;
-      mosaic.batch(index, [movie], { [movie.key]: node });
+      draw(movie, node, index);
       done++;
       if (done === movies.length || done % (movies.length > 100 ? 16 : 4) === 0) progress();
     }, () => this._destroyed || !!this.data.pendingFormat);
-    if (this._destroyed || this.data.pendingFormat) return false;
-    mosaic.finish();
-    return cacheable;
+    return !this._destroyed && !this.data.pendingFormat && cacheable;
   },
 
   // 缺图时仅在本页复用成图，翻回封面不用重新请求整年；重新进入可再试补图。
@@ -602,6 +616,20 @@ const studio = {
     return image.tempFilePath;
   },
 
+  selectRecordPage() {
+    const { rangeStyle, vocab, recordPageIndex } = this.data;
+    const list = this._review.movies || [];
+    const pages = buildRecordPages(list, rangeStyle, this.effectiveClassicLayout(), vocab.unit);
+    const index = Math.max(0, Math.min(recordPageIndex || 0, pages.length - 1));
+    const page = pages[index];
+    // 按月份或星级分组时，单独成页的小组仍能显示标题。
+    this.setData({
+      recordPageIndex: index, recordPageCount: pages.length, recordPageLabel: page.label,
+      ...MoviePosterDrawer.classicDisplay(rangeStyle === 'classic' ? page.movies.length : 0, list.length)
+    });
+    return page;
+  },
+
   async renderPoster(poster) {
     if (!this._review || this.data.drawing || this.data.saving || this._destroyed) return;
     const mode = normalizePosterMode(poster, this.data.overviewPalette);
@@ -616,16 +644,12 @@ const studio = {
       this._beforeStatement = null;
     }
     const patch = { poster: mode, posterError: '', mosaicProgress: '' };
+    let currentPage;
     if (mode !== 'records') {
       patch.overviewPalette = mode;
+      this.setData({ dense: false, largeList: false });
     } else {
-      const unit = (this.data.vocab && this.data.vocab.unit) || '部';
-      const pages = buildRecordPages(this._review.movies || [], this.data.rangeStyle, this.effectiveClassicLayout(), unit);
-      const pageIdx = Math.max(0, Math.min(this.data.recordPageIndex || 0, pages.length - 1));
-      patch.recordPageIndex = pageIdx;
-      patch.recordPageCount = pages.length;
-      patch.recordPageLabel = (pages[pageIdx] && pages[pageIdx].label) || '';
-      this.data.recordPageIndex = pageIdx;
+      currentPage = this.selectRecordPage();
     }
     const key = this.posterCacheKey(mode);
     const cached = this.cachedPoster(key);
@@ -645,7 +669,7 @@ const studio = {
       if (mode !== 'records') {
         filePath = await this.renderCoverToFile(canvas, mode, key);
       } else {
-        const cacheable = await this.drawFullRecords(canvas);
+        const cacheable = await this.drawFullRecords(canvas, currentPage);
         if (this._destroyed || this.data.pendingFormat) return;
         const image = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
         if (this._destroyed || this.data.pendingFormat) return;
@@ -670,24 +694,16 @@ const studio = {
     }
   },
 
-  async drawFullRecords(canvas) {
-    const allMovies = (this._review && this._review.movies) || [];
+  async drawFullRecords(canvas, currentPage = this.selectRecordPage()) {
     const { rangeStyle, receiptPalette, receiptInk, appliedTitle, vocab } = this.data;
     const posterLayout = this.effectiveClassicLayout();
     const displayOptions = this._displayOptions();
     const unit = (vocab && vocab.unit) || '部';
-    const pages = buildRecordPages(allMovies, rangeStyle, posterLayout, unit);
-    const pageIdx = Math.max(0, Math.min(this.data.recordPageIndex || 0, pages.length - 1));
-    const currentPage = pages[pageIdx] || { movies: [], label: '', shortLabel: '' };
-    this.setData({
-      recordPageIndex: pageIdx,
-      recordPageCount: pages.length,
-      recordPageLabel: currentPage.label
-    });
+    const paged = this.data.recordPageCount > 1;
     const pageMovies = currentPage.movies;
     const recordTheme = recordStyle.get(receiptPalette);
     const baseTitle = appliedTitle || this.data.defaultTitle;
-    const posterTitle = pages.length > 1 && currentPage.shortLabel
+    const posterTitle = paged && currentPage.shortLabel
       ? `${baseTitle} (${currentPage.shortLabel})`.slice(0, 20)
       : baseTitle;
     const isBook = vocab && vocab.mediaType === 'book';
@@ -720,7 +736,7 @@ const studio = {
       canvas.height = size.height;
       await this.resolveRecordCovers(neededMovies);
       if (this._destroyed || this.data.pendingFormat) return false;
-      const nodes = neededMovies.length ? await this.loadCanvasCovers(canvas, neededMovies, pages.length > 1) : {};
+      const nodes = neededMovies.length ? await this.loadCanvasCovers(canvas, neededMovies, paged) : {};
       if (this._destroyed || this.data.pendingFormat) return false;
       const covers = Object.create(null);
       for (const film of neededFilms) {
@@ -736,30 +752,36 @@ const studio = {
       return neededMovies.every(m => !m.poster || nodes[m.key]);
     }
 
-    await this.resolveRecordCovers(pageMovies);
-    if (this._destroyed || this.data.pendingFormat) return false;
-    const classicMovies = pageMovies.map(m => {
+    const { dense } = this.data;
+    if (!dense) {
+      await this.resolveRecordCovers(pageMovies);
+      if (this._destroyed || this.data.pendingFormat) return false;
+    }
+    const classicMovies = dense ? pageMovies : pageMovies.map(m => {
       const p = String(m.date || '').split('-');
       const dateLabel = p.length >= 3 ? `${Number(p[1])}月${Number(p[2])}日` : '';
       return { ...m, dateLabel };
     });
     const Drawer = isBook ? RecordBookPosterDrawer : RecordMoviePosterDrawer;
-    const size = posterLayout === 'whole'
-      ? Drawer.computeSize(Math.max(1, classicMovies.length))
-      : Drawer.computeLayoutSize(posterLayout, classicMovies);
+    const size = Drawer.computeLayoutSize(posterLayout, classicMovies, { dense });
     canvas.width = size.width;
     canvas.height = size.height;
     const ctx = canvas.getContext('2d');
-    const covers = await this.loadCanvasCovers(canvas, classicMovies, pages.length > 1);
+    const coverJobs = dense ? new Map() : null;
+    const covers = dense ? {} : await this.loadCanvasCovers(canvas, classicMovies, paged);
     if (this._destroyed || this.data.pendingFormat) return false;
     new Drawer(canvas, ctx, size.width, size.height).draw({
       movies: classicMovies,
+      dense, coverJobs, numericMonths: dense,
       recordTheme,
       customTitle: posterTitle,
       periodLead: `${YEAR}年度`,
       fontsReady,
       ...displayOptions
     }, covers, receiptPalette, posterLayout);
+    if (dense) {
+      return this.drawCoverBatches(canvas, size, classicMovies, (movie, node) => coverJobs.get(movie)(node));
+    }
     return classicMovies.every(movie => !movie.poster || covers[movie.key]);
   },
 

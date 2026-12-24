@@ -2,6 +2,7 @@ const toast = require('../../../utils/dailyToast.js');
 const rewardedSaveGate = require('../../../utils/rewardedSaveGate.js');
 const adConfig = require('../../../utils/adConfig.js');
 const BookPosterDrawer = require('../../../utils/bookPosterDrawer.js');
+const { posterRangeMethods } = require('../../../utils/daily/posterRange.js');
 const CanvasHelper = require('../../../utils/canvasHelper.js');
 const { ensureCoverNodes } = require('../../../utils/posterCovers.js');
 const posterIndex = require('../../../utils/poster/index.js');
@@ -16,7 +17,7 @@ const { getNavMetrics, getWindowInfoCompat, formatDateCN, todayStr, flattenBooks
 // 新版式传读书词表（posterModel.VOCAB.book：本 / 阅读 / 书名，范围海报的放映机换成台灯）、storage key 前缀 read*。
 // 两种进入方式：
 //   1. 日历页条目「分享」：app.globalData.bookPosterSelection = [一本] → 单本海报（票根 / 金句 / 拍立得 / 小票 / 经典）
-//   2. 日历页「海报」：?year=&month= → 范围海报：拉全部记录，按「年度 / 月度」范围筛选，
+//   2. 日历页「海报」：?year=&month= → 范围海报：拉全部记录，按「全部 / 年度 / 月度」范围筛选，
 //      版式 票夹 / 小票 / 经典；经典下面才有 整体 / 按月份 / 按评分 / 日历（仅月度）。
 const MODE_STORAGE_KEY = 'readPosterMode';   // 'xhs'(小红书 3:4) | 'raw'(原始封面比例)
 const HIDE_RATINGS_KEY = 'readPosterHideRatings';   // 单本海报是否隐藏豆瓣评分
@@ -34,7 +35,6 @@ const RECEIPT_INK_KEY = 'readPosterReceiptInk';           // 油墨字：'on' = 
 const receiptLayout = posterIndex.get('statement');
 const ORDINAL_WAIT = 2500;                             // 「我记录的第 N 本」最多等这么久，超时就先不画
 const TITLE_MAX = 20;                                  // 自定义标题字数上限
-const MAX_BOOKS = 300;                                 // 绘制器上限：超出按日期取前 300 本，统计仍按全量、海报页脚注明
 
 function keyOf(m) { return `${m.date}-${m.ts}`; }
 
@@ -50,8 +50,6 @@ function readDateOf(dateStr) {
   return p.length >= 3 ? `${p[0]}年${Number(p[1])}月${Number(p[2])}日阅读` : '';
 }
 
-function pad2(n) { return String(n).padStart(2, '0'); }
-
 Page({
   data: {
     toast: { show: false, text: '', icon: '' },
@@ -65,6 +63,7 @@ Page({
     empty: false,        // 范围内没有读书记录（画空态，保存按钮禁用）
     previewW: 300,
     previewH: 400,
+    previewPath: '',
     slotH: 400,          // 预览槽固定高度：切换比例时按钮不跳动
     isGenerating: false,
     needRewardedAd: false,
@@ -81,11 +80,17 @@ Page({
     hideRatings: false,  // 单本书是否隐藏豆瓣评分
     showBookTitle: true,
     showRating: true,
+    dense: false,
+    largeList: false,
+    largeRating: false,   // 超过 300 本时单独记住本次选择，不覆盖普通片单的偏好
+    posterPage: 1,
+    posterPages: 1,
+    pageMovies: 0,
     posterPro: false,
     hideWatermark: false,
 
     // 范围海报
-    rangeMode: 'month',  // 'year' | 'month'；每次进来都是月度，年度封面多、出图慢，要的人自己切
+    rangeMode: 'month',  // 'all' | 'year' | 'month'，默认月度
     rangeYear: 0,
     rangeMonth: 0,
     rangeLabel: '',
@@ -137,6 +142,12 @@ Page({
     const key = e.currentTarget.dataset.key;
     if (!this.data.ready || this.data.isGenerating || !['showBookTitle', 'showRating', 'hideWatermark'].includes(key)) return;
     if (key === 'showRating' && !this._isSingle && this._style() === 'classic' && this.data.posterLayout === 'rating') return;
+    if (key === 'showBookTitle' && this.data.dense) return;
+    if (key === 'showRating' && this.data.largeList) {
+      this.setData({ largeRating: !this.data.largeRating, ready: false });
+      this.generatePoster();
+      return;
+    }
     if (key === 'hideWatermark' && !adConfig.isAdFree()) {
       wx.showModal({
         title: 'Pro 会员专享',
@@ -269,10 +280,6 @@ Page({
     else wx.redirectTo({ url: '/pages/daily/read/index' });
   },
 
-  onShareAppMessage() {
-    return { title: '我的读书记录', path: '/pages/daily/read/index' };
-  },
-
   // ================= 范围模式：取数 + 筛选 =================
   fetchAll() {
     wx.cloud.callFunction({
@@ -300,72 +307,11 @@ Page({
     });
   },
 
-  // 范围文案 / 下一段是否可用 / 日历是否可选
-  _rangePatch(mode, y, m) {
-    const today = this._today || todayStr();
-    const curY = Number(today.slice(0, 4)), curM = Number(today.slice(5, 7));
-    const isMonth = mode === 'month';
-    return {
-      rangeMode: mode,
-      rangeLabel: isMonth ? `${y}年${m}月` : `${y}年`,
-      canNextRange: isMonth ? (y < curY || (y === curY && m < curM)) : y < curY,
-      calendarOk: isMonth
-    };
-  },
-
-  // 按当前范围筛出书 → 重建 posterData（除日历外按「本」去重，与日历页书墙口径一致）
-  _applyRange() {
-    const { rangeMode, rangeYear, rangeMonth } = this.data;
-    const prefix = rangeMode === 'month' ? `${rangeYear}-${pad2(rangeMonth)}` : String(rangeYear);
-    let list = (this._all || []).filter(m => String(m.date || '').indexOf(prefix) === 0);
-    this._rangeRaw = list;   // 新版式的 model 自己去重：阅读日要按去重前的记录算
-    if (this._layout() !== 'calendar') list = dedupeBooks(list);
-    list.sort((a, b) => (a.date !== b.date) ? (a.date < b.date ? -1 : 1) : ((a.ts || 0) - (b.ts || 0)));
-    const lead = rangeMode === 'month' ? `${rangeYear}年${rangeMonth}月` : `${rangeYear}年度`;
-    const keepTitle = this.posterData ? (this.posterData.customTitle || '') : '';
-    this._buildPosterData(list);
-    this.posterData.periodLead = lead;
-    this.posterData.customTitle = keepTitle;
-    this.safeSetData({ empty: list.length === 0 });
-  },
-
-  onRangeMode(e) {
-    const mode = e.currentTarget.dataset.mode;
-    if (!mode || mode === this.data.rangeMode || !this.data.ready) return;
-    const patch = this._rangePatch(mode, this.data.rangeYear, this.data.rangeMonth);
-    // 年度下没有「日历」：退回整体
-    if (!patch.calendarOk && this.data.posterLayout === 'calendar') patch.posterLayout = 'whole';
-    this._reRange(patch);
-  },
-
-  onPrevRange() { this._stepRange(-1); },
-  onNextRange() { if (this.data.canNextRange) this._stepRange(1); },
-
-  _stepRange(dir) {
-    if (!this.data.ready) return;
-    let { rangeMode, rangeYear: y, rangeMonth: m } = this.data;
-    if (rangeMode === 'month') {
-      m += dir;
-      if (m < 1) { m = 12; y -= 1; }
-      if (m > 12) { m = 1; y += 1; }
-    } else {
-      y += dir;
-    }
-    this._reRange(Object.assign({ rangeYear: y, rangeMonth: m }, this._rangePatch(rangeMode, y, m)));
-  },
-
-  _reRange(patch) {
-    this.setData(Object.assign({ ready: false }, patch));
-    this._applyRange();
-    this.generatePoster();
-  },
+  ...posterRangeMethods(BookPosterDrawer, dedupeBooks, todayStr),
 
   // ---- 组装海报数据（标题/副标题/均分/逐本字段）；返回需要 setData 的补丁，由调用方合批 ----
-  _buildPosterData(selection) {
-    // 绘制器最多渲染 300 本：超出的按日期截前 300，但统计（本数/平均分/阅读日）按全量算，海报页脚会注明
-    const totalCount = selection.length;
-    const fullStats = BookPosterDrawer.summarize(selection);
-    if (selection.length > MAX_BOOKS) selection = selection.slice(0, MAX_BOOKS);
+  _buildPosterData(list, posterPage = 1) {
+    const { selection, layout, stats } = this._posterSelection(list, posterPage);
     const n = selection.length;
     let subtitle = '';
     if (n) {
@@ -398,7 +344,7 @@ Page({
       note: m.note || '',
       platformRatings: m.platformRatings || []
     }));
-    this.posterData = { title: '我的阅读记录', subtitle, avgText, movies, customTitle: '', periodLead: '', totalCount, fullStats };
+    this.posterData = { title: '我的阅读记录', subtitle, avgText, movies, customTitle: '', periodLead: '', ...stats };
 
     // 单本书：记住完整豆瓣评分，按开关整体隐藏
     let hasRatings = false;
@@ -409,7 +355,7 @@ Page({
     }
     const size = this._isSingle
       ? BookPosterDrawer.computeSize(Math.max(1, n))
-      : BookPosterDrawer.computeLayoutSize(this._layout(), movies);
+      : BookPosterDrawer.computeLayoutSize(layout, movies, this.posterData);
     this._canvasW = size.width;
     this._canvasH = size.height;
     return { hasRatings };
@@ -450,10 +396,8 @@ Page({
     if (layout === 'calendar' && !this.data.calendarOk) { toast.show(this, '日历版式只在「月度」范围下可用'); return; }
     if (!this.data.ready) return;
     try { wx.setStorageSync(LAYOUT_STORAGE_KEY, layout); } catch (err) {}
-    const wasCal = this._layout() === 'calendar';
     this.setData({ posterLayout: layout, ready: false });
-    // 日历不去重（同一本书多天各占一格），其余版式按本去重：跨过日历边界要重筛
-    if (wasCal !== (layout === 'calendar')) this._applyRange();
+    this._applyRange();
     this.generatePoster();
   },
 
@@ -485,10 +429,8 @@ Page({
     try { wx.setStorageSync(RANGE_STYLE_KEY, id); } catch (err) {}
     this._posterLayout = this._layoutTag(id);
     if (id !== 'classic') ensureFonts();
-    const wasCal = this._layout() === 'calendar';
     this.setData({ rangeStyle: id, stageOk: posterIndex.hasStage(id), ready: false });
-    // 只有经典的日历不去重：跨过这个边界要重筛
-    if (wasCal !== (this._layout() === 'calendar')) this._applyRange();
+    this._applyRange();
     this.generatePoster();
   },
 
@@ -581,8 +523,8 @@ Page({
   _displayOptions() {
     const lockScore = !this._isSingle && this._style() === 'classic' && this.data.posterLayout === 'rating';
     return {
-      hideTitle: !this.data.showBookTitle,
-      hideScore: lockScore ? false : !this.data.showRating,
+      hideTitle: this.data.dense || !this.data.showBookTitle,
+      hideScore: lockScore ? false : !(this.data.largeList ? this.data.largeRating : this.data.showRating),
       hideWatermark: this.data.hideWatermark && adConfig.isAdFree()
     };
   },
@@ -632,9 +574,9 @@ Page({
   _resolveCanvasSize() {
     const layout = this._layout();
     const movies = this.posterData.movies;
-    const base = (this._isSingle || (layout === 'whole' && movies.length))
+    const base = this._isSingle
       ? BookPosterDrawer.computeSize(Math.max(1, movies.length))
-      : BookPosterDrawer.computeLayoutSize(layout, movies);
+      : BookPosterDrawer.computeLayoutSize(layout, movies, this.posterData);
     let W = base.width, H = base.height;
     if (this.data.posterMode === 'raw' && this._isSingle && movies.length) {
       const node = this._coverNodes[movies[0].key];
@@ -660,6 +602,7 @@ Page({
 
   async generatePoster() {
     this._previewTemp = '';
+    if (this.data.previewPath) this.safeSetData({ previewPath: '' });
     try {
       const canvas = await new Promise((resolve, reject) => {
         wx.createSelectorQuery().in(this).select('#bookCard').fields({ node: true, size: true }).exec(res => {
@@ -679,7 +622,10 @@ Page({
       const coverList = rangeModel
         ? Array.from(new Set(posterIndex.get(style).coverFilms(rangeModel)))
         : this.posterData.movies;
-      await this._ensureCovers(canvas, ctx, coverList);
+      // 大书单先画底图，封面加载一张就画一张，不同时持有几百张原图。
+      const jobs = this.posterData.dense ? new Map() : null;
+      if (jobs) this._coverNodes = {};
+      else await this._ensureCovers(canvas, ctx, coverList);
       if (this._destroyed) return;
 
       let next = null;
@@ -688,7 +634,7 @@ Page({
       else this.posterData.fontsReady = await ensureFonts();
       if (this._destroyed) return;
 
-      // 封面就绪后再定画布尺寸（raw 单本要用封面真实比例），随后同步预览框
+      // 封面就绪后再定画布尺寸（raw 单本要用海报真实比例），随后同步预览框
       if (next) {
         const size = next.layout.measure(next.model);
         this._canvasW = size.width;
@@ -704,7 +650,11 @@ Page({
         next.layout.draw(ctx, next.model, this._coverNodes, next.env);
       } else {
         const drawer = new BookPosterDrawer(canvas, ctx, this._canvasW, this._canvasH);
-        drawer.draw({ ...this.posterData, ...this._displayOptions() }, this._coverNodes, this.data.receiptPalette, this._layout());
+        drawer.draw({ ...this.posterData, ...this._displayOptions(), coverJobs: jobs }, this._coverNodes, this.data.receiptPalette, this._layout());
+        if (jobs) {
+          await this._ensureCovers(canvas, ctx, coverList, (movie, node) => jobs.get(movie)(node));
+          if (this._destroyed) return;
+        }
       }
 
       await new Promise(resolve => {
@@ -718,27 +668,30 @@ Page({
         return this.generatePoster();
       }
       this._previewTemp = res.tempFilePath;
-      this.safeSetData({ ready: true });
+      this.safeSetData({ ready: true, previewPath: jobs ? this._previewTemp : '' });
       if (this._titleDirty) { this._titleDirty = false; this.onTitleCommit(); }
     } catch (err) {
       console.error('read share render fail', err);
       this._rendered = false;
       if (!this._destroyed) {
         toast.show(this, '生成失败');
-        this.safeSetData({ ready: true });   // 别把控件锁死，让用户能换个范围/版式再试
+        this.safeSetData({ ready: true, coverText: '' });   // 别把控件锁死，让用户能换个范围/版式再试
       }
     }
   },
 
   // 加载缺失的封面为 image 节点（并发加载、只认 cloud:// 封面，见 utils/posterCovers.js）；
   // 要加载的多于 12 张时，忙碌提示显示进度，年度海报不至于干等。
-  async _ensureCovers(canvas, ctx, movies) {
-    const helper = new CanvasHelper(canvas, ctx, { width: this._canvasW, height: this._canvasH });
+  async _ensureCovers(canvas, ctx, movies, onCover) {
+    const size = { width: this._canvasW, height: this._canvasH };
+    // CanvasHelper 也会缓存解码后的图片。逐张绘制时只在单次加载中使用它。
+    const helper = onCover ? null : new CanvasHelper(canvas, ctx, size);
     await ensureCoverNodes({
       movies,
       nodes: this._coverNodes,
+      onCover,
       getTempFileURL: fileList => wx.cloud.getTempFileURL({ fileList }),
-      load: url => helper.loadImage(url, 2),
+      load: url => helper ? helper.loadImage(url, 2) : new CanvasHelper(canvas, ctx, size).loadImage(url, 2, { directLocal: true }),
       isCancelled: () => this._destroyed,
       onProgress: (done, total) => {
         if (total <= 12) return;
@@ -779,17 +732,18 @@ Page({
 
   onShareAppMessage() {
     const books = (this.posterData && this.posterData.movies) || [];
+    const count = (this.posterData && this.posterData.totalCount) || books.length;
     let title = '我的每日阅读海报，来标记吧做同款';
     if (this._isSingle && this.data.showBookTitle && books[0] && books[0].title) {
       title = `正在读《${books[0].title}》，分享我的阅读卡片`;
     } else if (!this._isSingle && books.length > 0) {
-      const period = this.data.rangeMode === 'year'
-        ? `${this.data.rangeYear} 年`
-        : `${this.data.rangeMonth} 月`;
-      title = `我 ${period}读了 ${books.length} 本书，这是我的阅读海报`;
+      const period = this.data.rangeMode === 'year' ? `${this.data.rangeYear} 年` : `${this.data.rangeMonth} 月`;
+      title = this.data.rangeMode === 'all'
+        ? `我一共读了 ${count} 本书，这是我的阅读海报`
+        : `我 ${period}读了 ${count} 本书，这是我的阅读海报`;
     }
     return {
-      title,
+      title: title + this._pageSuffix(),
       path: '/pages/daily/read/index',
       imageUrl: this._previewTemp || ''
     };
@@ -797,11 +751,14 @@ Page({
 
   onShareTimeline() {
     const books = (this.posterData && this.posterData.movies) || [];
+    const count = (this.posterData && this.posterData.totalCount) || books.length;
     const title = this._isSingle && this.data.showBookTitle && books[0] && books[0].title
       ? `正在读《${books[0].title}》，分享我的阅读卡片`
       : books.length > 0
-        ? `我记录了 ${books.length} 本书，来看看我的阅读海报`
+        ? `我记录了 ${count} 本书，来看看我的阅读海报`
         : '用标记吧记录每日阅读，生成专属读书小票';
-    return { title, query: '' };
+    const message = { title: title + this._pageSuffix(), query: '' };
+    if (this.data.posterPages > 1 && this._previewTemp) message.imageUrl = this._previewTemp;
+    return message;
   }
 });

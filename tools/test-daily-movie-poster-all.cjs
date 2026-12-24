@@ -6,8 +6,8 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const layouts = require('../utils/poster');
 
-function posterPage(records) {
-  const file = path.resolve(__dirname, '../pages/daily/movie/share.js');
+function posterPage(records, theme = 'movie') {
+  const file = path.resolve(__dirname, '../pages/daily', theme, 'share.js');
   let page;
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     require: createRequire(file), Page(config) { page = config; }
@@ -78,6 +78,42 @@ test('全部超过展示上限时，票夹、小票、经典和分享文案保�
 
 const records = n => Array.from({ length: n }, (_, i) => ({ ...film('2026-10-01', i + 1), rating: i % 6 }));
 const tap = (page, handler, dataset) => page[handler]({ currentTarget: { dataset } });
+
+test('每日读书全量去重、按张排版和分享，切回月度日历不影响阅读天数或显示设置', () => {
+  const books = records(400).map((m, i) => ({ ...m, title: '书' + i, author: '作者' + i }));
+  const p = posterPage([...books, film('2025-11-01', 401), film('2026-11-01', 402, 401)], 'read');
+  select(p, 'all');
+  assert.equal(p.posterData.totalCount, 401);
+  assert.equal(p.posterData.dateSpan, '2025.11.01 — 2026.11.01');
+  assert.equal(p._rangeModel().stats.days, 3);
+  assert.equal(p._rangeModel().vocab.unit, '本');
+  assert.equal(p.posterData.movies[0].byline, '作者 作者0');
+  assert.equal(p._displayOptions().hideTitle, true);
+  assert.equal(p._displayOptions().hideScore, true);
+  tap(p, 'onDisplayTap', { key: 'showRating' });
+  assert.equal(p._displayOptions().hideScore, false);
+  p._all = books;
+  p._applyRange();
+  p._resolveCanvasSize();
+  assert.equal(p._canvasH, 4432);
+  p._all = records(501);
+  p._applyRange();
+  assert.equal(p.data.pageMovies, 250);
+  tap(p, 'onPosterPage', { dir: 1 });
+  assert.equal(p.data.pageMovies, 251);
+  p._previewTemp = 'books-2.jpg';
+  for (const message of [p.onShareAppMessage(), p.onShareTimeline()]) {
+    assert.match(message.title, /501 本书.*第 2\/2 张/);
+    assert.equal(message.imageUrl, 'books-2.jpg');
+  }
+  p._all = [film('2026-11-02', 1), film('2026-11-03', 2, 1)];
+  select(p, 'month');
+  assert.equal(p.posterData.totalCount, 1);
+  assert.equal(p._displayOptions().hideTitle, false);
+  tap(p, 'onPickLayout', { layout: 'calendar' });
+  assert.equal(p.posterData.totalCount, 2);
+  assert.equal(p.data.posterPages, 1);
+});
 
 test('经典超过 200 部隐藏片名，超过 300 部默认纯封面，评分开关不覆盖普通片单', () => {
   for (const n of [100, 101, 200, 201, 300, 301, 400, 500]) {

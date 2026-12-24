@@ -78,7 +78,7 @@ const POSTER_H = 1660;
 const POSTER_W_XL = 1560;  // 整体版式 >= WIDE_FROM 部时加宽（仍 3:4 → 1560×2080），14 列封面墙
 const WIDE_FROM = 97;
 const MAX_MOVIES = 300;    // 日历及其他复用此绘制器的页面沿用原上限
-const PAGE_SIZE = 500;     // 每日电影经典长图
+const PAGE_SIZE = 500;     // 每日电影、每日读书和年度记录的经典长图
 const LONG_MAX_H = Math.round(POSTER_W_XL * 4.3);
 
 const HEAD_TOP = 72;       // 抬头上沿（设计稿 1080 宽的坐标，画的时候整体放大 s 倍）
@@ -401,8 +401,22 @@ class MoviePosterDrawer {
   // 所选电影是否都在同一个月——「日历」版式的前提
   static isSingleMonth(movies) { return isSingleMonth(movies); }
 
-  static orderByRating(movies) {
-    return groupByRating(movies).reduce((list, group) => list.concat(group.movies), []);
+  static ratingGroups(movies) { return groupByRating(movies); }
+
+  static classicDisplay(count, total = count) {
+    return { dense: count > 200, largeList: count > 200 && total > 300 };
+  }
+
+  // 全量排序后均分，避免 501 条时末张只剩一条，被画成单张封面。
+  static splitClassicPages(movies, layout) {
+    const n = movies.length;
+    if (n <= PAGE_SIZE) return [movies];
+    const pages = Math.ceil(n / PAGE_SIZE);
+    const ordered = layout === 'rating'
+      ? groupByRating(movies).reduce((list, group) => list.concat(group.movies), [])
+      : movies;
+    const boundary = i => Math.floor(i * n / pages);
+    return Array.from({ length: pages }, (_, i) => ordered.slice(boundary(i), boundary(i + 1)));
   }
 
   // layout: 'whole'（默认；1 部 cover / 2~3 部 rows / 4+ 网格）

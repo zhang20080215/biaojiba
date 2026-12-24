@@ -2,6 +2,7 @@ const toast = require('../../../utils/dailyToast.js');
 const rewardedSaveGate = require('../../../utils/rewardedSaveGate.js');
 const adConfig = require('../../../utils/adConfig.js');
 const MoviePosterDrawer = require('../../../utils/moviePosterDrawer.js');
+const { posterRangeMethods } = require('../../../utils/daily/posterRange.js');
 const CanvasHelper = require('../../../utils/canvasHelper.js');
 const { ensureCoverNodes } = require('../../../utils/posterCovers.js');
 const posterIndex = require('../../../utils/poster/index.js');
@@ -45,8 +46,6 @@ function watchDateOf(dateStr) {
   const p = String(dateStr || '').split('-');
   return p.length >= 3 ? `${p[0]}年${Number(p[1])}月${Number(p[2])}日观影` : '';
 }
-
-function pad2(n) { return String(n).padStart(2, '0'); }
 
 Page({
   data: {
@@ -305,101 +304,11 @@ Page({
     });
   },
 
-  // 范围文案 / 下一段是否可用 / 日历是否可选
-  _rangePatch(mode, y, m) {
-    if (mode === 'all') return { rangeMode: mode, rangeLabel: '全部', canNextRange: false, calendarOk: false };
-    const today = this._today || todayStr();
-    const curY = Number(today.slice(0, 4)), curM = Number(today.slice(5, 7));
-    const isMonth = mode === 'month';
-    return {
-      rangeMode: mode,
-      rangeLabel: isMonth ? `${y}年${m}月` : `${y}年`,
-      canNextRange: isMonth ? (y < curY || (y === curY && m < curM)) : y < curY,
-      calendarOk: isMonth
-    };
-  },
-
-  // 按当前范围筛出电影 → 重建 posterData（除日历外按「部」去重，与日历页统计口径一致）
-  _applyRange(page = 1) {
-    const { rangeMode, rangeYear, rangeMonth } = this.data;
-    const prefix = rangeMode === 'month' ? `${rangeYear}-${pad2(rangeMonth)}` : String(rangeYear);
-    const all = this._all || [];
-    let list = rangeMode === 'all' ? all : all.filter(m => String(m.date || '').indexOf(prefix) === 0);
-    this._rangeRaw = list;   // 新版式的 model 自己去重：观影日要按去重前的记录算
-    if (this._layout() !== 'calendar') list = dedupeMovies(list);
-    list.sort((a, b) => (a.date !== b.date) ? (a.date < b.date ? -1 : 1) : ((a.ts || 0) - (b.ts || 0)));
-    const lead = rangeMode === 'month' ? `${rangeYear}年${rangeMonth}月` : `${rangeYear}年度`;
-    const keepTitle = this.posterData ? (this.posterData.customTitle || '') : '';
-    this._buildPosterData(list, page);
-    const { movies, dense, posterPages, totalCount } = this.posterData;
-    this.posterData.numericMonths = true;
-    this.posterData.periodLead = rangeMode === 'all' ? '我的' : lead;
-    if (rangeMode === 'all' || posterPages > 1) this.posterData.dateSpan = posterModel.allTimePeriod(this._rangeRaw).spanText;
-    this.posterData.crossYear = list.length > 1 && String(list[0].date).slice(0, 4) !== String(list[list.length - 1].date).slice(0, 4);
-    this.posterData.customTitle = keepTitle;
-    this.safeSetData({
-      empty: !totalCount, dense, largeList: dense && totalCount > 300,
-      posterPage: page, posterPages, pageMovies: movies.length
-    });
-  },
-
-  onPosterPage(e) {
-    const { ready, isGenerating, posterPage, posterPages } = this.data;
-    const dir = Number(e.currentTarget.dataset.dir);
-    const page = posterPage + dir;
-    if (!ready || isGenerating || Math.abs(dir) !== 1 || page < 1 || page > posterPages) return;
-    this.setData({ ready: false });
-    this._applyRange(page);
-    this.generatePoster();
-  },
-
-  onRangeMode(e) {
-    const mode = e.currentTarget.dataset.mode;
-    if (!mode || mode === this.data.rangeMode || !this.data.ready) return;
-    const patch = this._rangePatch(mode, this.data.rangeYear, this.data.rangeMonth);
-    // 离开月度时日历退回整体
-    if (!patch.calendarOk && this.data.posterLayout === 'calendar') patch.posterLayout = 'whole';
-    this._reRange(patch);
-  },
-
-  onPrevRange() { this._stepRange(-1); },
-  onNextRange() { if (this.data.canNextRange) this._stepRange(1); },
-
-  _stepRange(dir) {
-    if (!this.data.ready || this.data.rangeMode === 'all') return;
-    let { rangeMode, rangeYear: y, rangeMonth: m } = this.data;
-    if (rangeMode === 'month') {
-      m += dir;
-      if (m < 1) { m = 12; y -= 1; }
-      if (m > 12) { m = 1; y += 1; }
-    } else {
-      y += dir;
-    }
-    this._reRange(Object.assign({ rangeYear: y, rangeMonth: m }, this._rangePatch(rangeMode, y, m)));
-  },
-
-  _reRange(patch) {
-    this.setData(Object.assign({ ready: false }, patch));
-    this._applyRange();
-    this.generatePoster();
-  },
+  ...posterRangeMethods(MoviePosterDrawer, dedupeMovies, todayStr),
 
   // ---- 组装海报数据（标题/副标题/均分/逐部字段）；返回需要 setData 的补丁，由调用方合批 ----
-  _buildPosterData(selection, posterPage = 1) {
-    const totalCount = selection.length;
-    const fullStats = MoviePosterDrawer.summarize(selection);
-    const layout = this._layout();
-    const classic = !this._isSingle && this._style() === 'classic' && layout !== 'calendar';
-    const dense = classic && totalCount > 200;
-    const posterPages = classic ? Math.max(1, Math.ceil(totalCount / MoviePosterDrawer.PAGE_SIZE)) : 1;
-    if (posterPages > 1) {
-      // 先按全量排星级，再均分，避免末张只剩一两部。
-      if (layout === 'rating') selection = MoviePosterDrawer.orderByRating(selection);
-      const boundary = i => Math.floor(i * totalCount / posterPages);
-      selection = selection.slice(boundary(posterPage - 1), boundary(posterPage));
-    } else if (!classic) {
-      selection = selection.slice(0, 300);
-    }
+  _buildPosterData(list, posterPage = 1) {
+    const { selection, layout, stats } = this._posterSelection(list, posterPage);
     const n = selection.length;
     let subtitle = '';
     if (n) {
@@ -432,7 +341,7 @@ Page({
       note: m.note || '',
       platformRatings: m.platformRatings || []
     }));
-    this.posterData = { title: '我的观影记录', subtitle, avgText, movies, customTitle: '', periodLead: '', totalCount, fullStats, dense, posterPage, posterPages };
+    this.posterData = { title: '我的观影记录', subtitle, avgText, movies, customTitle: '', periodLead: '', ...stats };
 
     // 单部电影：记住完整平台评分，按开关整体隐藏
     let hasRatings = false;
@@ -815,11 +724,6 @@ Page({
     } finally {
       this.safeSetData({ isGenerating: false });
     }
-  },
-
-  _pageSuffix() {
-    const { posterPage, posterPages } = this.data;
-    return posterPages > 1 ? `（第 ${posterPage}/${posterPages} 张）` : '';
   },
 
   onShareAppMessage() {

@@ -37,8 +37,62 @@ function createStudio() {
     require: id => id.includes('rewardedSaveGate') ? { refreshHint() {}, ensureGrant: async () => true } : local(id)
   });
   const tap = id => studio.onPosterFormat({ currentTarget: { dataset: { id } } });
-  return { studio, calls, texts, tap, saves };
+  return { studio, calls, texts, tap, saves, canvas };
 }
+
+test('年度电影和阅读经典长图按本张数量排版，翻页、切换版式后保留显示偏好', async () => {
+  for (const source of ['douban_movie', 'douban_book', 'weread', 'daily_read', 'daily_movie']) {
+    const { studio, tap, canvas, texts } = createStudio();
+    const records = Array.from({ length: 400 }, (_, i) => ({
+      doubanId: String(i + 1), title: '作品' + i, date: '2026-04-01', userRating: 4
+    }));
+    const review = source === 'weread'
+      ? buildWereadAnnualReview({ records })
+      : buildDoubanAnnualReview(records, { source, includePersona: false });
+    studio.setData({ rangeStyle: 'classic' });
+    await studio.start({ source, review }, { poster: 'records' });
+    assert.equal(studio.data.posterError, '');
+    assert.equal(studio.data.recordPageCount, 1);
+    assert.equal(studio.data.mosaicProgress, '400 / 400');
+    assert.equal(canvas.height, 4432);
+    assert.equal(studio._displayOptions().hideTitle, true);
+    assert.equal(studio._displayOptions().hideScore, true);
+    const first = studio.data.posterPath;
+    await studio.onDisplayTap({ currentTarget: { dataset: { key: 'showRating' } } });
+    assert.equal(texts.filter(t => t === '★ 4').length, 400);
+    assert.notEqual(studio.data.posterPath, first);
+    await tap('tickets');
+    assert.equal(studio.data.recordPageCount, 4);
+    assert.equal(studio._displayOptions().hideTitle, false);
+    await tap('classic');
+    assert.equal(studio._displayOptions().hideScore, false);
+  }
+});
+
+test('年度经典超过 500 条时均分整张和超大单组，月份、星级保留分组边界', () => {
+  const { studio } = createStudio();
+  const movies = Array.from({ length: 501 }, (_, i) => ({ key: i, date: '2026-01-01', rating: 4 }));
+  studio._review = { movies };
+  for (const layout of ['whole', 'month', 'rating']) {
+    studio.setData({ rangeStyle: 'classic', posterLayout: layout, recordPageIndex: 0 });
+    const first = studio.selectRecordPage();
+    assert.equal(studio.data.recordPageCount, 2);
+    assert.equal(first.movies.length, 250);
+    studio.setData({ recordPageIndex: 1 });
+    const last = studio.selectRecordPage();
+    assert.equal(last.movies.length, 251);
+    assert.equal(new Set([...first.movies, ...last.movies]).size, 501);
+    if (layout === 'whole') assert.match(last.label, /251–501/);
+  }
+  movies.slice(320).forEach(m => { m.rating = 2.5; m.date = '2026-02-02'; });
+  for (const layout of ['month', 'rating']) {
+    studio.setData({ posterLayout: layout, recordPageIndex: 0 });
+    assert.equal(studio.selectRecordPage().movies.length, 320);
+    studio.setData({ recordPageIndex: 1 });
+    assert.equal(studio.selectRecordPage().movies.length, 181);
+    assert.equal(studio.data.dense, false);
+  }
+});
 
 test('Douban receipts honor the last tap, keep counts and skip runtime lookups', async () => {
   const { studio, calls, texts, tap } = createStudio();
