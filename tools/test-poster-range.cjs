@@ -160,6 +160,30 @@ test('经典：四种排法、全部配色、电影和读书都画得出，整�
   assert.strictEqual(Movie.computeLayoutSize('calendar', oct).height, 2080, '5 行的月份日历正好 3:4');
 });
 
+test('每日电影按月份排版：首排显示月号和部数，只有跨年时才单列年份', () => {
+  const Drawer = require('../utils/moviePosterDrawer');
+  function labels(dates) {
+    const movies = dates.map((date, i) => entry(i, { date, key: String(i) }));
+    const { width, height } = Drawer.computeLayoutSize('month', movies);
+    const ctx = fakeCtx();
+    const drawer = new Drawer({}, ctx, width, height);
+    const result = [];
+    const drawLabel = drawer._drawMonthLabel.bind(drawer);
+    drawer._drawMonthLabel = (sec, layout, showYear) => {
+      const parts = [];
+      ctx.fillText = value => parts.push(String(value));
+      ctx.translate = (_, y) => assert.ok(y > sec.top && y < sec.top + layout.secPad + layout.coverH);
+      drawLabel(sec, layout, showYear);
+      result.push(parts.join(''));
+      ctx.fillText = ctx.translate = () => {};
+    };
+    drawer.draw({ movies, numericMonths: true }, {}, 'pinkBlue', 'month');
+    return result;
+  }
+  assert.deepStrictEqual(labels(['2026-02-02', '2026-11-01']), ['02月1 部', '11月1 部']);
+  assert.deepStrictEqual(labels([...Array(20).fill('2025-02-01'), '2026-02-02']), ['202502月20 部', '202602月1 部']);
+});
+
 test('每日读书：所有新版式按读书词表画，海报上不出现电影的字', () => {
   const written = () => {
     const out = [];

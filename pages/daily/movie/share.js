@@ -323,6 +323,7 @@ Page({
     const lead = rangeMode === 'month' ? `${rangeYear}年${rangeMonth}月` : `${rangeYear}年度`;
     const keepTitle = this.posterData ? (this.posterData.customTitle || '') : '';
     this._buildPosterData(list);
+    this.posterData.numericMonths = true;
     this.posterData.periodLead = rangeMode === 'all' ? '我的' : lead;
     if (rangeMode === 'all') this.posterData.dateSpan = posterModel.allTimePeriod(all).spanText;
     this.posterData.customTitle = keepTitle;

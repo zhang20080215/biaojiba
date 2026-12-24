@@ -20,6 +20,7 @@
  * data.customTitle：自定义标题（≤20 字）；空则各版式用默认标题
  * data.periodLead：数据范围前缀（「2026年度」/「2026年6月」），长图标题 = 前缀 + 观影总结；空则按电影日期推
  * data.fontsReady：数字字体加载好了（走 Inter），没好用系统字
+ * data.numericMonths：按月份分组时用「02 月」和部数，跨年时另标年份
  * movies 为空时画空态（背景 + 0 部统计 + 提示文字）
  *
  * data = {
@@ -409,7 +410,7 @@ class MoviePosterDrawer {
 
     if (!movies.length) { this._drawEmptyPoster(); return; }
     if (layout !== 'whole' && movies.length >= 1) {
-      if (layout === 'month') { this._drawSectionPoster(movies, computeMonthLayout(movies)); return; }
+      if (layout === 'month') { this._drawSectionPoster(movies, computeMonthLayout(movies), d.numericMonths); return; }
       if (layout === 'rating') { this._drawSectionPoster(movies, computeRatingLayout(movies)); return; }
       if (layout === 'calendar') { this._drawCalendarPoster(movies, computeCalendarLayout(movies)); return; }
     }
@@ -744,27 +745,50 @@ class MoviePosterDrawer {
   }
 
   // ============ 分区长图（按月份 / 按评分）：左标签栏 + 右封面网格 ============
-  _drawSectionPoster(movies, L) {
+  _drawMonthLabel(sec, L, showYear) {
+    const { ctx, P, C, fontsReady } = this;
+    const month = sec.month ? String(sec.month).padStart(2, '0') : '--';
+    const x = L.PAD + (L.labelW - 30) / 2;
+    // 固定在首排封面旁，避免多排时月份落在分区中间。特别长的片单随封面缩小。
+    const scale = Math.min(1, (L.coverH + L.secPad) / (showYear ? 202 : 154));
+    const y = sec.top + L.secPad + L.coverH / 2 - (showYear ? 0 : 28 * scale);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (showYear) {
+      ctx.fillStyle = C.inkSoft;
+      ctx.font = P.n(700, 34, fontsReady);
+      text.drawSpaced(ctx, String(sec.year), 0, -76, 4, 'center');
+    }
+    ctx.fillStyle = C.ink;
+    ctx.font = P.n(800, 90, fontsReady);
+    const numberW = ctx.measureText(month).width;
+    ctx.fillText(month, -21, 0);
+    ctx.font = P.f(700, 34);
+    ctx.fillStyle = C.accent;
+    ctx.fillText('月', numberW / 2 + 2, 18);
+    ctx.font = P.f(500, 34);
+    ctx.fillStyle = C.inkSoft;
+    ctx.fillText(`${sec.movies.length} ${this.V.unit}`, 0, 75);
+    ctx.restore();
+  }
+
+  _drawSectionPoster(movies, L, numericMonths) {
     const ctx = this.ctx, C = this.C, P = this.P, s = L.s, W = L.W, fr = this.fontsReady;
     this._drawBackground();
     this._drawSummaryHeader(movies, L, this.periodLead || this._yearLead(movies));
 
     const gridX = L.PAD + L.labelW;
     const unit = this.V.unit;
+    const crossYear = L.secs.length > 1 && L.secs[0].year !== L.secs[L.secs.length - 1].year;
     L.secs.forEach((sec, si) => {
       const top = sec.top;
       const labelY = top + L.secPad + Math.round(62 * s);
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      if (sec.kind === 'month' && this.dateSpan) {
-        // 全部记录可能跨多个年份，月份栏同时标年，稀疏长图按分区高度缩放。
-        const mid = top + sec.h / 2;
-        const size = Math.min(38, Math.floor(sec.h / 3));
-        ctx.fillStyle = C.ink;
-        ctx.font = P.n(700, size, fr);
-        ctx.fillText(`${sec.year}.${String(sec.month).padStart(2, '0')}`, L.PAD, mid);
-        ctx.fillStyle = C.inkSoft;
-        ctx.font = P.f(400, Math.round(size * 0.8));
-        ctx.fillText(`${sec.movies.length} ${unit}`, L.PAD, mid + size);
+      if (sec.kind === 'month' && numericMonths) {
+        this._drawMonthLabel(sec, L, crossYear);
       } else if (sec.kind === 'month') {
         // 月号 / 中文月 · 部数
         ctx.font = P.n(700, Math.round(72 * s), fr);
