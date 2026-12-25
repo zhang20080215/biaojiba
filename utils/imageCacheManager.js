@@ -21,14 +21,26 @@ function parseCloudFileId(url) {
     };
 }
 
+// 用户运行时实时写入微信云存储的封面目录（不会自动镜像到外部 COS），
+// 必须排除在外部 COS 切流之外，避免用户新记录/自建影单/评分查询封面 404。
+const DYNAMIC_COVER_PREFIXES = [
+    'custom_list_covers/',
+    'searched_movie_covers/',
+    'searched_book_covers/',
+    'douban_annual_covers/',
+    'daily_boxoffice_covers/',
+    'daily_covers/',
+];
+
 /**
  * 判断云存储路径是否属于已镜像到外部 COS 的静态封面目录：
- * 只分流 `*_covers/`（各榜单封面）与 `category_covers/`（首页静态图标），
- * 用户每日打卡实时上传的图片等仍走微信云存储，避免新上传图片 404。
+ * 只分流静态榜单 `*_covers/` 与 `category_covers/`，排除所有用户实时上传目录。
  */
 function isStaticCoverPath(filePath) {
     if (!filePath || typeof filePath !== 'string') return false;
-    return /(^|\/)[^/]*_covers\//.test(filePath);
+    const normalized = filePath.replace(/^\/+/, '');
+    if (DYNAMIC_COVER_PREFIXES.some(prefix => normalized.startsWith(prefix))) return false;
+    return /(^|\/)[^/]*_covers\//.test(normalized);
 }
 
 function getExternalCoverBase() {

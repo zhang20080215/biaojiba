@@ -309,10 +309,17 @@ test('externalCoverBase: 静态封面切流 COS（列表 WebP / 海报原图）�
     const { ensureCoverNodes, clearTempUrlCache } = require('../utils/posterCovers.js');
     clearTempUrlCache();
 
-    adConfig.adConfig.externalCoverBase = 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
+    adConfig.adConfig.cosCoverBase = 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
 
     const staticCover = 'cloud://cloud1-abc.636c-cloud1-abc-123/douban_covers/m1.jpg';
     const userUpload = 'cloud://cloud1-abc.636c-cloud1-abc-123/daily_uploads/u1/p1.jpg';
+    const dynamicCovers = [
+      'cloud://cloud1-abc.636c-cloud1-abc-123/custom_list_covers/movie_37215318.jpg',
+      'cloud://cloud1-abc.636c-cloud1-abc-123/daily_boxoffice_covers/u1_123.jpg',
+      'cloud://cloud1-abc.636c-cloud1-abc-123/searched_movie_covers/m1.jpg',
+      'cloud://cloud1-abc.636c-cloud1-abc-123/searched_book_covers/b1.jpg',
+      'cloud://cloud1-abc.636c-cloud1-abc-123/douban_annual_covers/a1.jpg',
+    ];
 
     assert.equal(
       imageCacheManager.getThumbnailUrl(staticCover, 'list'),
@@ -323,6 +330,9 @@ test('externalCoverBase: 静态封面切流 COS（列表 WebP / 海报原图）�
       'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com/douban_covers/m1.jpg'
     );
     assert.equal(imageCacheManager.resolveExternalCoverUrl(userUpload, 'list'), '');
+    for (const dyn of dynamicCovers) {
+      assert.equal(imageCacheManager.resolveExternalCoverUrl(dyn, 'list'), '', `动态目录不应切到 COS: ${dyn}`);
+    }
 
     // posterCovers 命中外部 COS 静态封面时跳过 getTempFileURL，非静态路径照常换链
     const tempRequested = [];

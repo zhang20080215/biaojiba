@@ -1,0 +1,9 @@
+{
+  "name": "sync-covers-to-cos",
+  "version": "1.0.0",
+  "description": "One-off cloud function to mirror static *_covers/ from WeChat Cloud Storage to Tencent COS",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "^3.0.1"
+  }
+}

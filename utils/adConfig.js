@@ -132,9 +132,9 @@ const adConfig = {
   // 于 app_config 置为 true 即可让列表/卡片走 HTTPS CDN + imageMogr2 webp 压缩，大幅降低存储流量。
   cloudImageThumb: false,
   // 外部对象存储封面域名（如 https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com）：
-  // 默认空（继续走微信云存储）。同步完静态封面（*_covers/ 与 category_covers/）并配置小程序
-  // downloadFile 合法域名后，在 app_config 填入该域名即可一键切流，清空即秒回滚。
-  externalCoverBase: '',
+  // 默认空（继续走微信云存储）。仅新版（带动态上传目录黑名单）识别 cosCoverBase，
+  // 避免未更新的旧版误把每日打卡/自建影单封面切去 COS 导致 404；清空即秒回滚。
+  cosCoverBase: '',
 }
 
 // ── 远程配置缓存 key ──
@@ -274,10 +274,10 @@ function _applyRemoteConfig(remote) {
   } else if (remote.cloudImageThumb === false) {
     adConfig.cloudImageThumb = false
   }
-  if (typeof remote.externalCoverBase === 'string') {
-    adConfig.externalCoverBase = remote.externalCoverBase.trim().replace(/\/+$/, '')
-  } else if (remote.externalCoverBase === null) {
-    adConfig.externalCoverBase = ''
+  if (typeof remote.cosCoverBase === 'string') {
+    adConfig.cosCoverBase = remote.cosCoverBase.trim().replace(/\/+$/, '')
+  } else if (remote.cosCoverBase === null) {
+    adConfig.cosCoverBase = ''
   }
 
   if (remote.grayForceIn) {
@@ -384,7 +384,7 @@ function isCloudImageThumbEnabled() {
 
 /** 外部对象存储封面基础域名（无尾斜杠；空串表示未启用，继续走微信云存储） */
 function getExternalCoverBase() {
-  var base = adConfig.externalCoverBase
+  var base = adConfig.cosCoverBase
   return typeof base === 'string' ? base.trim().replace(/\/+$/, '') : ''
 }
 
