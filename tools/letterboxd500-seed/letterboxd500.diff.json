@@ -1,0 +1,299 @@
+{
+  "updatedAt": "2026-12-25",
+  "total": 500,
+  "addedCount": 24,
+  "removedCount": 24,
+  "rankChangedCount": 459,
+  "added": [
+    {
+      "rank": 38,
+      "year": 2026,
+      "title": "La Bola Negra",
+      "originalTitle": "La Bola Negra"
+    },
+    {
+      "rank": 61,
+      "year": 2026,
+      "title": "Club Kid",
+      "originalTitle": "Club Kid"
+    },
+    {
+      "rank": 112,
+      "year": 2026,
+      "title": "Wildwood",
+      "originalTitle": "Wildwood"
+    },
+    {
+      "rank": 137,
+      "year": 2026,
+      "title": "The Odyssey",
+      "originalTitle": "The Odyssey"
+    },
+    {
+      "rank": 177,
+      "year": 1967,
+      "title": "Samurai Rebellion",
+      "originalTitle": "Samurai Rebellion"
+    },
+    {
+      "rank": 190,
+      "year": 2017,
+      "title": "Kizumonogatari Part 3: Reiketsu",
+      "originalTitle": "Kizumonogatari Part 3: Reiketsu"
+    },
+    {
+      "rank": 203,
+      "year": 1987,
+      "title": "Nayakan",
+      "originalTitle": "Nayakan"
+    },
+    {
+      "rank": 254,
+      "year": 2026,
+      "title": "All of a Sudden",
+      "originalTitle": "All of a Sudden"
+    },
+    {
+      "rank": 273,
+      "year": 1975,
+      "title": "Manila in the Claws of Light",
+      "originalTitle": "Manila in the Claws of Light"
+    },
+    {
+      "rank": 290,
+      "year": 2024,
+      "title": "Big World",
+      "originalTitle": "Big World"
+    },
+    {
+      "rank": 363,
+      "year": 2026,
+      "title": "Baththa",
+      "originalTitle": "Baththa"
+    },
+    {
+      "rank": 407,
+      "year": 1995,
+      "title": "To Wong Foo, Thanks for Everything! Julie Newmar",
+      "originalTitle": "To Wong Foo, Thanks for Everything! Julie Newmar"
+    },
+    {
+      "rank": 414,
+      "year": 1993,
+      "title": "A Bronx Tale",
+      "originalTitle": "A Bronx Tale"
+    },
+    {
+      "rank": 435,
+      "year": 1943,
+      "title": "The Ox-Bow Incident",
+      "originalTitle": "The Ox-Bow Incident"
+    },
+    {
+      "rank": 437,
+      "year": 2026,
+      "title": "Iron Boy",
+      "originalTitle": "Iron Boy"
+    },
+    {
+      "rank": 445,
+      "year": 2026,
+      "title": "Dorothy",
+      "originalTitle": "Dorothy"
+    },
+    {
+      "rank": 472,
+      "year": 1973,
+      "title": "The Mother and the Whore",
+      "originalTitle": "The Mother and the Whore"
+    },
+    {
+      "rank": 476,
+      "year": 2000,
+      "title": "Billy Elliot",
+      "originalTitle": "Billy Elliot"
+    },
+    {
+      "rank": 482,
+      "year": 2026,
+      "title": "Dune: Part Three",
+      "originalTitle": "Dune: Part Three"
+    },
+    {
+      "rank": 493,
+      "year": 2022,
+      "title": "Hundreds of Beavers",
+      "originalTitle": "Hundreds of Beavers"
+    },
+    {
+      "rank": 495,
+      "year": 2023,
+      "title": "Falling in Love Like in Movies",
+      "originalTitle": "Falling in Love Like in Movies"
+    },
+    {
+      "rank": 496,
+      "year": 2005,
+      "title": "Star Wars: Episode III – Revenge of the Sith",
+      "originalTitle": "Star Wars: Episode III – Revenge of the Sith"
+    },
+    {
+      "rank": 499,
+      "year": 2020,
+      "title": "Little Fish",
+      "originalTitle": "Little Fish"
+    },
+    {
+      "rank": 500,
+      "year": 2001,
+      "title": "Cowboy Bebop: The Movie",
+      "originalTitle": "Cowboy Bebop: The Movie"
+    }
+  ],
+  "removed": [
+    {
+      "rank": 404,
+      "year": 2011,
+      "title": "Once Upon a Time in Anatolia",
+      "originalTitle": "Once Upon a Time in Anatolia"
+    },
+    {
+      "rank": 405,
+      "year": 1962,
+      "title": "The Exterminating Angel",
+      "originalTitle": "The Exterminating Angel"
+    },
+    {
+      "rank": 444,
+      "year": 1959,
+      "title": "Hiroshima Mon Amour",
+      "originalTitle": "Hiroshima Mon Amour"
+    },
+    {
+      "rank": 449,
+      "year": 1925,
+      "title": "The Gold Rush",
+      "originalTitle": "The Gold Rush"
+    },
+    {
+      "rank": 456,
+      "year": 2000,
+      "title": "Nine Queens",
+      "originalTitle": "Nine Queens"
+    },
+    {
+      "rank": 461,
+      "year": 1993,
+      "title": "Three Colours: Blue",
+      "originalTitle": "Three Colours: Blue"
+    },
+    {
+      "rank": 463,
+      "year": 1986,
+      "title": "Terrorizers",
+      "originalTitle": "Terrorizers"
+    },
+    {
+      "rank": 467,
+      "year": 1977,
+      "title": "3 Women",
+      "originalTitle": "3 Women"
+    },
+    {
+      "rank": 468,
+      "year": 1952,
+      "title": "Limelight",
+      "originalTitle": "Limelight"
+    },
+    {
+      "rank": 471,
+      "year": 1977,
+      "title": "One Sings, the Other Doesn't",
+      "originalTitle": "One Sings, the Other Doesn't"
+    },
+    {
+      "rank": 474,
+      "year": 1996,
+      "title": "Breaking the Waves",
+      "originalTitle": "Breaking the Waves"
+    },
+    {
+      "rank": 475,
+      "year": 1974,
+      "title": "The Conversation",
+      "originalTitle": "The Conversation"
+    },
+    {
+      "rank": 479,
+      "year": 1996,
+      "title": "Fargo",
+      "originalTitle": "Fargo"
+    },
+    {
+      "rank": 480,
+      "year": 1963,
+      "title": "The Servant",
+      "originalTitle": "The Servant"
+    },
+    {
+      "rank": 482,
+      "year": 2014,
+      "title": "Wild Tales",
+      "originalTitle": "Wild Tales"
+    },
+    {
+      "rank": 483,
+      "year": 1926,
+      "title": "Faust",
+      "originalTitle": "Faust"
+    },
+    {
+      "rank": 486,
+      "year": 2026,
+      "title": "The Invite",
+      "originalTitle": "The Invite"
+    },
+    {
+      "rank": 489,
+      "year": 1967,
+      "title": "In Cold Blood",
+      "originalTitle": "In Cold Blood"
+    },
+    {
+      "rank": 490,
+      "year": 1971,
+      "title": "McCabe & Mrs. Miller",
+      "originalTitle": "McCabe & Mrs. Miller"
+    },
+    {
+      "rank": 494,
+      "year": 2024,
+      "title": "Souleymane's Story",
+      "originalTitle": "Souleymane's Story"
+    },
+    {
+      "rank": 495,
+      "year": 1993,
+      "title": "Short Cuts",
+      "originalTitle": "Short Cuts"
+    },
+    {
+      "rank": 497,
+      "year": 1992,
+      "title": "Reservoir Dogs",
+      "originalTitle": "Reservoir Dogs"
+    },
+    {
+      "rank": 499,
+      "year": 1928,
+      "title": "The Cameraman",
+      "originalTitle": "The Cameraman"
+    },
+    {
+      "rank": 500,
+      "year": 2015,
+      "title": "Our Little Sister",
+      "originalTitle": "Our Little Sister"
+    }
+  ]
+}
