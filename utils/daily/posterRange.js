@@ -3,8 +3,62 @@ const posterModel = require('../poster/model');
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 
-function posterRangeMethods(Drawer, dedupe, todayStr) {
+function posterRangeMethods({ Drawer, dedupe, todayStr, theme, adConfig, wx }) {
   return {
+    canSelectRange(mode) {
+      if (mode !== 'all') return true;
+      this.syncPosterPro();
+      if (this.data.posterPro) {
+        this._previousRange = this.data.rangeMode;
+        return true;
+      }
+      if (this._allRangePrompt) return false;
+      this._allRangePrompt = true;
+      const records = theme === 'read' ? '阅读记录' : '观影记录';
+      wx.showModal({
+        title: 'Pro 会员专享',
+        content: `开通 Pro 后，可以把历年的${records}汇总成海报。年度和月度海报仍可免费使用。`,
+        confirmText: '去购买',
+        cancelText: '暂不开通',
+        complete: () => { this._allRangePrompt = false; },
+        success: res => {
+          if (res.confirm && !this._destroyed) wx.navigateTo({ url: `/pages/vip/index?from=${theme}_poster_all` });
+        }
+      });
+      return false;
+    },
+
+    _allRangeLocked() {
+      return !this._isSingle && this.data.rangeMode === 'all' && !adConfig.isAdFree();
+    },
+
+    syncPosterPro() {
+      const posterPro = adConfig.isAdFree();
+      if (this._destroyed) return;
+      if (!posterPro && !this._isSingle && this.data.rangeMode === 'all') {
+        // 会员到期或撤销时，作废当前图片和仍在绘制的全部范围海报。
+        this._previewTemp = '';
+        this._displayDirty = false;
+        const { rangeYear, rangeMonth } = this.data;
+        this._reRange({
+          ...this._rangePatch(this._previousRange || 'month', rangeYear, rangeMonth),
+          posterPro: false, hideWatermark: false, previewPath: '', coverText: ''
+        });
+        return;
+      }
+      if (posterPro === this.data.posterPro) return;
+      const hideWatermark = posterPro && !!this._preferNoWatermark;
+      const redraw = this.data.hideWatermark !== hideWatermark && this._rendered;
+      this.setData({ posterPro, hideWatermark });
+      if (redraw) {
+        this._previewTemp = '';
+        if (this.data.ready) {
+          this.setData({ ready: false });
+          this.generatePoster();
+        } else this._displayDirty = true;
+      }
+    },
+
     _posterSelection(list, page) {
       const layout = this._layout();
       const classic = !this._isSingle && this._style() === 'classic' && layout !== 'calendar';
@@ -70,8 +124,8 @@ function posterRangeMethods(Drawer, dedupe, todayStr) {
 
     onRangeMode(e) {
       const mode = e.currentTarget.dataset.mode;
-      if (!mode || mode === this.data.rangeMode || !this.data.ready) return;
-      if (this.canSelectRange && !this.canSelectRange(mode)) return;
+      if (!mode || mode === this.data.rangeMode) return;
+      if (!this.canSelectRange(mode) || !this.data.ready) return;
       const patch = this._rangePatch(mode, this.data.rangeYear, this.data.rangeMonth);
       // 离开月度时日历退回整体
       if (!patch.calendarOk && this.data.posterLayout === 'calendar') patch.posterLayout = 'whole';

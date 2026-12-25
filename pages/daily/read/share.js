@@ -123,21 +123,6 @@ Page({
 
   onShow() { this.syncPosterPro(); },
 
-  syncPosterPro() {
-    const posterPro = adConfig.isAdFree();
-    if (this._destroyed || posterPro === this.data.posterPro) return;
-    const hideWatermark = posterPro && !!this._preferNoWatermark;
-    const redraw = this.data.hideWatermark !== hideWatermark && this._rendered;
-    this.setData({ posterPro, hideWatermark });
-    if (redraw) {
-      this._previewTemp = '';
-      if (this.data.ready) {
-        this.setData({ ready: false });
-        this.generatePoster();
-      } else this._displayDirty = true;
-    }
-  },
-
   onDisplayTap(e) {
     const key = e.currentTarget.dataset.key;
     if (!this.data.ready || this.data.isGenerating || !['showBookTitle', 'showRating', 'hideWatermark'].includes(key)) return;
@@ -307,7 +292,7 @@ Page({
     });
   },
 
-  ...posterRangeMethods(BookPosterDrawer, dedupeBooks, todayStr),
+  ...posterRangeMethods({ Drawer: BookPosterDrawer, dedupe: dedupeBooks, todayStr, theme: 'read', adConfig, wx }),
 
   // ---- 组装海报数据（标题/副标题/均分/逐本字段）；返回需要 setData 的补丁，由调用方合批 ----
   _buildPosterData(list, posterPage = 1) {
@@ -601,6 +586,9 @@ Page({
   },
 
   async generatePoster() {
+    if (this._allRangeLocked()) { this.syncPosterPro(); return; }
+    const data = this.posterData;
+    const stale = () => this._destroyed || this.posterData !== data;
     this._previewTemp = '';
     if (this.data.previewPath) this.safeSetData({ previewPath: '' });
     try {
@@ -610,7 +598,7 @@ Page({
           else resolve(res[0].node);
         });
       });
-      if (this._destroyed) return;
+      if (stale()) return;
       const ctx = canvas.getContext('2d');
 
       // 范围内没有记录：新版式没东西可画，走经典的空态（保存按钮是禁用的）
@@ -626,13 +614,13 @@ Page({
       const jobs = this.posterData.dense ? new Map() : null;
       if (jobs) this._coverNodes = {};
       else await this._ensureCovers(canvas, ctx, coverList);
-      if (this._destroyed) return;
+      if (stale()) return;
 
       let next = null;
       if (rangeModel) next = await this._prepareRange(style, rangeModel);
       else if (style !== 'classic') next = await this._prepareStyle(style);
-      else this.posterData.fontsReady = await ensureFonts();
-      if (this._destroyed) return;
+      else data.fontsReady = await ensureFonts();
+      if (stale()) return;
 
       // 封面就绪后再定画布尺寸（raw 单本要用海报真实比例），随后同步预览框
       if (next) {
@@ -649,20 +637,23 @@ Page({
       if (next) {
         next.layout.draw(ctx, next.model, this._coverNodes, next.env);
       } else {
+        const display = this._displayOptions();
+        if (stale()) return;
         const drawer = new BookPosterDrawer(canvas, ctx, this._canvasW, this._canvasH);
-        drawer.draw({ ...this.posterData, ...this._displayOptions(), coverJobs: jobs }, this._coverNodes, this.data.receiptPalette, this._layout());
+        drawer.draw({ ...data, ...display, coverJobs: jobs }, this._coverNodes, this.data.receiptPalette, this._layout());
         if (jobs) {
           await this._ensureCovers(canvas, ctx, coverList, (movie, node) => jobs.get(movie)(node));
-          if (this._destroyed) return;
+          if (stale()) return;
         }
       }
 
       await new Promise(resolve => {
         canvas.requestAnimationFrame(() => canvas.requestAnimationFrame(resolve));
       });
-      if (this._destroyed) return;
+      if (stale()) return;
       const res = await wx.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.92 });
-      if (this._destroyed) return;
+      if (stale()) return;
+      if (this._allRangeLocked()) { this.syncPosterPro(); return; }
       if (this._displayDirty) {
         this._displayDirty = false;
         return this.generatePoster();
@@ -671,6 +662,7 @@ Page({
       this.safeSetData({ ready: true, previewPath: jobs ? this._previewTemp : '' });
       if (this._titleDirty) { this._titleDirty = false; this.onTitleCommit(); }
     } catch (err) {
+      if (stale()) return;
       console.error('read share render fail', err);
       this._rendered = false;
       if (!this._destroyed) {
@@ -683,6 +675,7 @@ Page({
   // 加载缺失的封面为 image 节点（并发加载、只认 cloud:// 封面，见 utils/posterCovers.js）；
   // 要加载的多于 12 张时，忙碌提示显示进度，年度海报不至于干等。
   async _ensureCovers(canvas, ctx, movies, onCover) {
+    const data = this.posterData;
     const size = { width: this._canvasW, height: this._canvasH };
     // CanvasHelper 也会缓存解码后的图片。逐张绘制时只在单次加载中使用它。
     const helper = onCover ? null : new CanvasHelper(canvas, ctx, size);
@@ -692,9 +685,9 @@ Page({
       onCover,
       getTempFileURL: fileList => wx.cloud.getTempFileURL({ fileList }),
       load: url => helper ? helper.loadImage(url, 2) : new CanvasHelper(canvas, ctx, size).loadImage(url, 2, { directLocal: true }),
-      isCancelled: () => this._destroyed,
+      isCancelled: () => this._destroyed || this.posterData !== data,
       onProgress: (done, total) => {
-        if (total <= 12) return;
+        if (total <= 12 || this.posterData !== data) return;
         if (done === total) this.safeSetData({ coverText: '' });
         else if (done === 1 || done % 4 === 0) this.safeSetData({ coverText: `加载封面 ${done}/${total}` });
       }
@@ -731,6 +724,10 @@ Page({
   },
 
   onShareAppMessage() {
+    if (this._allRangeLocked()) {
+      this.syncPosterPro();
+      return { title: '用标记吧记录每日阅读', path: '/pages/daily/read/index' };
+    }
     const books = (this.posterData && this.posterData.movies) || [];
     const count = (this.posterData && this.posterData.totalCount) || books.length;
     let title = '我的每日阅读海报，来标记吧做同款';
@@ -750,6 +747,10 @@ Page({
   },
 
   onShareTimeline() {
+    if (this._allRangeLocked()) {
+      this.syncPosterPro();
+      return { title: '用标记吧记录每日阅读', query: '' };
+    }
     const books = (this.posterData && this.posterData.movies) || [];
     const count = (this.posterData && this.posterData.totalCount) || books.length;
     const title = this._isSingle && this.data.showBookTitle && books[0] && books[0].title

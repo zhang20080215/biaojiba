@@ -120,56 +120,6 @@ Page({
 
   onShow() { this.syncPosterPro(); },
 
-  canSelectRange(mode) {
-    if (mode !== 'all') return true;
-    this.syncPosterPro();
-    if (this.data.posterPro) {
-      this._previousRange = this.data.rangeMode;
-      return true;
-    }
-    wx.showModal({
-      title: 'Pro 会员专享',
-      content: '开通 Pro 后，可以把历年的观影记录合在一起生成海报。年度和月度海报可继续免费使用。',
-      confirmText: '去开通 Pro',
-      cancelText: '暂不开通',
-      success: res => {
-        if (res.confirm && !this._destroyed) wx.navigateTo({ url: '/pages/vip/index?from=movie_poster_all' });
-      }
-    });
-    return false;
-  },
-
-  _allRangeLocked() {
-    return !this._isSingle && this.data.rangeMode === 'all' && !adConfig.isAdFree();
-  },
-
-  syncPosterPro() {
-    const posterPro = adConfig.isAdFree();
-    if (this._destroyed) return;
-    if (!posterPro && !this._isSingle && this.data.rangeMode === 'all') {
-      // 会员到期或撤销时，作废当前图片和仍在绘制的全部范围海报。
-      this._previewTemp = '';
-      this._displayDirty = false;
-      const { rangeYear, rangeMonth } = this.data;
-      this._reRange({
-        ...this._rangePatch(this._previousRange || 'month', rangeYear, rangeMonth),
-        posterPro: false, hideWatermark: false, previewPath: '', coverText: ''
-      });
-      return;
-    }
-    if (posterPro === this.data.posterPro) return;
-    const hideWatermark = posterPro && !!this._preferNoWatermark;
-    const redraw = this.data.hideWatermark !== hideWatermark && this._rendered;
-    this.setData({ posterPro, hideWatermark });
-    if (redraw) {
-      this._previewTemp = '';
-      if (this.data.ready) {
-        this.setData({ ready: false });
-        this.generatePoster();
-      } else this._displayDirty = true;
-    }
-  },
-
   onDisplayTap(e) {
     const key = e.currentTarget.dataset.key;
     if (!this.data.ready || this.data.isGenerating || !['showFilmTitle', 'showRating', 'hideWatermark'].includes(key)) return;
@@ -339,7 +289,7 @@ Page({
     });
   },
 
-  ...posterRangeMethods(MoviePosterDrawer, dedupeMovies, todayStr),
+  ...posterRangeMethods({ Drawer: MoviePosterDrawer, dedupe: dedupeMovies, todayStr, theme: 'movie', adConfig, wx }),
 
   // ---- 组装海报数据（标题/副标题/均分/逐部字段）；返回需要 setData 的补丁，由调用方合批 ----
   _buildPosterData(list, posterPage = 1) {
