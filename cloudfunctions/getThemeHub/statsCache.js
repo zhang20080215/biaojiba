@@ -10,7 +10,31 @@ const DOC_ID = 'public-v1';
 const LOCK_MS = 70000;      // 大于函数超时（60s）：持锁者被杀掉后，下一个访客最多等这么久就能接手
 const BUDGET_MS = 40000;    // 超过就不再开新榜单，给在跑的查询和落库留余量
 const CONCURRENCY = 4;
+const LATEST_COVER_IDS = new Set(['oscar_movies', 'oscar_anime_movies', 'oscar_cinematography_movies']);
 const crypto = require('crypto');
+
+function pickCover(content, config) {
+  if (!Array.isArray(content) || !content.length) return '';
+  const withCover = content.filter(x => x && typeof x.cover === 'string' && x.cover);
+  if (!withCover.length) return '';
+  if (config && (config.latestCover || LATEST_COVER_IDS.has(config.id))) {
+    let best = null;
+    for (const item of withCover) {
+      const rank = Number(item.rank) || 0;
+      if (rank > 0 && (!best || rank > (Number(best.rank) || 0))) best = item;
+    }
+    return (best || withCover[0]).cover;
+  }
+  const rank1 = withCover.find(x => Number(x.rank) === 1);
+  if (rank1) return rank1.cover;
+  let best = withCover[0];
+  for (const item of withCover) {
+    const r = Number(item.rank);
+    const br = Number(best.rank);
+    if (Number.isFinite(r) && (!Number.isFinite(br) || r < br)) best = item;
+  }
+  return best.cover;
+}
 
 function dayKey(now = Date.now()) {
   return new Date(now + 8 * 3600000).toISOString().slice(0, 10);
@@ -111,8 +135,12 @@ module.exports = ({ db, localCatalog, logic, scan, count, now = () => Date.now()
     const where = { _id: db.command.exists(true) };
     if (config.theme) where.theme = config.theme;
     if (config.topFiltered) where.isTop250 = db.command.neq(false);
-    const content = await scan(config.collection, where, { _id: true });
-    return { valid: true, ...await count(config, content.map(x => x._id)), total: content.length, updatedAt: now() };
+    // 顺手带上 rank / cover（0 额外查询），让首页直接从 stats 快照拿到榜首封面，省掉客户端 30+ 次查库
+    const content = await scan(config.collection, where, { _id: true, rank: true, cover: true });
+    const cover = pickCover(content, config);
+    const row = { valid: true, ...await count(config, content.map(x => x._id)), total: content.length, updatedAt: now() };
+    if (cover) row.cover = cover;
+    return row;
   }
 
   async function run(today, lock, snapshot) {

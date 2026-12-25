@@ -28,9 +28,10 @@
 var STORAGE_KEY = 'ad_free_flag'
 var CLOUD_FN = 'getVipStatus'
 
-// 每次进入小程序都会刷一次，节流只为吃掉「onLaunch 与 onShow 在冷启动时连着各调一次」
-// （两者相隔毫秒级）。取 3 秒——取大了会留出「刚开通、用户立刻退出重进却查不到」的死窗口。
-var MIN_FETCH_INTERVAL_MS = 3000
+// 热启动节流 10 分钟：冷启动（_lastFetchAt === 0）仍第一时间查一次；
+// 支付完成 / 进入 VIP 页传 force=true 跳过节流立即刷新；
+// 平时切后台、看完激励视频回到前台触发的 onShow 不必反复调 getVipStatus 云函数。
+var MIN_FETCH_INTERVAL_MS = 10 * 60 * 1000
 
 // 当前判定结果。模块加载时先从 storage 同步恢复，让首屏就有正确答案。
 var _adFree = false

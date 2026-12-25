@@ -8,6 +8,79 @@
 const _localPathCache = {};
 
 /**
+ * 解析微信云存储 fileID（cloud://<env>.<bucket>/<path>）。
+ * @returns {{ bucket: string, filePath: string } | null}
+ */
+function parseCloudFileId(url) {
+    if (!url || typeof url !== 'string' || !url.startsWith('cloud://')) return null;
+    const match = /^cloud:\/\/[^./]+\.([^/]+)\/(.+)$/.exec(url);
+    if (!match) return null;
+    return {
+        bucket: match[1],
+        filePath: match[2].split('?')[0]
+    };
+}
+
+/**
+ * 判断云存储路径是否属于已镜像到外部 COS 的静态封面目录：
+ * 只分流 `*_covers/`（各榜单封面）与 `category_covers/`（首页静态图标），
+ * 用户每日打卡实时上传的图片等仍走微信云存储，避免新上传图片 404。
+ */
+function isStaticCoverPath(filePath) {
+    if (!filePath || typeof filePath !== 'string') return false;
+    return /(^|\/)[^/]*_covers\//.test(filePath);
+}
+
+function getExternalCoverBase() {
+    try {
+        const adConfig = require('./adConfig');
+        return adConfig && typeof adConfig.getExternalCoverBase === 'function'
+            ? adConfig.getExternalCoverBase()
+            : '';
+    } catch (e) {
+        return '';
+    }
+}
+
+/**
+ * 若已开启外部 COS 封面域名且命中静态封面路径，返回外部 HTTPS URL（否则返回 ''）。
+ * - usage === 'poster'：返回原图（Canvas 下载兼容）
+ * - 其他（'list'）：附加数据万象 WebP 缩略图参数，节省 70%~80% 外网流量
+ */
+function resolveExternalCoverUrl(url, usage, width) {
+    const base = getExternalCoverBase();
+    if (!base) return '';
+    const parsed = parseCloudFileId(url);
+    if (!parsed || !isStaticCoverPath(parsed.filePath)) return '';
+    const encodedPath = parsed.filePath.split('/').map(seg => encodeURIComponent(seg)).join('/');
+    const full = `${base}/${encodedPath}`;
+    if (usage === 'poster') return full;
+    const w = Number(width) > 0 ? Math.round(Number(width)) : 240;
+    return `${full}?imageMogr2/thumbnail/${w}x/format/webp/quality/75`;
+}
+
+/**
+ * 将微信云存储 fileID（cloud://<env>.<bucket>/<path>）转为公开读 HTTPS CDN 缩略图 URL。
+ * 仅在云端开关 cloudImageThumb 打开（确认存储桶为所有用户可读）时使用；
+ * 相比 <image src="cloud://..."> 加载原图，WebP + 240px 缩略图通常可减少 70%~80% 存储流量。
+ */
+function cloudFileIdToHttpsThumb(url, width) {
+    const parsed = parseCloudFileId(url);
+    if (!parsed) return url;
+    const w = Number(width) > 0 ? Math.round(Number(width)) : 240;
+    return `https://${parsed.bucket}.tcb.qcloud.la/${parsed.filePath}?imageMogr2/thumbnail/${w}x/format/webp/quality/75`;
+}
+
+function isCloudThumbEnabled() {
+    try {
+        const adConfig = require('./adConfig');
+        return !!(adConfig && typeof adConfig.isCloudImageThumbEnabled === 'function' && adConfig.isCloudImageThumbEnabled());
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
  * 将图片 URL 转换为适合列表展示的缩略图 URL
  * @param {string} url  原始封面 URL
  * @param {string} usage  'list'（小图）| 'poster'（原图）
@@ -16,15 +89,19 @@ const _localPathCache = {};
 function getThumbnailUrl(url, usage) {
     if (!url || typeof url !== 'string') return url;
 
-    // 云存储路径：添加图片处理参数（使用微信云存储的 imageMogr2 接口）
+    // 云存储路径：优先切流外部 COS（若已配置 externalCoverBase），其次走云端缩略图开关
     if (url.startsWith('cloud://')) {
+        const externalUrl = resolveExternalCoverUrl(url, usage, 240);
+        if (externalUrl) return externalUrl;
+
         if (usage === 'poster') return url; // 海报页用原图
 
-        // 如果是已被处理过的封面，避免再次经过云处理引发 500 错误
-        // 各主题从豆瓣/IMDb 等源下载后转存云存储的封面，统一放在 `{xxx}_covers/` 路径下，
-        // 这类图片 <image> 不支持 cloud:// 再带 imageMogr2 query（会 500）。
-        // 按路径特征匹配而非枚举主题名，这样通用主题流水线（enrichThemeMovies）新增的
-        // `{theme}_covers/` 目录无需在这里逐个补注册。
+        // 云端开启 cloudImageThumb 后，统一转为 HTTPS CDN + WebP 缩略图（规避 cloud:// 拼 query 500 问题）
+        if (isCloudThumbEnabled()) {
+            return cloudFileIdToHttpsThumb(url, 240);
+        }
+
+        // 未开启开关时保持原逻辑：*_covers/ 目录跳过 cloud:// 拼 query，避免 500 错误
         if (url.includes('_covers/')) {
             return url;
         }
@@ -113,6 +190,10 @@ function prefetchToLocal(url) {
 
 module.exports = {
     getThumbnailUrl,
+    cloudFileIdToHttpsThumb,
+    parseCloudFileId,
+    isStaticCoverPath,
+    resolveExternalCoverUrl,
     cacheLocalPath,
     getLocalPath,
     prefetchToLocal

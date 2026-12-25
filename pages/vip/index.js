@@ -283,8 +283,8 @@ Page({
     },
 
     onShow() {
-        // 从别处开通（比如另一台设备）回来也能刷新
-        adConfig.refreshAdFree().then(() => this._syncVip());
+        // 从别处开通（比如另一台设备）回来也能刷新（VIP 页显式传 force=true 绕过 10 分钟热启节流）
+        adConfig.refreshAdFree(true).then(() => this._syncVip());
     },
 
     /**

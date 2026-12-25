@@ -128,6 +128,13 @@ const adConfig = {
   // 过审上线后把云端 app_config 的 showRecordsTab 改成 true，用户下次进入即出现，不用发版。
   showRecordsTab: false,
   showDoubanAnnualReview2026: false,
+  // 云存储列表缩略图开关：默认 false（继续直用 cloud://），在云开发控制台确认云存储为公开读后，
+  // 于 app_config 置为 true 即可让列表/卡片走 HTTPS CDN + imageMogr2 webp 压缩，大幅降低存储流量。
+  cloudImageThumb: false,
+  // 外部对象存储封面域名（如 https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com）：
+  // 默认空（继续走微信云存储）。同步完静态封面（*_covers/ 与 category_covers/）并配置小程序
+  // downloadFile 合法域名后，在 app_config 填入该域名即可一键切流，清空即秒回滚。
+  externalCoverBase: '',
 }
 
 // ── 远程配置缓存 key ──
@@ -155,7 +162,9 @@ var _remoteFetched = false
  *
  * @param {boolean} force 跳过节流（手动刷新用）
  */
-var MIN_FETCH_INTERVAL_MS = 3000
+// 热启动节流 15 分钟：冷启动（进程重启 _lastFetchAt === 0）仍会第一时间拉一次云端最新配置，
+// 保证紧急止血/改开关只需杀进程重进即可生效；同时避免用户看完广告或切微信回前台就频繁查库。
+var MIN_FETCH_INTERVAL_MS = 15 * 60 * 1000
 var _lastFetchAt = 0
 
 function fetchRemoteConfig(force) {
@@ -260,6 +269,16 @@ function _applyRemoteConfig(remote) {
     adConfig.showRecordsTab = false
   }
   adConfig.showDoubanAnnualReview2026 = remote.showDoubanAnnualReview2026 === true
+  if (remote.cloudImageThumb === true) {
+    adConfig.cloudImageThumb = true
+  } else if (remote.cloudImageThumb === false) {
+    adConfig.cloudImageThumb = false
+  }
+  if (typeof remote.externalCoverBase === 'string') {
+    adConfig.externalCoverBase = remote.externalCoverBase.trim().replace(/\/+$/, '')
+  } else if (remote.externalCoverBase === null) {
+    adConfig.externalCoverBase = ''
+  }
 
   if (remote.grayForceIn) {
     var forceKeys = Object.keys(remote.grayForceIn)
@@ -358,6 +377,17 @@ function notifyOpenidReady() {
   _notifyRemoteApplied()
 }
 
+/** 是否启用云存储列表图 HTTPS CDN + imageMogr2 webp 缩略图（默认 false，需确认云存储公开读后在 app_config 开启） */
+function isCloudImageThumbEnabled() {
+  return adConfig.cloudImageThumb === true
+}
+
+/** 外部对象存储封面基础域名（无尾斜杠；空串表示未启用，继续走微信云存储） */
+function getExternalCoverBase() {
+  var base = adConfig.externalCoverBase
+  return typeof base === 'string' ? base.trim().replace(/\/+$/, '') : ''
+}
+
 /** 云端那次网络拉取是否已收口。用于区分「确实关着」和「配置还没到」 */
 function isRemoteFetched() {
   return _remoteFetched
@@ -373,6 +403,8 @@ module.exports = {
   shouldPromptUpdate,
   shouldShowRecordsTab,
   isRecordsOpenFor,
+  isCloudImageThumbEnabled,
+  getExternalCoverBase,
   notifyOpenidReady,
   onRemoteApplied,
   offRemoteApplied,
