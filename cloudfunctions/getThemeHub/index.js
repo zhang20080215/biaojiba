@@ -150,8 +150,44 @@ async function summary() {
   });
   return { success: true, rows, partial };
 }
+// 服务端只读导出所有静态榜单封面 fileID（供一次性同步到外部 COS 用，不暴露任何用户数据）。
+// 结果写入云存储临时文件并返回下载链接，避免超过云函数 1MB 返回上限或控制台截断。
+async function exportCovers() {
+  if (cloud.getWXContext().OPENID) return { success: false, error: 'server_only' };
+  const collections = [...new Set(localCatalog.map(c => c.collection).filter(Boolean))];
+  const result = await mapLimit(collections, col => scan(col, { _id: _.exists(true) }, { _id: true, cover: true }), 4);
+  const fileIds = new Set();
+  const perCollection = {};
+  collections.forEach((col, i) => {
+    if (result[i].error) {
+      perCollection[col] = { error: result[i].error.message || 'scan_failed' };
+      return;
+    }
+    let count = 0;
+    result[i].value.forEach(doc => {
+      const c = doc && doc.cover;
+      if (typeof c === 'string' && c.startsWith('cloud://') && /(^|\/)[^/]*_covers\//.test(c)) {
+        fileIds.add(c);
+        count++;
+      }
+    });
+    perCollection[col] = { count };
+  });
+  const payload = { total: fileIds.size, perCollection, fileIds: [...fileIds] };
+  const uploadRes = await cloud.uploadFile({
+    cloudPath: 'exports/covers-manifest.json',
+    fileContent: Buffer.from(JSON.stringify(payload), 'utf8')
+  });
+  let downloadUrl = '';
+  try {
+    const tmp = await cloud.getTempFileURL({ fileList: [uploadRes.fileID] });
+    downloadUrl = (tmp && tmp.fileList && tmp.fileList[0] && tmp.fileList[0].tempFileURL) || '';
+  } catch (e) { /* 拿不到临时链接也能在云存储控制台 exports/covers-manifest.json 下载 */ }
+  return { success: true, total: fileIds.size, perCollection, fileID: uploadRes.fileID, downloadUrl };
+}
 exports.main = async event => {
   try {
+    if (event && event.action === 'exportCovers') return await exportCovers();
     if (event && event.action === 'diagnoseStats') return await diagnoseStats(event.theme);
     if (event && event.action === 'compareStats') return await compareStats(event.reverse === true);
     if (event && event.action === 'summary') return await summary();

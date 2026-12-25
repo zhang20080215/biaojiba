@@ -54,9 +54,10 @@ module.exports = function createFixture(kind, options = {}) {
     './track': { track: (name, data) => tracked.push({ name, data }) }, './adConfig': adConfig,
     './vipEntryGate': { isVisible: (openid) => !!options.vipEntryVisible && !!openid },
     './rewardedAdManager': { showForReward: async (placement, pg, toast) => { rewards.push({ placement, toast }); return typeof options.rewardOutcome === 'function' ? options.rewardOutcome() : (options.rewardOutcome || 'failed'); }, preload() {} },
-    './openidWaiter.js': { awaitOpenid: async () => options.openid || 'fixture', getCurrentOpenid: () => options.openid || '' }, './userStore.js': { getUserInfo: () => null }, './themeRegistry.js': { readAll: () => options.cloudThemes || [], writeAll() {} },
+    './openidWaiter.js': { awaitOpenid: async () => options.openid || 'fixture', getCurrentOpenid: () => options.openid || '' }, './userStore.js': { getUserInfo: () => null }, './themeRegistry.js': { readAll: () => options.cloudThemes || [], isFresh: () => false, writeAll() {} },
     '../pages/customList/common.js': loadCustomListCommon(),
-    './recordsHero.js': require('../utils/recordsHero')
+    './recordsHero.js': require('../utils/recordsHero'),
+    './imageCacheManager.js': require('../utils/imageCacheManager')
   };
   // 自建清单共用模块同样跑在本 fixture 的 wx 上（云函数调用走 options.callFunction）
   function loadCustomListCommon() { const box = { module: { exports: {} }, require: p => require(path.join(root, 'pages/customList', p)), wx, getApp: () => app }; vm.runInNewContext(fs.readFileSync(path.join(root, 'pages/customList/common.js'), 'utf8'), box); return box.module.exports; }

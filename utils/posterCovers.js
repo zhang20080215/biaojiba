@@ -10,6 +10,34 @@
 
 const CONCURRENCY = 6;
 const TEMP_URL_BATCH = 50;     // getTempFileURL 单次上限
+const TEMP_URL_TTL_MS = 90 * 60 * 1000; // 微信临时链接默认 2 小时有效，会话内缓存 90 分钟，既省换链调用又让 canvasHelper 命中本地文件缓存
+
+const _tempUrlCache = new Map();
+
+function getCachedTempUrl(fileID, now) {
+  const entry = _tempUrlCache.get(fileID);
+  if (!entry) return '';
+  if (entry.expireAt <= now) {
+    _tempUrlCache.delete(fileID);
+    return '';
+  }
+  return entry.url;
+}
+
+function resolveExternalPosterUrl(fileID) {
+  try {
+    const imageCacheManager = require('./imageCacheManager');
+    return imageCacheManager && typeof imageCacheManager.resolveExternalCoverUrl === 'function'
+      ? imageCacheManager.resolveExternalCoverUrl(fileID, 'poster')
+      : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function clearTempUrlCache() {
+  _tempUrlCache.clear();
+}
 
 /** 对 items 逐个跑 fn，同时最多 limit 个；isCancelled() 为真时不再开新的 */
 async function mapLimit(items, limit, fn, isCancelled) {
@@ -43,21 +71,40 @@ async function ensureCoverNodes(opts) {
   const pending = (movies || []).filter(m => !(m.key in nodes));
   if (!pending.length) return;
 
-  // 1. 收集 cloud:// 封面
+  // 1. 收集 cloud:// 封面：若命中外部 COS 静态封面则直连（跳过 getTempFileURL），其余走会话缓存
+  const now = Date.now();
+  const tempMap = {};
   const cloudIds = [];
   pending.forEach(m => {
     const raw = m.poster || '';
-    if (raw.indexOf('cloud://') === 0 && cloudIds.indexOf(raw) < 0) cloudIds.push(raw);
+    if (raw.indexOf('cloud://') !== 0) return;
+    if (tempMap[raw]) return;
+    const externalUrl = resolveExternalPosterUrl(raw);
+    if (externalUrl) {
+      tempMap[raw] = externalUrl;
+      return;
+    }
+    const hit = getCachedTempUrl(raw, now);
+    if (hit) {
+      tempMap[raw] = hit;
+    } else if (cloudIds.indexOf(raw) < 0) {
+      cloudIds.push(raw);
+    }
   });
 
-  // 2. 换临时链接：每批 50 个，几批同时发
-  const tempMap = {};
+  // 2. 换临时链接：只对未命中缓存的 fileID 发请求，每批 50 个，几批同时发
   const batches = [];
   for (let i = 0; i < cloudIds.length; i += TEMP_URL_BATCH) batches.push(cloudIds.slice(i, i + TEMP_URL_BATCH));
   await Promise.all(batches.map(async list => {
     try {
       const r = await getTempFileURL(list);
-      ((r && r.fileList) || []).forEach(f => { if (f.fileID && f.tempFileURL) tempMap[f.fileID] = f.tempFileURL; });
+      const expireAt = Date.now() + TEMP_URL_TTL_MS;
+      ((r && r.fileList) || []).forEach(f => {
+        if (f.fileID && f.tempFileURL) {
+          tempMap[f.fileID] = f.tempFileURL;
+          _tempUrlCache.set(f.fileID, { url: f.tempFileURL, expireAt });
+        }
+      });
     } catch (e) {
       console.warn('getTempFileURL fail', e);
     }
@@ -80,4 +127,4 @@ async function ensureCoverNodes(opts) {
   }, isCancelled);
 }
 
-module.exports = { CONCURRENCY, mapLimit, ensureCoverNodes };
+module.exports = { CONCURRENCY, mapLimit, ensureCoverNodes, clearTempUrlCache };
