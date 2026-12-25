@@ -25,7 +25,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
-const crypto = require('node:crypto');
+const { cosEncodePath, signCosRequest, putRequest } = require('../cloudfunctions/syncCoversToCos/cos');
 
 const DEFAULT_COS_HOST = 'biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
 const CLOUD_RE = /cloud:\/\/[^./"'\s]+\.([^/"'\s]+)\/([^"'\s?]+)/g;
@@ -91,36 +91,6 @@ function collectSources(inputPath) {
   return Array.from(outMap.entries()).map(([key, sourceUrl]) => ({ key, sourceUrl }));
 }
 
-function hmacSha1(key, msg) {
-  return crypto.createHmac('sha1', key).update(msg).digest('hex');
-}
-
-function sha1(msg) {
-  return crypto.createHash('sha1').update(msg).digest('hex');
-}
-
-function cosEncodePath(key) {
-  return '/' + key.split('/').map(encodeURIComponent).join('/');
-}
-
-/** 腾讯云 COS XML API v5 签名（纯标准库实现） */
-function signCosRequest({ method, pathname, host, secretId, secretKey, nowSec = Math.floor(Date.now() / 1000) }) {
-  const keyTime = `${nowSec - 60};${nowSec + 600}`;
-  const signKey = hmacSha1(secretKey, keyTime);
-  const httpString = `${method.toLowerCase()}\n${pathname}\n\nhost=${encodeURIComponent(host.toLowerCase())}\n`;
-  const stringToSign = `sha1\n${keyTime}\n${sha1(httpString)}\n`;
-  const signature = hmacSha1(signKey, stringToSign);
-  return [
-    'q-sign-algorithm=sha1',
-    `q-ak=${secretId}`,
-    `q-sign-time=${keyTime}`,
-    `q-key-time=${keyTime}`,
-    'q-header-list=host',
-    'q-url-param-list=',
-    `q-signature=${signature}`,
-  ].join('&');
-}
-
 function requestBuffer(url, maxRedirects = 3) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { timeout: 25000 }, res => {
@@ -152,7 +122,9 @@ function headCosObject({ host, key }) {
       method: 'HEAD',
       timeout: 15000,
     }, res => {
+      res.on('error', reject);
       res.resume();
+      if (res.statusCode !== 200 && res.statusCode !== 404) return reject(new Error(`COS HEAD ${res.statusCode}`));
       resolve(res.statusCode === 200);
     });
     req.on('timeout', () => req.destroy(new Error(`HEAD timeout: ${key}`)));
@@ -163,22 +135,21 @@ function headCosObject({ host, key }) {
 
 function putCosObject({ host, key, buffer, contentType, secretId, secretKey }) {
   return new Promise((resolve, reject) => {
-    const pathname = cosEncodePath(key);
-    const authorization = signCosRequest({ method: 'PUT', pathname, host, secretId, secretKey });
+    const request = putRequest({ key, host, secretId, secretKey });
     const req = https.request({
       host,
-      path: pathname,
+      path: request.path,
       method: 'PUT',
       timeout: 30000,
       headers: {
-        Host: host,
-        Authorization: authorization,
+        ...request.headers,
         'Content-Type': contentType || 'image/jpeg',
         'Content-Length': buffer.length,
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     }, res => {
       const chunks = [];
+      res.on('error', reject);
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
         if (res.statusCode >= 200 && res.statusCode < 300) return resolve();

@@ -62,6 +62,7 @@ function record(page, theme, status, items, mode = 'single') {
   try {
     write(user, read(user).filter(r => r.id !== group.id).concat(group));
     require('./hubStore').invalidateSummary();
+    try { require('./dataLoader').invalidateMarksCache(user); } catch (_) {}
     flush();
   } catch (e) { console.warn('[timeline] local persistence failed', e); }
 }

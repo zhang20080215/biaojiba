@@ -396,6 +396,10 @@ module.exports = function createHubPage(pageKind) {
       adConfig.onRemoteApplied(this._onAnnualReviewConfig);
       this.syncAnnualReviewEntry();
     }
+    if (pageKind !== 'profile') {
+      this._onCoverConfig = () => this._refreshDisplayedCovers();
+      adConfig.onRemoteApplied(this._onCoverConfig);
+    }
 
     this.checkLoginStatus();
     this.buildDailyBlocks();
@@ -404,15 +408,15 @@ module.exports = function createHubPage(pageKind) {
     // 非关键数据加载延迟到首屏渲染后，避免拉长 onLoad 长任务
     wx.nextTick(() => {
       if (this._pageUnloaded) return;
-      this.loadCloudRegistry();
       if (pageKind === 'home' || pageKind === 'discover') {
-        // 先让 getThemeHub stats 顺带把榜首封面写入本地缓存，再按需差量补查，
-        // 避免新用户首次进首页额外并发打 30+ 次数据库读。
-        this.loadUserCounts().finally(() => {
+        // 唯一首页封面调度入口：先并行拉取注册表与统计快照（stats 会顺带下发榜首封面），
+        // 都完成后再按需差量补查缺失封面，避免注册表抢在 stats 之前狂打 50+ 次查库。
+        Promise.allSettled([this.loadCloudRegistry(), this.loadUserCounts()]).finally(() => {
           if (!this._pageUnloaded) this.loadDynamicCovers();
         });
-      } else if (pageKind !== 'profile' && !this.data.recordsLocked) {
-        this.loadDynamicCovers();
+      } else {
+        this.loadCloudRegistry();
+        if (pageKind !== 'profile' && !this.data.recordsLocked) this.loadDynamicCovers();
       }
       if (pageKind === 'profile') this.loadPersonalSummary();
       if (pageKind === 'records') this.loadTimeline();
@@ -520,8 +524,8 @@ module.exports = function createHubPage(pageKind) {
       themeRegistry.writeAll(result.themes);
       const added = this._mergeCloudThemes(result.themes);
       if (added) {
-        // 新合入的云端主题只补查缺失封面，不重复全量查 30+ 个老主题
-        this.loadDynamicCovers();
+        // 仅在手动下拉刷新（force=true）时才触发独立补封面；首次加载由 onLoad 统一在 stats 之后调度
+        if (force) this.loadDynamicCovers();
         if (pageKind === 'home' || pageKind === 'discover') this.loadUserCounts();
       }
     } catch (e) {
@@ -533,12 +537,15 @@ module.exports = function createHubPage(pageKind) {
   // dynamic 标记该卡的封面要等 loadDynamicCovers 回来（skeleton 只给这些卡叠）
   _decorateThemes() {
     const dynamicIds = new Set(DYNAMIC_COVER_THEMES.map(c => c.id));
-    const themes = (this.data.themes || []).map(t => ({
-      ...t,
-      ...(t.image ? { image: formatCardCover(t.image) } : {}),
-      ...this._brandStyles(t.brand),
-      dynamic: dynamicIds.has(t.id)
-    }));
+    const themes = (this.data.themes || []).map(t => {
+      const rawImage = t.rawImage != null ? t.rawImage : (t.image || '');
+      return {
+        ...t,
+        ...(rawImage ? { rawImage, image: formatCardCover(rawImage) } : {}),
+        ...this._brandStyles(t.brand),
+        dynamic: dynamicIds.has(t.id)
+      };
+    });
     this.setData({ themes });
   },
 
@@ -565,7 +572,7 @@ module.exports = function createHubPage(pageKind) {
     const previous = new Map((this.data.themes || []).map(t => [t.id, t]));
     let coverCache = null;
     try { coverCache = wx.getStorageSync(DYN_COVER_STORAGE_KEY); } catch (e) {}
-    const cachedCover = id => (coverCache && typeof coverCache === 'object' && coverCache[id] ? { cover: formatCardCover(coverCache[id]) } : undefined);
+    const cachedCover = id => (coverCache && typeof coverCache === 'object' && coverCache[id] ? { cover: formatCardCover(coverCache[id]), rawCover: coverCache[id] } : undefined);
     const newCards = docs
       .filter(d => d && d.enabled !== false && d.theme && d.cardId && !existingIds.has(d.cardId))
       .sort((a, b) => (a.order || 0) - (b.order || 0))
@@ -615,29 +622,63 @@ module.exports = function createHubPage(pageKind) {
     if (!cache || typeof cache !== 'object') return;
     let changed = false;
     const themes = (this.data.themes || []).map(t => {
-      if (!t.dynamicCover && cache[t.id]) { changed = true; return { ...t, dynamicCover: { cover: formatCardCover(cache[t.id]) } }; }
+      if (!t.dynamicCover && cache[t.id]) {
+        changed = true;
+        return { ...t, dynamicCover: { cover: formatCardCover(cache[t.id]), rawCover: cache[t.id] } };
+      }
       return t;
     });
     if (changed) this.setData({ themes });
+  },
+
+  // 云端 cosCoverBase 开关开启或清空回滚后，立刻基于不可变的 rawImage / rawCover 重算当前页面所有卡片封面
+  _refreshDisplayedCovers() {
+    if (this._pageUnloaded) return;
+    let changed = false;
+    const themes = (this.data.themes || []).map(t => {
+      let next = t;
+      if (t.rawImage) {
+        const img = formatCardCover(t.rawImage);
+        if (img !== t.image) { changed = true; next = { ...next, image: img }; }
+      }
+      if (t.dynamicCover && t.dynamicCover.rawCover) {
+        const cover = formatCardCover(t.dynamicCover.rawCover);
+        if (cover !== t.dynamicCover.cover) {
+          changed = true;
+          next = { ...next, dynamicCover: { ...t.dynamicCover, cover } };
+        }
+      }
+      return next;
+    });
+    if (!changed) return;
+    this.setData({ themes });
+    this.filterThemes(this.data.activeTab);
   },
 
   // 从 getThemeHub 返回的 stats.rows 里顺手提取榜首封面，写入本地缓存并同步到页面，
   // 这样新用户首次进首页也不必再发 30+ 次客户端数据库读。
   _applyCoversFromStats(stats) {
     if (!stats || !stats.rows || typeof stats.rows !== 'object') return;
+    const failedIds = this._failedDynamicCoverIds || new Set();
     const covers = {};
     Object.keys(stats.rows).forEach(id => {
+      if (failedIds.has(id)) return;
       const row = stats.rows[id];
       if (row && typeof row.cover === 'string' && row.cover) covers[id] = { cover: row.cover };
     });
     const ids = Object.keys(covers);
     if (ids.length === 0) return;
     this._writeDynCoverCache(covers);
-    // 只有当 stats 已经覆盖到大部分动态封面主题时才刷新全量时间戳，否则留给 loadDynamicCovers 差量补齐
-    if (ids.length >= Math.min(10, DYNAMIC_COVER_THEMES.length)) {
-      try { wx.setStorageSync(DYN_COVER_TS_KEY, Date.now()); } catch (e) { /* ignore */ }
+    // 只有当 stats 完整覆盖全部内置动态封面主题时，才使用统计快照自身的时间戳更新 TTL（避免旧快照被 Date.now() 无限续期）
+    const builtInCovered = DYNAMIC_COVER_THEMES.every(cfg => !!covers[cfg.id]);
+    if (builtInCovered) {
+      const snapTs = Number(stats.generatedAt) || Date.now();
+      try {
+        const prevTs = Number(wx.getStorageSync(DYN_COVER_TS_KEY)) || 0;
+        if (snapTs > prevTs) wx.setStorageSync(DYN_COVER_TS_KEY, snapTs);
+      } catch (e) { /* ignore */ }
     }
-    const displayCover = id => ({ cover: formatCardCover(covers[id].cover) });
+    const displayCover = id => ({ cover: formatCardCover(covers[id].cover), rawCover: covers[id].cover });
     const changed = t => covers[t.id] && (!t.dynamicCover || t.dynamicCover.cover !== displayCover(t.id).cover);
     if (!this.data.themes.some(changed)) return;
     const themes = this.data.themes.map(t => covers[t.id] ? { ...t, dynamicCover: displayCover(t.id) } : t);
@@ -654,10 +695,45 @@ module.exports = function createHubPage(pageKind) {
     } catch (e) { /* 缓存失败不影响功能 */ }
   },
 
-  // 封面加载失败（缓存 URL 过期/失效等）→ 退回占位符，并清掉该条缓存，避免持续裂图
+  // 封面加载失败：若当前是外部 COS URL，先无感回退到原始 cloud://（并记入失败熔断）；
+  // 只有原始 cloud:// 也加载失败时，才退回占位符并清掉该条缓存。
   onCoverError(e) {
     const id = e.currentTarget.dataset.id;
     if (!id) return;
+    const target = (this.data.themes || []).find(t => t.id === id);
+    if (!target) return;
+
+    const isExt = url => imageCacheManager && typeof imageCacheManager.isExternalCoverUrl === 'function' && imageCacheManager.isExternalCoverUrl(url);
+    const markFail = url => imageCacheManager && typeof imageCacheManager.markExternalCoverFailed === 'function' && imageCacheManager.markExternalCoverFailed(url);
+
+    // 1. 静态卡图（category_covers/）：COS 失败先回退原始 rawImage (cloud://)
+    if (target.image && isExt(target.image) && target.rawImage && target.rawImage !== target.image) {
+      markFail(target.image);
+      const themes = (this.data.themes || []).map(t => t.id === id ? { ...t, image: t.rawImage } : t);
+      this.setData({ themes });
+      this.filterThemes(this.data.activeTab);
+      return;
+    }
+
+    // 2. 动态封面：COS 失败先回退原始 rawCover (cloud://)
+    let rawDynamic = target.dynamicCover && target.dynamicCover.rawCover;
+    if (!rawDynamic) {
+      try {
+        const c = wx.getStorageSync(DYN_COVER_STORAGE_KEY);
+        if (c && typeof c === 'object' && typeof c[id] === 'string') rawDynamic = c[id];
+      } catch (err) { /* ignore */ }
+    }
+    if (target.dynamicCover && isExt(target.dynamicCover.cover) && rawDynamic && rawDynamic !== target.dynamicCover.cover) {
+      markFail(target.dynamicCover.cover);
+      const themes = (this.data.themes || []).map(t => t.id === id ? { ...t, dynamicCover: { cover: rawDynamic, rawCover: rawDynamic } } : t);
+      this.setData({ themes });
+      this.filterThemes(this.data.activeTab);
+      return;
+    }
+
+    // 3. 原始 cloud:// 也失败 → 记录本会话失败 ID（防止 stats 重新写回），退回占位符并删缓存
+    this._failedDynamicCoverIds = this._failedDynamicCoverIds || new Set();
+    this._failedDynamicCoverIds.add(id);
     const themes = (this.data.themes || []).map(t => t.id === id ? { ...t, image: '', dynamicCover: null } : t);
     this.setData({ themes });
     this.filterThemes(this.data.activeTab);
@@ -669,34 +745,44 @@ module.exports = function createHubPage(pageKind) {
 
   // 没有静态设计封面的主题：拉各自榜单 rank=1 的封面，拼成卡片图。
   // 为避免每次进首页/分类页并发打 30~50+ 次数据库读（耗尽月调用额度）：
-  //   - 24h 缓存有效期内：只补查本地缓存缺失的主题（常见于云端新上主题或裂图被清缓存）；全命中时 0 次查库
-  //   - 缓存过期或 force=true：全量刷新一次并更新时间戳
+  //   - 按 cfg.id 去重（避免内置与云端注册表重复主题查两次）
+  //   - 24h 缓存有效期内：只补查本地缓存缺失的主题；全命中时 0 次查库
+  //   - 跨 tab 并发等待共享请求后，再复查一次是否仍有新增缺失项需要补查（不吞新增主题）
   async loadDynamicCovers(force) {
-    // 硬编码老主题 + 云端注册表新主题，都用各自榜单 rank=1 的封面做卡片图
     const cloudDyn = (this._cloudThemeDocs || []).map(d => ({
       id: d.cardId, theme: d.theme, collection: d.type === 'book' ? 'generic_theme_books' : 'generic_theme_movies'
     }));
-    const dynList = DYNAMIC_COVER_THEMES.concat(cloudDyn);
+    const seenIds = new Set();
+    const dynList = [];
+    for (const cfg of DYNAMIC_COVER_THEMES.concat(cloudDyn)) {
+      if (!cfg || !cfg.id || seenIds.has(cfg.id)) continue;
+      seenIds.add(cfg.id);
+      dynList.push(cfg);
+    }
 
-    let cache = null;
-    let cacheTs = 0;
-    try {
-      const raw = wx.getStorageSync(DYN_COVER_STORAGE_KEY);
-      if (raw && typeof raw === 'object') cache = raw;
-      cacheTs = Number(wx.getStorageSync(DYN_COVER_TS_KEY)) || 0;
-    } catch (e) { /* 读不到当未缓存 */ }
+    const readCacheState = () => {
+      let cache = null;
+      let cacheTs = 0;
+      try {
+        const raw = wx.getStorageSync(DYN_COVER_STORAGE_KEY);
+        if (raw && typeof raw === 'object') cache = raw;
+        cacheTs = Number(wx.getStorageSync(DYN_COVER_TS_KEY)) || 0;
+      } catch (e) { /* 读不到当未缓存 */ }
+      return { cache, cacheTs };
+    };
 
+    const { cache, cacheTs } = readCacheState();
     const isFresh = !force && cacheTs > 0 && (Date.now() - cacheTs < DYN_COVER_TTL_MS);
-    const targets = isFresh
+    let targets = isFresh
       ? dynList.filter(cfg => !(cache && cache[cfg.id]))
       : dynList;
     if (targets.length === 0) return;
 
-    const runFetch = async () => {
+    const runFetch = async list => {
       const db = wx.cloud.database();
       const _ = db.command;
       const results = await Promise.allSettled(
-        targets.map(cfg => {
+        list.map(cfg => {
           const where = {};
           if (cfg.theme) where.theme = cfg.theme;
           if (cfg.top) where.isTop250 = _.neq(false);
@@ -710,28 +796,33 @@ module.exports = function createHubPage(pageKind) {
 
       const covers = {};
       results.forEach((result, i) => {
-        const cfg = targets[i];
+        const cfg = list[i];
         if (result.status !== 'fulfilled') return;
         const doc = result.value.data && result.value.data[0];
-        if (!doc || !doc.cover) return; // 没匹配到就让占位符继续兜底
+        if (!doc || !doc.cover) return;
         covers[cfg.id] = { cover: doc.cover };
       });
       if (Object.keys(covers).length > 0) {
-        // 回写本地缓存，供下次进页面首屏秒显
         this._writeDynCoverCache(covers);
-        if (!isFresh) {
+        if (!isFresh && Object.keys(covers).length >= Math.min(list.length, DYNAMIC_COVER_THEMES.length)) {
           try { wx.setStorageSync(DYN_COVER_TS_KEY, Date.now()); } catch (e) { /* ignore */ }
         }
       }
       return covers;
     };
 
-    // 同一批全量刷新跨 tab 去重；增量补查直接执行
-    let covers;
+    let covers = {};
     if (!isFresh && !force && _dynCoversFlight) {
-      covers = await _dynCoversFlight;
+      covers = (await _dynCoversFlight) || {};
+      // 等待共享请求结束后，再检查一次是否仍有新增主题未命中缓存（防止吞掉新合入的注册表主题）
+      const after = readCacheState().cache || {};
+      const remaining = dynList.filter(cfg => !after[cfg.id] && !covers[cfg.id]);
+      if (remaining.length > 0) {
+        const extra = await runFetch(remaining);
+        covers = { ...covers, ...extra };
+      }
     } else {
-      const p = runFetch();
+      const p = runFetch(targets);
       if (!isFresh) {
         _dynCoversFlight = p.finally(() => { _dynCoversFlight = null; });
         covers = await _dynCoversFlight;
@@ -741,10 +832,7 @@ module.exports = function createHubPage(pageKind) {
     }
     if (this._pageUnloaded || !covers || Object.keys(covers).length === 0) return;
 
-    // 现读 this.data.themes 再合并，而不是用调用开始时的旧快照 —— 避免跟 loadUserCounts()
-    // 并发写入时互相用过时快照覆盖对方刚写的字段（比如把这里刚写的 dynamicCover 冲掉）。
-    // 封面与缓存一致（绝大多数情况）就不 setData、不重排列表，避免首屏后再整体重渲染一次
-    const displayCover = id => ({ cover: formatCardCover(covers[id].cover) });
+    const displayCover = id => ({ cover: formatCardCover(covers[id].cover), rawCover: covers[id].cover });
     const changed = t => covers[t.id] && (!t.dynamicCover || t.dynamicCover.cover !== displayCover(t.id).cover);
     if (!this.data.themes.some(changed)) return;
     const themes = this.data.themes.map(t => covers[t.id] ? { ...t, dynamicCover: displayCover(t.id) } : t);
@@ -971,7 +1059,7 @@ module.exports = function createHubPage(pageKind) {
   /** 首页填词卡：今天几个人在玩、我今天做到哪了。失败就保留上一次的样子（首次是默认文案） */
   loadGuessCard(force) {
     if (pageKind !== 'home') return Promise.resolve();
-    if (!force && this._guessCardAt && Date.now() - this._guessCardAt < 30000) return Promise.resolve();
+    if (!force && this._guessCardAt && Date.now() - this._guessCardAt < 180000) return Promise.resolve();
     this._guessCardAt = Date.now();
     return wx.cloud.callFunction({ name: 'submitGuess', data: { action: 'hubCard', mode: 'cross' } }).then(res => {
       const r = res && res.result;
@@ -1015,6 +1103,7 @@ module.exports = function createHubPage(pageKind) {
     if (this._onRecordsConfig) adConfig.offRemoteApplied(this._onRecordsConfig);
     if (this._onVipConfig) adConfig.offRemoteApplied(this._onVipConfig);
     if (this._onAnnualReviewConfig) adConfig.offRemoteApplied(this._onAnnualReviewConfig);
+    if (this._onCoverConfig) adConfig.offRemoteApplied(this._onCoverConfig);
     if (this._adFreePassTimer) { clearTimeout(this._adFreePassTimer); this._adFreePassTimer = null; }
     // syncMemberCode 的 openid 等待可能晚于页面销毁返回，落 setData 会往已销毁的
     // 父节点插节点（insertTextView:fail parent not found）
@@ -1716,10 +1805,17 @@ module.exports = function createHubPage(pageKind) {
   onReachBottom() { if (pageKind === 'records' && this.data.timelineHasMore) this.loadTimeline(true); },
   onGoProfile() { hubStore.switchTo('profile', { personalTab: 'marked' }); },
   onGoHome() { hubStore.switchTo('home'); },
-  // 时间轴记录没有封面时显示所属主题的线条图标（按 present 解析出的 themeId 找主题）
+  // 时间轴记录没有封面时显示所属主题的线条图标（按 present 解析出的 themeId 找主题）；
+  // 静态封面走 formatCardCover 切流 COS WebP 缩略图，同时保留原始 cover 供大图预览使用。
   _presentTimeline(raw, themes) {
     const byId = new Map((themes || []).map(t => [t.id, t]));
-    return timeline.present(raw, themes).map(row => ({ ...row, themeIconKey: hubIcons.keyFor(byId.get(row.themeId)) }));
+    return timeline.present(raw, themes).map(row => ({
+      ...row,
+      items: Array.isArray(row.items)
+        ? row.items.map(it => (it && it.cover ? { ...it, rawCover: it.cover, cover: formatCardCover(it.cover) } : it))
+        : row.items,
+      themeIconKey: hubIcons.keyFor(byId.get(row.themeId))
+    }));
   },
   // 首页搜索框旁的「反馈」：页面由 open-type="feedback" 原生打开，这里只记点击量
   // 首页搜索行右边的「客服」按钮（原来是反馈，埋点 theme 跟着改成 contact，好和旧数据区分）

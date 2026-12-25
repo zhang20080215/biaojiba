@@ -1,7 +1,16 @@
 const ads = require('../../../utils/rewardedAdManager');
 const adConfig = require('../../../utils/adConfig');
+const imageCacheManager = require('../../../utils/imageCacheManager');
 const SLOT = 'guess_extra_rewarded';
 const MAX_PAST_DAYS = 3;
+
+function resolveGuessCover(url) {
+  if (!url || typeof url !== 'string') return url || '';
+  if (url.startsWith('cloud://') && typeof imageCacheManager.resolveExternalCoverUrl === 'function') {
+    return imageCacheManager.resolveExternalCoverUrl(url, 'poster') || url;
+  }
+  return url;
+}
 const chars = text => Array.from(String(text || '').normalize('NFKC').toUpperCase()).filter(ch => /[\p{L}\p{N}]/u.test(ch));
 const clock = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 function shiftDate(dateStr, delta) {
@@ -174,11 +183,12 @@ Page({
       }
       this._slotCache[r.date + ':' + activeSlot] = { ...state, slot: activeSlot };
     }
+    const resolvedCover = resolveGuessCover(state.cover);
     const preloadCovers = (r.date && this._slotCache)
       ? Array.from(new Set(
         Array.from({ length: dailySlots }, (_, i) => this._slotCache[r.date + ':' + (i + 1)])
-          .map(st => st && st.cover)
-          .filter(c => c && c !== r.cover)
+          .map(st => st && resolveGuessCover(st.cover))
+          .filter(c => c && c !== resolvedCover)
       ))
       : [];
     const nextUnsolved = Array.isArray(slotStatuses)
@@ -191,7 +201,7 @@ Page({
     const dayOffset = today && r.date ? dayDiff(today, r.date) : 0;
     const atOldest = dayOffset <= -maxPastDays;
     const dateShort = formatDateShort(r.date);
-    this.setData({ ...state, today, maxPastDays, dayOffset, atOldest, dateShort, input, hintMask, hintCells, dailySlots, slotStatuses, nextUnsolvedSlot: nextUnsolved, allFinished, preloadCovers, verdict: r.finished ? verdictOf(r.score) : '',
+    this.setData({ ...state, cover: resolvedCover, today, maxPastDays, dayOffset, atOldest, dateShort, input, hintMask, hintCells, dailySlots, slotStatuses, nextUnsolvedSlot: nextUnsolved, allFinished, preloadCovers, verdict: r.finished ? verdictOf(r.score) : '',
       ...(dayChanged ? { showSpots: false, spotPoints: [], spotTotal: 0, mySpot: null } : {}),
       spotSize, spotX: bounded.x, spotY: bounded.y, loading: false, error: '' });
     if (r.finished) this._pauseClock(); else this._startClock();

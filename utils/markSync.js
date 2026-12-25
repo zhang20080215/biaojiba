@@ -31,7 +31,15 @@
 var _recent = {}
 var DEDUPE_MS = 1500
 
+function invalidateMarksCache() {
+  try {
+    var dl = require('./dataLoader.js')
+    if (dl && typeof dl.invalidateMarksCache === 'function') dl.invalidateMarksCache()
+  } catch (e) { /* ignore */ }
+}
+
 function sync(movieId, status) {
+  invalidateMarksCache()
   if (!movieId) return
   if (!wx.cloud) return
 
@@ -63,6 +71,7 @@ function sync(movieId, status) {
  * self 必须是 true：没部署新版云函数时它不写当前这一条，这里按失败处理，不能再谎报成功。
  */
 function save(movieId, status) {
+  invalidateMarksCache()
   _recent[movieId + '|' + (status || '')] = Date.now()   // 页面随后的 sync 不用再打一次
   return wx.cloud.callFunction({
     name: 'syncMarkAcrossThemes',

@@ -162,15 +162,17 @@ var _remoteFetched = false
  *
  * @param {boolean} force 跳过节流（手动刷新用）
  */
-// 热启动节流 15 分钟：冷启动（进程重启 _lastFetchAt === 0）仍会第一时间拉一次云端最新配置，
-// 保证紧急止血/改开关只需杀进程重进即可生效；同时避免用户看完广告或切微信回前台就频繁查库。
+// 热启动节流 15 分钟：冷启动（进程重启 _lastFetchAt === 0）仍会第一时间拉一次云端最新配置；
+// 网络失败仅短退避 30 秒，避免一次网络抖动锁死 15 分钟。
 var MIN_FETCH_INTERVAL_MS = 15 * 60 * 1000
+var FAIL_BACKOFF_MS = 30 * 1000
 var _lastFetchAt = 0
+var _fetchInflight = false
 
 function fetchRemoteConfig(force) {
   var now = Date.now()
+  if (_fetchInflight && force !== true) return
   if (force !== true && _lastFetchAt && now - _lastFetchAt < MIN_FETCH_INTERVAL_MS) return
-  _lastFetchAt = now
 
   // 1. 有缓存就先套用，保证启动瞬间就有配置可用
   try {
@@ -182,8 +184,6 @@ function fetchRemoteConfig(force) {
 
   // 2. 再从云数据库拉一次最新的覆盖上去
   if (!wx.cloud) return
-  // cloud 存在不等于 init 成功过，database() 可能抛。这里在 setTimeout 回调里，
-  // 抛出去会打断同一个回调中紧随其后的逻辑（比如 getOpenid），必须包住。
   var db
   try {
     db = wx.cloud.database()
@@ -192,7 +192,10 @@ function fetchRemoteConfig(force) {
     console.warn('[adConfig] 云数据库不可用，使用本地默认:', e)
     return
   }
+  _fetchInflight = true
   db.collection('app_config').where({ key: 'ad_config' }).limit(1).get().then(function (res) {
+    _fetchInflight = false
+    _lastFetchAt = Date.now()
     if (res.data && res.data.length > 0) {
       var remote = res.data[0]
       _applyRemoteConfig(remote)
@@ -204,6 +207,9 @@ function fetchRemoteConfig(force) {
     }
     _remoteFetched = true
   }).catch(function (err) {
+    _fetchInflight = false
+    // 失败短退避 30 秒，不锁死 15 分钟
+    _lastFetchAt = Date.now() - MIN_FETCH_INTERVAL_MS + FAIL_BACKOFF_MS
     _remoteFetched = true
     console.warn('[adConfig] 拉取远程配置失败，使用本地默认:', err.errMsg || err)
   })

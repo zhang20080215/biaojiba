@@ -9,6 +9,19 @@ async function loadCover(source, canvasHelper) {
     if (cached) {
       try { return await canvasHelper.loadImage(cached, 1); } catch (_) {}
     }
+    // 优先走外部 COS 静态封面（0 微信云存储下载/换链），失败再无缝回退微信云存储
+    const externalUrl = typeof imageCache.resolveExternalCoverUrl === 'function'
+      ? imageCache.resolveExternalCoverUrl(fileID, 'poster')
+      : '';
+    if (externalUrl) {
+      try {
+        return await canvasHelper.loadImage(externalUrl, 1);
+      } catch (_) {
+        if (typeof imageCache.markExternalCoverFailed === 'function') {
+          imageCache.markExternalCoverFailed(fileID);
+        }
+      }
+    }
     try {
       const { tempFilePath } = await wx.cloud.downloadFile({ fileID });
       const image = await canvasHelper.loadImage(tempFilePath, 1);

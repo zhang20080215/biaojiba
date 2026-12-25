@@ -635,18 +635,18 @@ Page({
         const id = e.currentTarget.dataset.id;
         if (!id) return;
         const spot = this.data.spots.find(s => String(s._id) === String(id));
-        if (spot && spot.originalCover && spot.cover !== spot.originalCover) {
-            this.updateSpotImage(id, spot.originalCover);
-        }
+        if (!spot) return;
+        const nextUrl = imageCacheManager.nextFallbackUrl(spot, spot.thumbCover || spot.cover, '');
+        if (nextUrl) this.updateSpotImage(id, nextUrl);
     },
 
     updateSpotImage(id, url) {
         const targetId = String(id);
         const updates = {};
         const sIdx = this.data.spots.findIndex(s => String(s._id) === targetId);
-        if (sIdx >= 0) { updates[`spots[${sIdx}].cover`] = url; updates[`spots[${sIdx}].thumbCover`] = url; }
+        if (sIdx >= 0) { updates[`spots[${sIdx}].thumbCover`] = url; }
         const aIdx = this.data.allSpots.findIndex(s => String(s._id) === targetId);
-        if (aIdx >= 0) { updates[`allSpots[${aIdx}].cover`] = url; updates[`allSpots[${aIdx}].thumbCover`] = url; }
+        if (aIdx >= 0) { updates[`allSpots[${aIdx}].thumbCover`] = url; }
         if (Object.keys(updates).length) this.setData(updates);
     },
 

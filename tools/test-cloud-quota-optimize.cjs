@@ -381,3 +381,215 @@ test('sync-covers-to-cos: 提取静态封面路径并生成标准 COS v5 签名'
 });
 
 
+
+test('P0-1/P0-3: COS 失败先回退原始 cloud://，连续 5 张失败触发会话熔断', async () => {
+  await withWxEnv({}, async () => {
+    clearModule('utils/adFree.js');
+    clearModule('utils/adFreePass.js');
+    clearModule('utils/adConfig.js');
+    clearModule('utils/imageCacheManager.js');
+    const adConfig = require('../utils/adConfig.js');
+    const imageCacheManager = require('../utils/imageCacheManager.js');
+    imageCacheManager.resetExternalCoverCircuit();
+    adConfig.adConfig.cosCoverBase = 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
+
+    const raw = 'cloud://env.bucket/movie_covers/m1.jpg';
+    const cosUrl = imageCacheManager.getThumbnailUrl(raw, 'list');
+    assert.ok(cosUrl.startsWith('https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com/'));
+
+    const item = { cover: raw, thumbCover: cosUrl, originalCover: 'https://douban.example/1.jpg' };
+    const fallback1 = imageCacheManager.nextFallbackUrl(item, cosUrl, 'placeholder');
+    assert.equal(fallback1, raw);
+    assert.equal(imageCacheManager.resolveExternalCoverUrl(raw, 'list'), '');
+
+    for (let i = 2; i <= 5; i++) {
+      imageCacheManager.markExternalCoverFailed(`https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com/movie_covers/m${i}.jpg`);
+    }
+    assert.equal(imageCacheManager.isExternalCoverCircuitOpen(), true);
+    assert.equal(imageCacheManager.resolveExternalCoverUrl('cloud://env.bucket/movie_covers/fresh.jpg', 'list'), '');
+    imageCacheManager.resetExternalCoverCircuit();
+  });
+});
+
+test('P0-1: posterCovers 在 COS 加载失败时当场回退微信云存储 getTempFileURL 重试', async () => {
+  await withWxEnv({}, async () => {
+    clearModule('utils/adFree.js');
+    clearModule('utils/adFreePass.js');
+    clearModule('utils/adConfig.js');
+    clearModule('utils/imageCacheManager.js');
+    clearModule('utils/posterCovers.js');
+    const adConfig = require('../utils/adConfig.js');
+    const imageCacheManager = require('../utils/imageCacheManager.js');
+    const { ensureCoverNodes, clearTempUrlCache } = require('../utils/posterCovers.js');
+    imageCacheManager.resetExternalCoverCircuit();
+    clearTempUrlCache();
+
+    adConfig.adConfig.cosCoverBase = 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
+    const raw = 'cloud://env.bucket/movie_covers/missing_on_cos.jpg';
+    const nodes = {};
+    let tempCalls = 0;
+    await ensureCoverNodes({
+      movies: [{ key: 'a', poster: raw }],
+      nodes,
+      getTempFileURL: async list => {
+        tempCalls += 1;
+        return { fileList: list.map(fileID => ({ fileID, tempFileURL: 'https://tcb.fallback/' + fileID })) };
+      },
+      load: async url => {
+        if (url.includes('cos.ap-guangzhou')) throw new Error('COS 404');
+        return 'ok:' + url;
+      }
+    });
+    assert.equal(tempCalls, 1, 'COS 失败后应自动回退调 getTempFileURL');
+    assert.equal(nodes.a, `ok:https://tcb.fallback/${raw}`);
+    imageCacheManager.resetExternalCoverCircuit();
+    clearTempUrlCache();
+  });
+});
+
+test('P0-1/P0-3: hubPage onCoverError 先回退 cloud://，清空 cosCoverBase 后可见卡片立即重算', async () => {
+  await withWxEnv({}, async () => {
+    clearModule('utils/adFree.js');
+    clearModule('utils/adFreePass.js');
+    clearModule('utils/adConfig.js');
+    clearModule('utils/imageCacheManager.js');
+    clearModule('utils/hubPage.js');
+    const adConfig = require('../utils/adConfig.js');
+    const imageCacheManager = require('../utils/imageCacheManager.js');
+    imageCacheManager.resetExternalCoverCircuit();
+    adConfig.adConfig.cosCoverBase = 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
+
+    const createHubPage = require('../utils/hubPage.js');
+    const page = createHubPage('home');
+    const raw = 'cloud://env.bucket/movie_covers/1.jpg';
+    const cos = imageCacheManager.resolveExternalCoverUrl(raw, 'list', 240);
+    page.data = {
+      ...page.data,
+      activeTab: 'all',
+      themes: [
+        { id: 'douban_movies', dynamicCover: { cover: cos, rawCover: raw } },
+        { id: 'imdb_movies', dynamicCover: { cover: cos, rawCover: raw } },
+      ],
+    };
+    page.setData = patch => Object.assign(page.data, patch);
+    page.filterThemes = () => {};
+
+    page.onCoverError({ currentTarget: { dataset: { id: 'douban_movies' } } });
+    assert.equal(page.data.themes[0].dynamicCover.cover, raw);
+
+    adConfig.adConfig.cosCoverBase = '';
+    page._refreshDisplayedCovers();
+    assert.equal(page.data.themes[1].dynamicCover.cover, raw);
+    imageCacheManager.resetExternalCoverCircuit();
+  });
+});
+
+test('P1-8: adFree.refresh(true) 遇到在途旧请求时，等旧请求结束后追加新查询不复用旧结果', async () => {
+  let resolveFirst;
+  let calls = 0;
+  await withWxEnv({
+    onCallFunction: () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise(r => { resolveFirst = r; });
+      }
+      return Promise.resolve({ result: { success: true, openid: 'o_vip', isVip: true, expireAt: null } });
+    }
+  }, async () => {
+    clearModule('utils/adFree.js');
+    const adFree = require('../utils/adFree.js');
+
+    const p1 = adFree.refresh(false);
+    const p2 = adFree.refresh(true);
+    resolveFirst({ result: { success: true, openid: 'o_vip', isVip: false, expireAt: null } });
+    await Promise.all([p1, p2]);
+
+    assert.equal(calls, 2, '强制刷新应在旧请求结束后追加第二次查询');
+    assert.equal(adFree.isAdFree(), true, '应拿到最新会员状态而非支付前的 false');
+  });
+});
+
+test('P2-1: canvasHelper.getCloudTempUrl 自动 50 个微批量合并 + 50 分钟缓存 + COS 直连', async () => {
+  const tempBatches = [];
+  await withWxEnv({}, async () => {
+    global.wx.cloud.getTempFileURL = async ({ fileList }) => {
+      tempBatches.push(fileList.length);
+      return {
+        fileList: fileList.map(item => ({
+          fileID: item.fileID,
+          tempFileURL: 'https://tcb.batch/' + item.fileID,
+        })),
+      };
+    };
+    clearModule('utils/adFree.js');
+    clearModule('utils/adFreePass.js');
+    clearModule('utils/adConfig.js');
+    clearModule('utils/imageCacheManager.js');
+    clearModule('utils/canvasHelper.js');
+    const adConfig = require('../utils/adConfig.js');
+    const imageCacheManager = require('../utils/imageCacheManager.js');
+    const CanvasHelper = require('../utils/canvasHelper.js');
+    imageCacheManager.resetExternalCoverCircuit();
+    const helper = new CanvasHelper(null, null, {});
+
+    // 1. 未开 COS 时：60 个并发请求自动合并成 50 + 10 两次批量换链
+    const ids = Array.from({ length: 60 }, (_, i) => `cloud://env.bucket/movie_covers/p${i}.jpg`);
+    const urls = await Promise.all(ids.map(id => helper.getCloudTempUrl(id)));
+    assert.deepEqual(tempBatches, [50, 10]);
+    assert.equal(urls[0], 'https://tcb.batch/cloud://env.bucket/movie_covers/p0.jpg');
+
+    // 2. 再次请求同一批：全部命中会话缓存，0 次换链
+    await Promise.all(ids.map(id => helper.getCloudTempUrl(id)));
+    assert.deepEqual(tempBatches, [50, 10]);
+
+    // 3. 开启 COS 后：新静态封面直连 COS，0 次微信换链
+    adConfig.adConfig.cosCoverBase = 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
+    const cosUrl = await helper.getCloudTempUrl('cloud://env.bucket/movie_covers/new_cos.jpg');
+    assert.equal(cosUrl, 'https://biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com/movie_covers/new_cos.jpg');
+    assert.deepEqual(tempBatches, [50, 10]);
+  });
+});
+
+test('P2-3: dataLoader 跨榜单共享 3 分钟 Marks 会话缓存，标记变更后立即失效', async () => {
+  await withWxEnv({
+    onCallFunction: async req => {
+      if (req.data && req.data.marksOnly) {
+        return { result: { success: true, marks: [{ movieId: 'm1', status: 'watched' }], listVersion: 'v1' } };
+      }
+      return {
+        result: {
+          success: true,
+          movies: [{ _id: 'm1', title: '肖申克的救赎' }],
+          marks: [{ movieId: 'm1', status: 'watched' }],
+          listVersion: 'v1',
+        },
+      };
+    },
+  }, async env => {
+    clearModule('utils/dataLoader.js');
+    clearModule('utils/markSync.js');
+    const dataLoader = require('../utils/dataLoader.js');
+    const markSync = require('../utils/markSync.js');
+    dataLoader.invalidateMarksCache();
+
+    // 预置两个不同电影榜单的 24h 本地条目缓存
+    env.store.cache_movies_douban = { ts: Date.now(), version: 'v1', data: [{ _id: 'm1', title: 'A' }] };
+    env.store.cache_movies_imdb = { ts: Date.now(), version: 'v1', data: [{ _id: 'm2', title: 'B' }] };
+
+    // 1. 打开第 1 个榜单：拉 1 次 marksOnly 并写入共享会话缓存
+    const r1 = await dataLoader.loadMoviesData('douban', 'o_user_1', false, {}, { silent: true });
+    assert.equal(r1.marks.length, 1);
+    assert.equal(env.fnCalls.length, 1);
+
+    // 2. 紧接着打开第 2 个电影榜单：命中共享 Marks 缓存，0 次云函数调用
+    const r2 = await dataLoader.loadMoviesData('imdb', 'o_user_1', false, {}, { silent: true });
+    assert.equal(r2.marks.length, 1);
+    assert.equal(env.fnCalls.length, 1, '3 分钟内连续切不同电影榜单应复用共享 Marks 缓存');
+
+    // 3. 发生标记同步（markSync.sync）后缓存立即失效，再进榜单会重新拉取最新标记
+    markSync.sync('m1', 'wish');
+    const callsAfterSync = env.fnCalls.length;
+    await dataLoader.loadMoviesData('imdb', 'o_user_1', false, {}, { silent: true });
+    assert.equal(env.fnCalls.length, callsAfterSync + 1, '标记写入后共享 Marks 缓存应立即失效');
+  });
+});

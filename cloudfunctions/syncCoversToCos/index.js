@@ -10,11 +10,13 @@
 //   { "dryRun": true }                     只统计各集合封面数，不上传
 //   { "autoContinue": true }               全自动分批断点续传同步到 COS（已存在的自动 HEAD 跳过）
 //   { "startFrom": 0, "maxItems": 200 }    手动小批量试跑
-//   { "verify": true, "sample": 20 }       随机抽检 COS 原图 + 数据万象 WebP 缩略图是否均返回 200
+//   { "verify": true, "sample": 20 }       等距抽检 COS 原图 + 数据万象 WebP 缩略图
+//   { "verify": true, "startFrom": 0, "maxItems": 500, "rawOnly": true } 分页核对原图
+//   { "onlyKey": "movies_covers/a.jpg" }   仅补传清单内指定对象，可加 verify:true 只检查
 
 const cloud = require('wx-server-sdk');
 const https = require('https');
-const crypto = require('crypto');
+const { cosEncodePath, putRequest } = require('./cos');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -22,7 +24,8 @@ const _ = db.command;
 
 const DEFAULT_COS_HOST = 'biaojiba-1360913831.cos.ap-guangzhou.myqcloud.com';
 const TIME_BUDGET_MS = 45000;
-const CONCURRENCY = 10;
+const CONCURRENCY = 16;
+const cosAgent = new https.Agent({ keepAlive: true, maxSockets: CONCURRENCY });
 
 const COVER_COLLECTIONS = [
   'movies',
@@ -66,10 +69,6 @@ function parseCloudKey(fileID) {
   return /(^|\/)[^/]*_covers\//.test(key) ? key : '';
 }
 
-function cosEncodePath(key) {
-  return '/' + key.split('/').map(encodeURIComponent).join('/');
-}
-
 function guessContentType(key) {
   const lower = String(key || '').toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
@@ -79,34 +78,10 @@ function guessContentType(key) {
   return 'image/jpeg';
 }
 
-function hmacSha1(key, msg) {
-  return crypto.createHmac('sha1', key).update(msg).digest('hex');
-}
-
-function sha1(msg) {
-  return crypto.createHash('sha1').update(msg).digest('hex');
-}
-
-function signCosRequest({ method, pathname, host, secretId, secretKey, nowSec = Math.floor(Date.now() / 1000) }) {
-  const keyTime = `${nowSec - 60};${nowSec + 600}`;
-  const signKey = hmacSha1(secretKey, keyTime);
-  const httpString = `${method.toLowerCase()}\n${pathname}\n\nhost=${encodeURIComponent(host.toLowerCase())}\n`;
-  const stringToSign = `sha1\n${keyTime}\n${sha1(httpString)}\n`;
-  const signature = hmacSha1(signKey, stringToSign);
-  return [
-    'q-sign-algorithm=sha1',
-    `q-ak=${secretId}`,
-    `q-sign-time=${keyTime}`,
-    `q-key-time=${keyTime}`,
-    'q-header-list=host',
-    'q-url-param-list=',
-    `q-signature=${signature}`,
-  ].join('&');
-}
-
 function headCos({ host, pathWithQuery }) {
   return new Promise((resolve, reject) => {
-    const req = https.request({ host, path: pathWithQuery, method: 'HEAD', timeout: 12000 }, res => {
+    const req = https.request({ host, path: pathWithQuery, method: 'HEAD', agent: cosAgent, timeout: 12000 }, res => {
+      res.on('error', reject);
       res.resume();
       resolve(res.statusCode);
     });
@@ -118,22 +93,22 @@ function headCos({ host, pathWithQuery }) {
 
 function putCos({ host, key, buffer, contentType, secretId, secretKey }) {
   return new Promise((resolve, reject) => {
-    const pathname = cosEncodePath(key);
-    const authorization = signCosRequest({ method: 'PUT', pathname, host, secretId, secretKey });
+    const request = putRequest({ key, host, secretId, secretKey });
     const req = https.request({
       host,
-      path: pathname,
+      path: request.path,
+      agent: cosAgent,
       method: 'PUT',
       timeout: 25000,
       headers: {
-        Host: host,
-        Authorization: authorization,
+        ...request.headers,
         'Content-Type': contentType || guessContentType(key),
         'Content-Length': buffer.length,
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     }, res => {
       const chunks = [];
+      res.on('error', reject);
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
         if (res.statusCode >= 200 && res.statusCode < 300) return resolve();
@@ -203,34 +178,52 @@ exports.main = async event => {
   }
 
   const host = (event && event.cosHost) || process.env.COS_HOST || DEFAULT_COS_HOST;
-  const { items, perCollection } = await collectAllCovers();
+  const { items: all, perCollection } = await collectAllCovers();
+  if (Object.values(perCollection).some(value => typeof value !== 'number')) {
+    return logDone({ success: false, error: 'incomplete_scan', perCollection });
+  }
+  const items = event && event.onlyKey !== undefined ? all.filter(item => item.key === event.onlyKey) : all;
+  if (!items.length) return logDone({ success: false, error: 'key_not_found' });
 
   if (event && event.dryRun === true) {
     return logDone({ success: true, mode: 'dryRun', host, total: items.length, perCollection });
   }
 
+  const startFrom = Math.max(0, Math.floor(Number(event && event.startFrom) || 0));
+  const maxItems = event && Number(event.maxItems) > 0 ? Math.max(1, Math.floor(Number(event.maxItems))) : items.length;
+  const endIndex = Math.min(items.length, startFrom + maxItems);
   if (event && event.verify === true) {
-    const sampleSize = Math.min(items.length, Math.max(1, Number(event.sample) || 20));
+    const sampleSize = Math.min(items.length, Math.max(1, Math.floor(Number(event.sample) || 20)));
     const step = Math.max(1, Math.floor(items.length / sampleSize));
-    const picked = [];
-    for (let i = 0; i < items.length && picked.length < sampleSize; i += step) picked.push(items[i]);
-    const checks = await Promise.all(picked.map(async item => {
-      const p = cosEncodePath(item.key);
-      const rawStatus = await headCos({ host, pathWithQuery: p }).catch(e => e.message);
-      const thumbStatus = await headCos({ host, pathWithQuery: `${p}?imageMogr2/thumbnail/240x/format/webp/quality/75` }).catch(e => e.message);
-      return { key: item.key, rawStatus, thumbStatus };
+    const paged = event.maxItems !== undefined;
+    const picked = paged ? items.slice(startFrom, endIndex) :
+      Array.from({ length: sampleSize }, (_, i) => items[i * step]);
+    const checks = [];
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, picked.length) }, async () => {
+      while (cursor < picked.length && Date.now() - startedAt < TIME_BUDGET_MS) {
+        const i = cursor++;
+        const item = picked[i];
+        const p = cosEncodePath(item.key);
+        const rawStatus = await headCos({ host, pathWithQuery: p }).catch(e => e.message);
+        const thumbStatus = event.rawOnly === true ? undefined :
+          await headCos({ host, pathWithQuery: `${p}?imageMogr2/thumbnail/240x/format/webp/quality/75` }).catch(e => e.message);
+        checks[i] = { idx: paged ? startFrom + i : i * step, key: item.key, rawStatus, thumbStatus };
+      }
     }));
     const rawOk = checks.filter(c => c.rawStatus === 200).length;
-    const thumbOk = checks.filter(c => c.thumbStatus === 200).length;
+    const thumbOk = event.rawOnly === true ? undefined : checks.filter(c => c.thumbStatus === 200).length;
+    const failed = checks.filter(c => c.rawStatus !== 200 || (event.rawOnly !== true && c.thumbStatus !== 200));
     return logDone({
-      success: rawOk === checks.length && thumbOk === checks.length,
+      success: checks.length > 0 && checks.length === picked.length && failed.length === 0,
       mode: 'verify',
       host,
       total: items.length,
       checked: checks.length,
       rawOk,
       thumbOk,
-      failedSamples: checks.filter(c => c.rawStatus !== 200 || c.thumbStatus !== 200).slice(0, 10),
+      nextStartFrom: paged && startFrom + cursor < items.length ? startFrom + cursor : null,
+      failedSamples: failed.slice(0, 10),
     });
   }
 
@@ -240,9 +233,6 @@ exports.main = async event => {
     return logDone({ success: false, error: 'missing_cos_env', message: '请在云函数环境变量配置 COS_SECRET_ID 和 COS_SECRET_KEY' });
   }
 
-  const startFrom = Math.max(0, Math.floor(Number(event && event.startFrom) || 0));
-  const maxItems = event && Number(event.maxItems) > 0 ? Math.floor(Number(event.maxItems)) : items.length;
-  const endIndex = Math.min(items.length, startFrom + maxItems);
   const autoContinue = !!(event && event.autoContinue === true);
 
   let cursor = startFrom;
@@ -267,6 +257,7 @@ exports.main = async event => {
           skipped++;
           continue;
         }
+        if (existsCode !== 404) throw new Error(`COS HEAD ${existsCode}`);
         const dl = await cloud.downloadFile({ fileID: item.fileID });
         const buffer = dl && dl.fileContent;
         if (!buffer || !buffer.length) throw new Error('empty_download');

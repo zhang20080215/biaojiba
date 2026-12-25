@@ -29,9 +29,9 @@ var STORAGE_KEY = 'ad_free_flag'
 var CLOUD_FN = 'getVipStatus'
 
 // 热启动节流 10 分钟：冷启动（_lastFetchAt === 0）仍第一时间查一次；
-// 支付完成 / 进入 VIP 页传 force=true 跳过节流立即刷新；
-// 平时切后台、看完激励视频回到前台触发的 onShow 不必反复调 getVipStatus 云函数。
+// 支付完成 / 进入 VIP 页传 force=true 跳过节流立即刷新；失败短退避 15 秒不锁死。
 var MIN_FETCH_INTERVAL_MS = 10 * 60 * 1000
+var FAIL_BACKOFF_MS = 15 * 1000
 
 // 当前判定结果。模块加载时先从 storage 同步恢复，让首屏就有正确答案。
 var _adFree = false
@@ -84,26 +84,32 @@ function refresh(force) {
   if (force !== true && _lastFetchAt && now - _lastFetchAt < MIN_FETCH_INTERVAL_MS) {
     return Promise.resolve(false)
   }
-  // 在途去重：onLaunch 和 onShow 撞在一起时不要发两次
-  if (_inflight) return _inflight
+  // 强制刷新（如支付完成）遇到在途旧请求：等旧请求结束后立刻再发一次新查询，避免复用支付前旧结果
+  if (_inflight) {
+    if (force === true) {
+      return _inflight.then(function () { return refresh(true) })
+    }
+    return _inflight
+  }
   if (!wx.cloud) return Promise.resolve(false)
-
-  _lastFetchAt = now
 
   var p
   try {
     p = wx.cloud.callFunction({ name: CLOUD_FN })
   } catch (e) {
-    // wx.cloud 存在不等于 init 成功过，callFunction 可能同步抛
     return Promise.resolve(false)
   }
 
   _inflight = Promise.resolve(p).then(function (res) {
     var r = (res && res.result) || null
-    if (!r || r.success !== true || !r.openid) return false
+    if (!r || r.success !== true || !r.openid) {
+      _lastFetchAt = Date.now() - MIN_FETCH_INTERVAL_MS + FAIL_BACKOFF_MS
+      return false
+    }
+    _lastFetchAt = Date.now()
     return _apply(r.openid, r.isVip === true, typeof r.expireAt === 'number' ? r.expireAt : null)
   }).catch(function (err) {
-    // 查不到就维持现状，绝不据此撤销
+    _lastFetchAt = Date.now() - MIN_FETCH_INTERVAL_MS + FAIL_BACKOFF_MS
     console.warn('[adFree] 查询会员状态失败，维持现状:', (err && (err.errMsg || err.message)) || err)
     return false
   }).then(function (changed) {

@@ -7,8 +7,15 @@
 // ── 内存缓存 Map：originalUrl → localTempPath ──
 const _localPathCache = {};
 
+// ── 外部 COS 封面失败记录与会话级熔断（P0-1 / P0-3 客户端秒级自愈）──
+const EXTERNAL_FAIL_TTL_MS = 10 * 60 * 1000;
+const CIRCUIT_BREAKER_THRESHOLD = 5;
+const _failedExternalKeys = new Map(); // normalizedPath -> expireAt
+let _circuitOpen = false;
+
 /**
  * 解析微信云存储 fileID（cloud://<env>.<bucket>/<path>）。
+ * 统一去除前导斜杠，与云端迁移脚本保持一致。
  * @returns {{ bucket: string, filePath: string } | null}
  */
 function parseCloudFileId(url) {
@@ -17,12 +24,12 @@ function parseCloudFileId(url) {
     if (!match) return null;
     return {
         bucket: match[1],
-        filePath: match[2].split('?')[0]
+        filePath: match[2].split('?')[0].replace(/^\/+/, '')
     };
 }
 
-// 用户运行时实时写入微信云存储的封面目录（不会自动镜像到外部 COS），
-// 必须排除在外部 COS 切流之外，避免用户新记录/自建影单/评分查询封面 404。
+// 用户运行时实时写入微信云存储的封面目录 + 未纳入静态镜像的旧专属目录，
+// 全部排除在外部 COS 切流之外，避免 404。
 const DYNAMIC_COVER_PREFIXES = [
     'custom_list_covers/',
     'searched_movie_covers/',
@@ -30,11 +37,14 @@ const DYNAMIC_COVER_PREFIXES = [
     'douban_annual_covers/',
     'daily_boxoffice_covers/',
     'daily_covers/',
+    'annual_covers/',
+    'chinese_covers/',
+    'award_covers/',
 ];
 
 /**
  * 判断云存储路径是否属于已镜像到外部 COS 的静态封面目录：
- * 只分流静态榜单 `*_covers/` 与 `category_covers/`，排除所有用户实时上传目录。
+ * 只分流静态榜单 `*_covers/` 与 `category_covers/`，排除所有用户实时上传与未镜像目录。
  */
 function isStaticCoverPath(filePath) {
     if (!filePath || typeof filePath !== 'string') return false;
@@ -54,17 +64,103 @@ function getExternalCoverBase() {
     }
 }
 
+function encodePathSegments(filePath) {
+    return filePath.split('/').map(seg => {
+        // 避免对已包含 %XX 编码的路径做二次编码
+        if (/%[0-9A-Fa-f]{2}/.test(seg)) return seg;
+        return encodeURIComponent(seg);
+    }).join('/');
+}
+
+function isExternalCoverUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    const base = getExternalCoverBase();
+    if (base && url.startsWith(base + '/')) return true;
+    return /^https:\/\/[^/]+\.cos\.[^/]+\.myqcloud\.com\//.test(url);
+}
+
+function extractExternalKey(url) {
+    if (!url || typeof url !== 'string') return '';
+    const m = /^https?:\/\/[^/]+\/(.+)$/.exec(url);
+    if (!m) return '';
+    const rawPath = m[1].split('?')[0].replace(/^\/+/, '');
+    try {
+        return rawPath.split('/').map(decodeURIComponent).join('/');
+    } catch (e) {
+        return rawPath;
+    }
+}
+
+function markExternalCoverFailed(urlOrKey) {
+    if (!urlOrKey || typeof urlOrKey !== 'string') return;
+    const key = urlOrKey.startsWith('http')
+        ? extractExternalKey(urlOrKey)
+        : (parseCloudFileId(urlOrKey) ? parseCloudFileId(urlOrKey).filePath : urlOrKey.replace(/^\/+/, ''));
+    if (!key) return;
+    _failedExternalKeys.set(key, Date.now() + EXTERNAL_FAIL_TTL_MS);
+    if (_failedExternalKeys.size >= CIRCUIT_BREAKER_THRESHOLD) {
+        _circuitOpen = true;
+    }
+}
+
+function isExternalCoverFailed(filePath) {
+    if (_circuitOpen) return true;
+    const exp = _failedExternalKeys.get(filePath);
+    if (!exp) return false;
+    if (exp <= Date.now()) {
+        _failedExternalKeys.delete(filePath);
+        return false;
+    }
+    return true;
+}
+
+function isExternalCoverCircuitOpen() {
+    return _circuitOpen;
+}
+
+function resetExternalCoverCircuit() {
+    _failedExternalKeys.clear();
+    _circuitOpen = false;
+}
+
 /**
- * 若已开启外部 COS 封面域名且命中静态封面路径，返回外部 HTTPS URL（否则返回 ''）。
+ * 统一的列表项封面有限降级函数：
+ * 降级顺序：外部 COS URL → 原始 cloud:// → bangumiCover → originalCover → placeholder。
+ * 不修改原始 item.cover，仅返回下一个未尝试过的展示 URL（无可用候选返回 ''）。
+ */
+function nextFallbackUrl(item, currentUrl, placeholder) {
+    if (!item) return '';
+    const cur = currentUrl || item.thumbCover || item.cover || '';
+    if (isExternalCoverUrl(cur)) {
+        markExternalCoverFailed(cur);
+        if (item.cover && item.cover.startsWith('cloud://') && item.cover !== cur) {
+            return item.cover;
+        }
+    }
+    if (item.bangumiCover && cur !== item.bangumiCover) {
+        return item.bangumiCover;
+    }
+    if (!item.bangumiCover && item.originalCover && cur !== item.originalCover && cur !== placeholder) {
+        return item.originalCover;
+    }
+    if (placeholder && cur !== placeholder) {
+        return placeholder;
+    }
+    return '';
+}
+
+/**
+ * 若已开启外部 COS 封面域名、未触发失败熔断且命中静态封面路径，返回外部 HTTPS URL（否则返回 ''）。
  * - usage === 'poster'：返回原图（Canvas 下载兼容）
  * - 其他（'list'）：附加数据万象 WebP 缩略图参数，节省 70%~80% 外网流量
  */
 function resolveExternalCoverUrl(url, usage, width) {
     const base = getExternalCoverBase();
-    if (!base) return '';
+    if (!base || _circuitOpen) return '';
     const parsed = parseCloudFileId(url);
     if (!parsed || !isStaticCoverPath(parsed.filePath)) return '';
-    const encodedPath = parsed.filePath.split('/').map(seg => encodeURIComponent(seg)).join('/');
+    if (isExternalCoverFailed(parsed.filePath)) return '';
+    const encodedPath = encodePathSegments(parsed.filePath);
     const full = `${base}/${encodedPath}`;
     if (usage === 'poster') return full;
     const w = Number(width) > 0 ? Math.round(Number(width)) : 240;
@@ -205,7 +301,13 @@ module.exports = {
     cloudFileIdToHttpsThumb,
     parseCloudFileId,
     isStaticCoverPath,
+    isExternalCoverUrl,
     resolveExternalCoverUrl,
+    markExternalCoverFailed,
+    isExternalCoverFailed,
+    isExternalCoverCircuitOpen,
+    resetExternalCoverCircuit,
+    nextFallbackUrl,
     cacheLocalPath,
     getLocalPath,
     prefetchToLocal

@@ -5,6 +5,44 @@ const { trackThemeOpen } = require('./track.js');
 const { isLocalAnnualList, callLocalAnnualList } = require('./localAnnualList.js');
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 小时缓存有效期
+const MARKS_SESSION_TTL_MS = 3 * 60 * 1000; // 跨榜单共享用户标记会话缓存（3 分钟；任意标记写入时立即失效）
+const _marksSessionCache = new Map(); // `${openid}:${bucket}` -> { ts, marks }
+
+function marksBucketForTheme(theme, queryOptions) {
+  if (GENERIC_BOOK_THEMES.has(theme) || theme === 'douban_books' || theme === 'weread' || theme === 'weread_books') {
+    return 'book';
+  }
+  if (queryOptions && queryOptions.catalogType === 'book') return 'book';
+  const reg = (themeRegistry && typeof themeRegistry.find === 'function') ? themeRegistry.find(theme) : null;
+  if (reg && reg.type === 'book') return 'book';
+  return 'movie';
+}
+
+function readMarksSession(openid, bucket) {
+  if (!openid) return null;
+  const entry = _marksSessionCache.get(`${openid}:${bucket}`);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > MARKS_SESSION_TTL_MS) {
+    _marksSessionCache.delete(`${openid}:${bucket}`);
+    return null;
+  }
+  return entry.marks;
+}
+
+function writeMarksSession(openid, bucket, marks) {
+  if (!openid || !Array.isArray(marks)) return;
+  _marksSessionCache.set(`${openid}:${bucket}`, { ts: Date.now(), marks });
+}
+
+function invalidateMarksCache(openid) {
+  if (!openid) {
+    _marksSessionCache.clear();
+    return;
+  }
+  for (const key of Array.from(_marksSessionCache.keys())) {
+    if (key.startsWith(`${openid}:`)) _marksSessionCache.delete(key);
+  }
+}
 
 // ─────────────────────────────────────────────
 // 缓存工具
@@ -81,7 +119,7 @@ function cloudFnForTheme(theme, queryOptions) {
   if (GENERIC_THEMES.has(theme)) return 'getThemeMovies';
   // 未硬编码的主题：可能是走云端注册表新增的通用主题（不用发版）。
   // 读本地注册表缓存判定类型；命中不了（缓存未写/纯深链首开）才落到 getMoviesData。
-  const reg = themeRegistry.find(theme);
+  const reg = (themeRegistry && typeof themeRegistry.find === 'function') ? themeRegistry.find(theme) : null;
   if (reg) return reg.type === 'book' ? 'getThemeBooks' : 'getThemeMovies';
   // 通用页上的非硬编码主题，注册表拉不到时也不能落到 getMoviesData：
   // 它不认识的主题一律读 movies 集合，用户会看到豆瓣 TOP250，标记也写到豆瓣电影上。
@@ -111,6 +149,7 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
   const cacheTheme = cacheKeyTheme(theme, queryOptions);
   const cached = forceRefresh ? null : readMovieCache(cacheTheme);
   const isCustom = CUSTOM_LIST_THEMES.has(theme);
+  const marksBucket = marksBucketForTheme(theme, queryOptions);
 
   let meta = null;
   let movies;
@@ -118,31 +157,39 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
   let useFull = !cached;
 
   if (cached) {
-    // 命中缓存：刷标记的同时拿后端 listVersion 做比对
+    // 命中榜单条目 24h 缓存：非自建清单优先复用 3 分钟跨榜单共享用户标记，避免连续逛多榜反复全表扫 Marks
     movies = cached.data;
-    try {
-      const markRes = await wx.cloud.callFunction({
-        name: cloudFnForTheme(theme, queryOptions),
-        data: { theme, openid, marksOnly: true, ...queryOptions }
-      });
-      const result = markRes && markRes.result;
-      // 自建清单即使命中条目缓存，也需从云端确认可见性和格式。
-      if (isCustom) {
-        meta = result && result.success ? result.list || null : null;
-        if (!meta) useFull = true;
-      }
-      if (result) {
-        if (result.marks) marks = result.marks;
-        const serverVersion = result.listVersion != null ? result.listVersion : null;
-        if (serverVersion != null && cached.version !== serverVersion) {
-          // 后端榜单已更新，丢弃缓存走全量
-          useFull = true;
-          marks = [];
+    const sessionMarks = (!isCustom && openid) ? readMarksSession(openid, marksBucket) : null;
+    if (sessionMarks) {
+      marks = sessionMarks;
+    } else {
+      try {
+        const markRes = await wx.cloud.callFunction({
+          name: cloudFnForTheme(theme, queryOptions),
+          data: { theme, openid, marksOnly: true, ...queryOptions }
+        });
+        const result = markRes && markRes.result;
+        // 自建清单即使命中条目缓存，也需从云端确认可见性和格式。
+        if (isCustom) {
+          meta = result && result.success ? result.list || null : null;
+          if (!meta) useFull = true;
         }
+        if (result) {
+          if (result.marks) {
+            marks = result.marks;
+            if (!isCustom && openid) writeMarksSession(openid, marksBucket, marks);
+          }
+          const serverVersion = result.listVersion != null ? result.listVersion : null;
+          if (serverVersion != null && cached.version !== serverVersion) {
+            // 后端榜单已更新，丢弃缓存走全量
+            useFull = true;
+            marks = [];
+          }
+        }
+      } catch (e) {
+        if (isCustom) useFull = true;
+        console.warn('刷新标记失败，使用空标记:', e);
       }
-    } catch (e) {
-      if (isCustom) useFull = true;
-      console.warn('刷新标记失败，使用空标记:', e);
     }
   }
 
@@ -158,6 +205,7 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
     marks = res.result.marks || [];
     meta = res.result.list || null;
     writeMovieCache(cacheTheme, movies, res.result.listVersion);
+    if (!isCustom && openid) writeMarksSession(openid, marksBucket, marks);
   }
 
   return { movies, marks, meta };
@@ -391,6 +439,7 @@ module.exports = {
   queryOptions,
   consumeCustomListDirty,
   invalidateMovieCache,
+  invalidateMarksCache,
   processMarks,
   processBookMarks,
   // 旧接口（保留兼容）

@@ -67,7 +67,7 @@ function remember(id) {
 }
 function invalidateSummary() { summaryAt = 0; }
 async function loadSummary(force) {
-  if (!force && summary && Date.now() - summaryAt < 15000) return summary;
+  if (!force && summary && Date.now() - summaryAt < 120000) return summary;
   if (summaryFlight) return summaryFlight;
   summaryFlight = wx.cloud.callFunction({ name: 'getThemeHub', data: { action: 'summary' } }).then(res => {
     if (!res.result || !res.result.success) throw new Error('summary unavailable');

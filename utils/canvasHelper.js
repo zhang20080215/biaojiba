@@ -1,6 +1,48 @@
 // utils/canvasHelper.js - Canvas绘图工具类
 const imageCacheManager = require('./imageCacheManager');
 
+// 跨海报页会话级 tempFileURL 缓存（匹配 maxAge=60min，缓存 50min 留 10min 安全余量）
+const CLOUD_TEMP_TTL_MS = 50 * 60 * 1000;
+const CLOUD_TEMP_BATCH_SIZE = 50;
+const _cloudTempCache = new Map();
+const _cloudTempInflight = new Map();
+let _batchQueue = [];
+let _batchTimer = null;
+
+function flushCloudTempBatch() {
+  _batchTimer = null;
+  const items = _batchQueue;
+  _batchQueue = [];
+  if (!items.length) return;
+
+  for (let i = 0; i < items.length; i += CLOUD_TEMP_BATCH_SIZE) {
+    const chunk = items.slice(i, i + CLOUD_TEMP_BATCH_SIZE);
+    const fileList = chunk.map(x => ({ fileID: x.fileID, maxAge: 60 * 60 }));
+    wx.cloud.getTempFileURL({ fileList }).then(res => {
+      const urlMap = {};
+      ((res && res.fileList) || []).forEach(f => {
+        if (f && f.fileID && f.tempFileURL) urlMap[f.fileID] = f.tempFileURL;
+      });
+      const expireAt = Date.now() + CLOUD_TEMP_TTL_MS;
+      chunk.forEach(item => {
+        const url = urlMap[item.fileID];
+        _cloudTempInflight.delete(item.fileID);
+        if (url) {
+          _cloudTempCache.set(item.fileID, { url, expireAt });
+          item.resolve(url);
+        } else {
+          item.reject(new Error('获取临时URL失败'));
+        }
+      });
+    }).catch(err => {
+      chunk.forEach(item => {
+        _cloudTempInflight.delete(item.fileID);
+        item.reject(err);
+      });
+    });
+  }
+}
+
 function CanvasHelper(canvas, ctx, canvasSize) {
   this.canvas = canvas;
   this.ctx = ctx;
@@ -167,18 +209,33 @@ CanvasHelper.prototype._drawDefaultAvatar = function (x, y, size) {
 };
 
 CanvasHelper.prototype.getCloudTempUrl = async function (fileID) {
-  try {
-    const res = await wx.cloud.getTempFileURL({
-      fileList: [{ fileID, maxAge: 60 * 60 }]
-    });
-    if (res.fileList && res.fileList[0] && res.fileList[0].tempFileURL) {
-      return res.fileList[0].tempFileURL;
-    }
-    throw new Error('获取临时URL失败');
-  } catch (err) {
-    console.error('获取云存储URL失败:', err);
-    throw err;
+  if (!fileID || typeof fileID !== 'string') throw new Error('无效的 fileID');
+
+  // 1. 若已开启外部 COS 切流且命中静态封面目录，直连 COS（0 次微信 getTempFileURL 调用）
+  if (typeof imageCacheManager.resolveExternalCoverUrl === 'function') {
+    const externalUrl = imageCacheManager.resolveExternalCoverUrl(fileID, 'poster');
+    if (externalUrl) return externalUrl;
   }
+
+  // 2. 命中会话内 50 分钟缓存直接复用
+  const cached = _cloudTempCache.get(fileID);
+  if (cached && cached.expireAt > Date.now()) return cached.url;
+  if (cached) _cloudTempCache.delete(fileID);
+
+  // 3. 并发去重 + 自动 50 个微批量合并，避免 250 部海报逐张发起 250 次换链
+  if (_cloudTempInflight.has(fileID)) return _cloudTempInflight.get(fileID);
+
+  const p = new Promise((resolve, reject) => {
+    _batchQueue.push({ fileID, resolve, reject });
+    if (_batchQueue.length >= CLOUD_TEMP_BATCH_SIZE) {
+      if (_batchTimer) { clearTimeout(_batchTimer); _batchTimer = null; }
+      flushCloudTempBatch();
+    } else if (!_batchTimer) {
+      _batchTimer = setTimeout(flushCloudTempBatch, 20);
+    }
+  });
+  _cloudTempInflight.set(fileID, p);
+  return p;
 };
 
 CanvasHelper.prototype.clear = function () {

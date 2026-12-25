@@ -35,6 +35,15 @@ function resolveExternalPosterUrl(fileID) {
   }
 }
 
+function markExternalFailed(fileID) {
+  try {
+    const imageCacheManager = require('./imageCacheManager');
+    if (imageCacheManager && typeof imageCacheManager.markExternalCoverFailed === 'function') {
+      imageCacheManager.markExternalCoverFailed(fileID);
+    }
+  } catch (e) {}
+}
+
 function clearTempUrlCache() {
   _tempUrlCache.clear();
 }
@@ -74,6 +83,8 @@ async function ensureCoverNodes(opts) {
   // 1. 收集 cloud:// 封面：若命中外部 COS 静态封面则直连（跳过 getTempFileURL），其余走会话缓存
   const now = Date.now();
   const tempMap = {};
+  const externalMap = {};
+  const fromCacheMap = {};
   const cloudIds = [];
   pending.forEach(m => {
     const raw = m.poster || '';
@@ -82,42 +93,67 @@ async function ensureCoverNodes(opts) {
     const externalUrl = resolveExternalPosterUrl(raw);
     if (externalUrl) {
       tempMap[raw] = externalUrl;
+      externalMap[raw] = true;
       return;
     }
     const hit = getCachedTempUrl(raw, now);
     if (hit) {
       tempMap[raw] = hit;
+      fromCacheMap[raw] = true;
     } else if (cloudIds.indexOf(raw) < 0) {
       cloudIds.push(raw);
     }
   });
 
   // 2. 换临时链接：只对未命中缓存的 fileID 发请求，每批 50 个，几批同时发
-  const batches = [];
-  for (let i = 0; i < cloudIds.length; i += TEMP_URL_BATCH) batches.push(cloudIds.slice(i, i + TEMP_URL_BATCH));
-  await Promise.all(batches.map(async list => {
-    try {
-      const r = await getTempFileURL(list);
-      const expireAt = Date.now() + TEMP_URL_TTL_MS;
-      ((r && r.fileList) || []).forEach(f => {
-        if (f.fileID && f.tempFileURL) {
-          tempMap[f.fileID] = f.tempFileURL;
-          _tempUrlCache.set(f.fileID, { url: f.tempFileURL, expireAt });
-        }
-      });
-    } catch (e) {
-      console.warn('getTempFileURL fail', e);
-    }
-  }));
+  const fetchTempUrls = async ids => {
+    const batches = [];
+    for (let i = 0; i < ids.length; i += TEMP_URL_BATCH) batches.push(ids.slice(i, i + TEMP_URL_BATCH));
+    await Promise.all(batches.map(async list => {
+      try {
+        const r = await getTempFileURL(list);
+        const expireAt = Date.now() + TEMP_URL_TTL_MS;
+        ((r && r.fileList) || []).forEach(f => {
+          if (f.fileID && f.tempFileURL) {
+            tempMap[f.fileID] = f.tempFileURL;
+            _tempUrlCache.set(f.fileID, { url: f.tempFileURL, expireAt });
+          }
+        });
+      } catch (e) {
+        console.warn('getTempFileURL fail', e);
+      }
+    }));
+  };
+  await fetchTempUrls(cloudIds);
 
-  // 3. 并发加载
+  // 3. 并发加载（若外部 COS 加载失败，立即标记失败并回退走微信云存储 getTempFileURL 重试一次）
   let done = 0;
   await mapLimit(pending, CONCURRENCY, async m => {
     const raw = m.poster || '';
     const url = tempMap[raw] || (allowHttp && /^https?:\/\//.test(raw) ? raw : '');
     let node = null;
     if (url) {
-      try { node = await load(url); } catch (e) { node = null; }
+      try {
+        node = await load(url);
+      } catch (e) {
+        node = null;
+        if (raw.indexOf('cloud://') === 0 && typeof getTempFileURL === 'function' && (externalMap[raw] || fromCacheMap[raw])) {
+          if (externalMap[raw]) {
+            markExternalFailed(raw);
+          } else {
+            // 仅命中旧缓存的临时链接失败时清缓存重换一次，避免刚换出的 404 图无意义重试
+            _tempUrlCache.delete(raw);
+          }
+          let fallbackUrl = getCachedTempUrl(raw, Date.now());
+          if (!fallbackUrl) {
+            await fetchTempUrls([raw]);
+            fallbackUrl = getCachedTempUrl(raw, Date.now());
+          }
+          if (fallbackUrl && fallbackUrl !== url) {
+            try { node = await load(fallbackUrl); } catch (_) { node = null; }
+          }
+        }
+      }
     }
     if (opts.onCover) {
       if (!isCancelled || !isCancelled()) opts.onCover(m, node);

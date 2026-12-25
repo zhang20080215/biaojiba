@@ -857,25 +857,22 @@ Page({
 
     tryFallbackImage(movieId) {
         const movie = this.data.movies.find(m => String(m._id) === String(movieId));
-        if (movie && movie.originalCover && movie.cover !== movie.originalCover) {
-            this.updateMovieImage(movieId, movie.originalCover);
-        } else {
-            this.updateMovieImage(movieId, 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjQ1MCIgdmlld0JveD0iMCAwIDMwMCA0NTAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iNDUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0xNTAgMjAwTDEyMCAyNTBMMTUwIDMwMEwyMDAgMjUwTDE1MCAyMDBaIiBmaWxsPSIjQ0NDQ0NDIi8+Cjx0ZXh0IHg9IjE1MCIgeT0iMzUwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjOTk5OTk5IiBmb250LXNpemU9IjE0Ij7lm77niYfmlrDpl7vnpL7kvJ08L3RleHQ+Cjwvc3ZnPgo=');
-        }
+        if (!movie) return;
+        const placeholder = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjQ1MCIgdmlld0JveD0iMCAwIDMwMCA0NTAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iNDUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0xNTAgMjAwTDEyMCAyNTBMMTUwIDMwMEwyMDAgMjUwTDE1MCAyMDBaIiBmaWxsPSIjQ0NDQ0NDIi8+Cjx0ZXh0IHg9IjE1MCIgeT0iMzUwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjOTk5OTk5IiBmb250LXNpemU9IjE0Ij7lm77niYfmlrDpl7vnpL7kvJ08L3RleHQ+Cjwvc3ZnPgo=';
+        const nextUrl = imageCacheManager.nextFallbackUrl(movie, movie.thumbCover || movie.cover, placeholder);
+        if (nextUrl) this.updateMovieImage(movieId, nextUrl);
     },
 
-    // 只对命中的下标做定点 setData，避免把 250 条电影数组整体回传给视图层
+    // 只更新展示字段 thumbCover，保留原始 cover（cloud://）不被污染
     updateMovieImage(movieId, imageUrl) {
         const targetId = String(movieId);
         const updates = {};
         const mIdx = this.data.movies.findIndex(m => String(m._id) === targetId);
         if (mIdx >= 0) {
-            updates[`movies[${mIdx}].cover`] = imageUrl;
             updates[`movies[${mIdx}].thumbCover`] = imageUrl;
         }
         const aIdx = this.data.allMovies.findIndex(m => String(m._id) === targetId);
         if (aIdx >= 0) {
-            updates[`allMovies[${aIdx}].cover`] = imageUrl;
             updates[`allMovies[${aIdx}].thumbCover`] = imageUrl;
         }
         if (Object.keys(updates).length) this.setData(updates);

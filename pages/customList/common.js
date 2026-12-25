@@ -58,11 +58,25 @@ const CARD_META = [
   { key: 'book', type: 'book', format: 'standard', label: '书单' },
 ];
 
+const imageCacheManager = require('../../utils/imageCacheManager.js');
+
+function formatCustomCover(url) {
+  if (!url) return '';
+  if (typeof url === 'string' && url.startsWith('cloud://')) {
+    return (typeof imageCacheManager.resolveExternalCoverUrl === 'function' && imageCacheManager.resolveExternalCoverUrl(url, 'list', 240)) || url;
+  }
+  return imageCacheManager.getThumbnailUrl(url, 'list');
+}
+
 // 独立入口共用。旧影单没有 format，按标准影单显示。
 function buildCards(lists, quota) {
   return CARD_META.map(({ key, type, format, label }) => {
     const meta = TYPE_META[type];
     const mine = (lists || []).filter(l => l.type === type && (l.format || 'standard') === format);
+    const rawList = mine[0] || null;
+    const list = rawList && Array.isArray(rawList.covers)
+      ? { ...rawList, covers: rawList.covers.map(formatCustomCover) }
+      : rawList;
     return {
       key, type, format, label,
       noun: meta.noun,
@@ -70,7 +84,7 @@ function buildCards(lists, quota) {
       item: meta.item,
       brand: meta.brand,
       soft: meta.soft,
-      list: mine[0] || null,
+      list,
       canCreate: mine.length < ((quota && quota[key]) || 1),
     };
   });
