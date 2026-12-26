@@ -43,10 +43,9 @@ test('proListGate: 普通榜单放行；Pro 专属榜单对非 Pro 拦截并按�
     clearModule('utils/adConfig.js');
     clearModule('utils/vipEntryGate.js');
     clearModule('utils/openidWaiter.js');
-    clearModule('utils/proListGate.js');
 
     const adConfig = require('../utils/adConfig.js');
-    const proListGate = require('../utils/proListGate.js');
+    const proListGate = require('../utils/vipEntryGate.js');
 
     // 1. 普通榜单直接放行
     assert.equal(proListGate.ensureProListAccess({ data: { theme: 'letterboxd500', cfg: { title: 'Letterboxd', proOnly: false } } }, '标记'), true);

@@ -26,6 +26,7 @@
 
 var adConfig = require('./adConfig')
 var grayBucket = require('./grayBucket')
+var openidWaiter = require('./openidWaiter')
 
 var GATE = 'vip_purchase'
 
@@ -42,7 +43,40 @@ function isVisible(openid) {
   return grayBucket.isInBucket(openid, percentage)
 }
 
+/**
+ * 校验 Pro 专属榜单操作权限（允许非 Pro 浏览，标记/批量标记/生成海报时引导开通 Pro）。
+ * 允许执行返回 true，拦截并弹窗引导返回 false。
+ */
+function ensureProListAccess(page, actionText) {
+  var cfg = page && page.data && page.data.cfg
+  if (!cfg || cfg.proOnly !== true) return true
+  if (adConfig.isAdFree()) return true
+
+  var openid = openidWaiter.getCurrentOpenid(page)
+  var canBuy = isVisible(openid)
+  var title = cfg.title || '该榜单'
+  var action = actionText || '标记进度与生成专属海报'
+  var theme = (page && page.data && page.data.theme) || 'pro'
+
+  wx.showModal({
+    title: 'Pro 会员专属榜单',
+    content: canBuy
+      ? '「' + title + '」支持免费浏览，开通 Pro 会员即可' + action + '。'
+      : '「' + title + '」为 Pro 会员专属榜单，暂不支持非会员' + action + '。',
+    confirmText: canBuy ? '去开通 Pro' : '知道了',
+    showCancel: canBuy,
+    cancelText: '再逛逛',
+    success: function (res) {
+      if (res && res.confirm && canBuy) {
+        wx.navigateTo({ url: '/pages/vip/index?from=' + encodeURIComponent('pro_list_' + theme) })
+      }
+    }
+  })
+  return false
+}
+
 module.exports = {
   isVisible: isVisible,
+  ensureProListAccess: ensureProListAccess,
   GATE: GATE
 }
