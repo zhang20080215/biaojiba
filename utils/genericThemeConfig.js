@@ -11,7 +11,7 @@
 //   导演/国家 chip 是否显示由数据本身决定（item.director / item.countryTags 有值才渲染），不用单独开关
 //   ratingLabel   — 评分前缀，默认「豆瓣」；IMDb 榜的 rating 是 IMDb 分，写 'IMDB'
 //   extraChips    — 评分后追加的小胶囊，按顺序取：'year'（年份）/ 'releaseDate'（上映日期）/ 'boxOffice'（票房，movieFormat.formatBoxOffice）
-//   useCache      — 走 24h 本地缓存、进页面不强制刷新（老主题榜单几乎不变；通用主题 listVersion 恒为 null 才要每次强拉）
+//   useCache      — 走 24h 本地缓存、进页面不强制刷新（除自建清单 custom=true 外默认 true，下拉刷新仍强制拉最新）
 const THEME_CONFIG = {
   // ── 用户自建影单（custom_lists，走 customList，页面带 ?listId=）──
   // title 只是兜底，进页面后换成清单自己的标题；custom 打开「编辑清单」入口与空态
@@ -287,7 +287,7 @@ function getThemeConfig(theme) {
     if (reg && reg.type !== 'book') cfg = reg;
   }
   cfg = cfg || DEFAULT_CONFIG;
-  const merged = { editionField: 'edition', orderDirection: 'asc', firstDirectorOnly: false, ratingLabel: '豆瓣', extraChips: [], useCache: false, ...cfg };
+  const merged = { editionField: 'edition', orderDirection: 'asc', firstDirectorOnly: false, ratingLabel: '豆瓣', extraChips: [], useCache: !cfg.custom, ...cfg };
   // 不在硬编码表里的主题一定是通用影单，dataLoader 据此路由，见 cloudFnForTheme
   if (!THEME_CONFIG[theme]) merged.catalogType = 'movie';
   return merged;

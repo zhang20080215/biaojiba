@@ -12,6 +12,7 @@ var { formatVotes, formatBoxOffice } = require('../../../utils/movieFormat.js');
 var markSync = require('../../../utils/markSync.js');
 const { isLocalAnnualList, MAX_ITEMS } = require('../../../utils/localAnnualList.js');
 const { prepareAnnualCovers } = require('../../../utils/annualCoverFiles.js');
+const proListGate = require('../../../utils/proListGate.js');
 
 // 通用榜单页：走 enrichThemeMovies/generic_theme_movies 流水线的新主题、以及迁移过来的老主题共用这一套页面，
 // 通过 ?theme=xxx 区分（同 pages/daily/index 靠 ?theme= 复用一套页面的思路）。
@@ -270,6 +271,7 @@ module.exports = (immersive = false) => ({
     },
 
     onShareTap() {
+        if (!proListGate.ensureProListAccess(this, '生成专属海报')) return;
         if (!this.data.localList && !this.hasLogin()) {
             wx.showToast({ title: '请先完成登录', icon: 'none' });
             this.onGetUserProfile();
@@ -416,8 +418,10 @@ module.exports = (immersive = false) => ({
                 // 这部分数据只要存在就该露出来，不能因为该主题不显示届数就整行隐藏
                 const metaParts = [];
                 const editionValue = m[editionField];
-                if (cfg.showEdition && editionValue != null) {
-                    metaParts.push({ type: 'edition', text: `第${editionValue}届 · ${m.year}年` });
+                if (cfg.showEdition && editionValue != null && String(editionValue).trim() !== '') {
+                    const editionStr = String(editionValue).trim();
+                    const editionLabel = /^\d+$/.test(editionStr) ? `第${editionStr}届` : editionStr;
+                    metaParts.push({ type: 'edition', text: m.year ? `${editionLabel} · ${m.year}年` : editionLabel });
                 }
                 // 获奖人（表演奖如最佳男/女主角：奖颁给演员本人，名单里带 winner 字段）——
                 // 放在导演之前突出显示；其它主题没有 winner，不渲染
@@ -678,6 +682,7 @@ module.exports = (immersive = false) => ({
 
     // 未标记时的快捷按钮（想看/已看）
     onMarkTap(e) {
+        if (!proListGate.ensureProListAccess(this, '标记观影进度')) return;
         const movieId = String(e.currentTarget.dataset.id);
         const type = e.currentTarget.dataset.type;
         if (!movieId || !type) { wx.showToast({ title: '数据不完整', icon: 'none' }); return; }
@@ -686,6 +691,7 @@ module.exports = (immersive = false) => ({
 
     // 点击已标记的标签 → 打开纠正弹窗（已看/想看/没看过）
     onOpenMarkSheet(e) {
+        if (!proListGate.ensureProListAccess(this, '修改标记状态')) return;
         if (!this.getActiveOpenid()) {
             wx.showModal({
                 title: '提示', content: '请登录后再进行标记', confirmText: '去登录',
@@ -821,6 +827,7 @@ module.exports = (immersive = false) => ({
     },
 
     onStartBatchEdit() {
+        if (!proListGate.ensureProListAccess(this, '批量标记观影进度')) return;
         if (!this.hasLogin()) { this.onGetUserProfile(); return; }
         this.setData({ isBatchEditing: true, selectedMovieIds: [] });
         this.updateFilteredMovies();

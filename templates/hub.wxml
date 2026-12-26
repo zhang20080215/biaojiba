@@ -4,6 +4,7 @@
       <image wx:if="{{item.image || item.dynamicCover.cover}}" class="hub-cover-image" src="{{item.image || item.dynamicCover.cover}}" mode="aspectFill" lazy-load binderror="onCoverError" data-id="{{item.id}}" />
       <view wx:else class="hub-cover-glyph hub-glyph hub-glyph-white icon-{{item.iconKey}}" aria-hidden="true"></view>
       <text class="hub-domain">{{item.domainLabel}}</text>
+      <text wx:if="{{item.proOnly}}" class="hub-pro-badge">PRO</text>
       <view wx:if="{{item.wishFrom}}" class="hub-wish-from"><text class="hub-wish-label">许愿来自</text><text class="hub-wish-name">{{item.wishFrom}}</text></view>
     </view>
     <view wx:if="{{module === 'catalog'}}" class="hub-fav {{item.favorited ? 'hub-fav-on' : ''}}" catchtap="onToggleFavorite" data-id="{{item.id}}" role="button" aria-label="{{item.favorited ? '取消收藏' : '收藏'}}"><view class="hub-fav-icon"></view></view>
@@ -19,6 +20,7 @@
     <view class="hub-popular-cover" style="{{item.coverStyle}}">
       <image wx:if="{{item.image || item.dynamicCover.cover}}" class="hub-cover-image" src="{{item.image || item.dynamicCover.cover}}" mode="aspectFill" lazy-load binderror="onCoverError" data-id="{{item.id}}" />
       <view wx:else class="hub-popular-glyph hub-glyph hub-glyph-white icon-{{item.iconKey}}" aria-hidden="true"></view>
+      <text wx:if="{{item.proOnly}}" class="hub-pro-badge hub-pro-badge-sm">PRO</text>
       <view wx:if="{{item.wishFrom}}" class="hub-wish-from"><text class="hub-wish-label">许愿来自</text><text class="hub-wish-name">{{item.wishFrom}}</text></view>
     </view>
     <view class="hub-record-body"><scroll-view class="hub-title-scroll" scroll-x enhanced show-scrollbar="{{false}}"><text class="hub-row-title">{{item.title}}</text></scroll-view><text class="hub-popular-count">{{item.countKnown ? (item.userCountText || '0') + ' 人标记' : '人数暂未更新'}}</text></view>
@@ -29,6 +31,7 @@
     <view class="hub-popular-cover" style="{{item.coverStyle}}">
       <image wx:if="{{item.image || item.dynamicCover.cover}}" class="hub-cover-image" src="{{item.image || item.dynamicCover.cover}}" mode="aspectFill" lazy-load binderror="onCoverError" data-id="{{item.id}}" />
       <view wx:else class="hub-popular-glyph hub-glyph hub-glyph-white icon-{{item.iconKey}}" aria-hidden="true"></view>
+      <text wx:if="{{item.proOnly}}" class="hub-pro-badge hub-pro-badge-sm">PRO</text>
       <view wx:if="{{item.wishFrom}}" class="hub-wish-from"><text class="hub-wish-label">许愿来自</text><text class="hub-wish-name">{{item.wishFrom}}</text></view>
     </view>
     <view class="hub-record-body"><scroll-view class="hub-title-scroll" scroll-x enhanced show-scrollbar="{{false}}"><text class="hub-row-title">{{item.title}}</text></scroll-view><text class="hub-popular-count">{{item.countKnown ? (item.userCountText || '0') + ' 人标记' : item.domainLabel}}</text></view>

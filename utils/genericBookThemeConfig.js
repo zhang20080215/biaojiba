@@ -14,8 +14,7 @@
 //                   （douban_books / weread_books 两个老主题的值必须是 'douban' / 'weread'——
 //                   getMoviesData 读标记时按这两个值过滤，写别的老标记就读不出来）
 //   simplifyTitle — 海报上书名去括注（utils/bookFormat.simplifyTitle），豆瓣读书的书名版本括注多才开
-//   useCache      — 走 24h 本地缓存、进页面不强制刷新（老主题数据几乎不变；通用书单 listVersion 恒为 null
-//                   才需要每次进页面强拉）
+//   useCache      — 走 24h 本地缓存、进页面不强制刷新（除自建书单 custom=true 外默认 true，下拉刷新仍强制拉最新）
 //   作者 chip 是否显示由数据本身决定（item.author 有值才渲染），不用单独开关
 const THEME_CONFIG = {
   // ── 老主题（专属集合 douban_books / weread_books，走 getMoviesData；2026-09 从各自独立页面目录并入）──
@@ -106,7 +105,7 @@ function getThemeConfig(theme) {
     if (reg && reg.type === 'book') cfg = reg;
   }
   cfg = cfg || DEFAULT_CONFIG;
-  const merged = { editionField: 'edition', orderDirection: 'asc', source: 'generic', showYear: false, simplifyTitle: false, useCache: false, ...cfg };
+  const merged = { editionField: 'edition', orderDirection: 'asc', source: 'generic', showYear: false, simplifyTitle: false, useCache: !cfg.custom, ...cfg };
   // 不在硬编码表里的主题一定是通用书单，dataLoader 据此路由，见 cloudFnForTheme
   if (!THEME_CONFIG[theme]) merged.catalogType = 'book';
   return merged;

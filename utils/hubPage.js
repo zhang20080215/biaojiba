@@ -605,6 +605,7 @@ module.exports = function createHubPage(pageKind) {
       category: d.category || (isBook ? 'reading' : 'movie'),
       isNew: !!d.newBadge,
       newBadge: !!d.newBadge,
+      proOnly: !!d.proOnly,
       publishedAt: d.publishedAt || d.launchedAt || '',
       wishFrom: d.wishFrom || '',
       url: base + d.theme,
@@ -1008,7 +1009,7 @@ module.exports = function createHubPage(pageKind) {
     this._pullStart = null;
     const pulled = this.data.heroPull;
     if (pulled || this.data.heroPulling) this.setData({ heroPull: 0, heroPulling: false });
-    if (pulled >= 180) this.loadTimeline();
+    if (pulled >= 180) this.loadTimeline(false, true);
   },
   onHeroPreview() {
     const hero = this.data.heroMovie;
@@ -1743,8 +1744,9 @@ module.exports = function createHubPage(pageKind) {
     if (!uid || !Array.isArray(rows)) return;
     try { wx.setStorageSync(TIMELINE_CACHE_KEY + uid, rows.slice(0, 30)); } catch (e) { /* 缓存失败不影响展示 */ }
   },
-  async loadTimeline(more = false) {
+  async loadTimeline(more = false, force = false) {
     if (this.data.recordsLocked || this._timelineFetching) return;
+    if (!more && !force && this._timelineFetchedAt && Date.now() - this._timelineFetchedAt < 60000) return;
     this._timelineFetching = true;
     // 已有记录在屏上时静默刷新，不反复显示「正在读取标记…」；仅首次空屏加载或加载更早页时显示提示
     const showLoading = more || !this.data.timelineRows.length;
@@ -1758,7 +1760,10 @@ module.exports = function createHubPage(pageKind) {
       this._timelineRaw = Array.from(rows.values()).sort((a, b) => b.at - a.at);
       if (!result.offline) {
         this._timelineCursor = result.cursor;
-        if (!more) this._writeTimelineCache(this._timelineRaw);
+        if (!more) {
+          this._timelineFetchedAt = Date.now();
+          this._writeTimelineCache(this._timelineRaw);
+        }
       }
       this.setData({ timelineRows: this._presentTimeline(this._timelineRaw, this.data.themes), timelineHasMore: !!result.hasMore, timelineOffline: !!result.offline });
     } catch (e) { if (!this._pageUnloaded) this.setData({ timelineOffline: true }); }
@@ -1800,7 +1805,7 @@ module.exports = function createHubPage(pageKind) {
     if (!item || !item.cover) return;
     wx.previewImage({ current: item.cover, urls: row.items.filter(item => item.cover).map(item => item.cover) });
   },
-  onRetryTimeline() { return this.loadTimeline(); },
+  onRetryTimeline() { return this.loadTimeline(false, true); },
   onLoadMoreTimeline() { return this.loadTimeline(true); },
   onReachBottom() { if (pageKind === 'records' && this.data.timelineHasMore) this.loadTimeline(true); },
   onGoProfile() { hubStore.switchTo('profile', { personalTab: 'marked' }); },
@@ -1960,7 +1965,7 @@ module.exports = function createHubPage(pageKind) {
       if (pageKind === 'home' || pageKind === 'discover') work.push(this.loadUserCounts(true));
       if (pageKind === 'home') work.push(this.loadGuessCard(true));
       if (pageKind === 'profile') work.push(this.loadPersonalSummary());
-      if (pageKind === 'records') work.push(this.loadTimeline(), this.loadRecordsHero());
+      if (pageKind === 'records') work.push(this.loadTimeline(false, true), this.loadRecordsHero());
       await Promise.allSettled(work);
       if (!this._pageUnloaded) this.filterThemes(this.data.activeTab);
     } finally { wx.stopPullDownRefresh(); }
