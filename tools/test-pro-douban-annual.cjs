@@ -20,6 +20,12 @@ function withWxMock(fn) {
     removeStorageSync: k => { delete store[k]; },
     reportEvent: () => {},
     showModal: opts => {
+      if (opts && typeof opts.confirmText === 'string' && opts.confirmText.length > 4) {
+        throw new Error(`showModal:fail confirmText exceeds 4 chars: "${opts.confirmText}"`);
+      }
+      if (opts && typeof opts.cancelText === 'string' && opts.cancelText.length > 4) {
+        throw new Error(`showModal:fail cancelText exceeds 4 chars: "${opts.cancelText}"`);
+      }
       modals.push(opts);
       if (opts && typeof opts.success === 'function') opts.success({ confirm: true });
     },

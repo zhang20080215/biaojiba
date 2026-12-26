@@ -63,7 +63,7 @@ function ensureProListAccess(page, actionText) {
     content: canBuy
       ? '「' + title + '」支持免费浏览，开通 Pro 会员即可' + action + '。'
       : '「' + title + '」为 Pro 会员专属榜单，暂不支持非会员' + action + '。',
-    confirmText: canBuy ? '去开通 Pro' : '知道了',
+    confirmText: canBuy ? '去开通' : '知道了',
     showCancel: canBuy,
     cancelText: '再逛逛',
     success: function (res) {
