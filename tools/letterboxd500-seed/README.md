@@ -1,17 +1,20 @@
 # Letterboxd Top 500 灌库说明（letterboxd500）
 
 走通用主题流水线（`enrichThemeMovies` → 共享集合 `generic_theme_movies` → `getThemeMovies` 读取）。
-数据源：https://letterboxd.com/official/list/letterboxds-top-500-films/ （通过 `embed.letterboxd.com` 分页抓取，共 5 页，每页 100 部，按 Letterboxd 会员平均评分排序）。**共 500 部，第 1 名在前**，抓取时间点 2026-07（榜单会随时间小幅变动，如需最新排名重新抓取即可）。
+数据源：https://letterboxd.com/official/list/letterboxds-top-500-films/ （通过 `tools/letterboxd500-seed/collect-letterboxd500.cjs` 分页抓取 `embed.letterboxd.com`，共 5 页，每页 100 部，按 Letterboxd 会员平均评分排序）。**共 500 部，第 1 名在前**，最近抓取时间 **2026-12-26**（相对 2026-07 快照：新进榜 24 部、离榜 24 部、排名变化 459 部，详见 `letterboxd500.diff.json`）。
 
-`letterboxd500.json` 每条含：`rank`（1-500 连续编号）、`year`、`title` / `originalTitle`（英文原名，灌库时豆瓣按「英文名+年份」匹配并订正为简体中文名）。
+`letterboxd500.json` 每条含：`rank`（1-500 连续编号）、`year`、`title` / `originalTitle`（英文原名，灌库时豆瓣按「英文名+年份」匹配并订正为简体中文名；已自动继承历史手工校对的 `doubanId`）。
 
-## 灌库
+## 增量更新步骤
 
-`enrichThemeMovies` 云端测试，粘 `letterboxd500.params.json` 整份（`idStrategy:'rank'`，已带 `autoContinue:true`，跑一次自动接力到全部处理完）。
+1. **增量灌库（保留老电影 `_id` 不错位用户标记）**：
+   - `enrichThemeMovies` 云端测试，粘贴 `letterboxd500.params.json` 整份（`idStrategy: "rank"`、`forceRefresh: false`、`autoContinue: true`）。
+   - 476 部在榜老片只更新 `rank`，不重查豆瓣、不重下封面；仅 24 部新进榜电影会查豆瓣并上传封面。
+2. **清理 24 部离榜旧文档**（`enrichThemeMovies` 不会自动删除离榜记录，**仅删 `generic_theme_movies` 里的榜单文档，不要删用户 `Marks`**）：
+   - 按 `letterboxd500.diff.json` 中的 `removed` 列表清理对应离榜记录，随后用 `checkThemeRankGaps` 确认 `theme: "letterboxd500"` 无缺失/重复 `rank`，再用 `getThemeMovies` 测 `{ "theme": "letterboxd500" }` 确认 `movies.length === 500`。
+3. **补同步新封面到 COS**（若已启用 `cosCoverBase`）：
+   - 运行一次 `syncCoversToCos` 增量补齐 24 张新封面即可（未同步前新版客户端也会自动回退 `cloud://`，不会裂图）。
 
-灌完 `getThemeMovies` 测 `{ "theme": "letterboxd500" }`，`movies` 长度应为 500。
+## 核对提醒
 
-## 待确认
-
-- 榜单本身会持续小幅变动（源站说明含「本次更新进出名单」），本次抓取是某一时间点快照；片名冷门老片如豆瓣按英文名撞车，可单条 `forceRefresh` 核对修正。
-- 500 部体量较大，`enrichThemeMovies` 每批接近超时会自动停下、`autoContinue` 会自动续跑，全程跑完可能需要几分钟，属正常现象。
+- 2026 新进榜冷门/新片（如 `La Bola Negra`、`Club Kid`、`Baththa`、`Iron Boy`、`Dorothy`、`The Odyssey`、`Dune: Part Three`）灌库后建议检查 `enrichThemeMovies` 日志中的 `matchWarnings` / `unmatchedMovies`，必要时手动补 `doubanId` 单条修正。
