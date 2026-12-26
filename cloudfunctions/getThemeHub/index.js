@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk');
 const logic = require('./logic');
 const localCatalog = require('./catalog.json');
+const unifiedMarks = require('./unifiedMarks');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
@@ -37,15 +38,23 @@ async function membership() {
     const registry = await scan('theme_registry', { enabled: _.neq(false) }, { theme: true, cardId: true, type: true, source: true, enabled: true });
     const configs = logic.mergeCatalog(localCatalog, registry);
     const collections = [...new Set(configs.map(c => c.collection))];
-    const result = await mapLimit(collections, collection => scan(collection, { _id: _.exists(true) }, { _id: true, theme: true, isTop250: true }));
+    const result = await mapLimit(collections, collection => scan(collection, { _id: _.exists(true) }, { _id: true, theme: true, isTop250: true, doubanId: true }));
     const ids = {};
+    const itemsByTheme = {};
     collections.forEach((collection, index) => {
       if (result[index].error) console.warn('[getThemeHub] membership scan failed', collection, result[index].error.errCode || result[index].error.code || '', result[index].error.message);
       configs.filter(c => c.collection === collection).forEach(c => {
-        ids[c.id] = result[index].error ? null : result[index].value.filter(r => logic.belongs(r, c)).map(r => r._id);
+        if (result[index].error) {
+          ids[c.id] = null;
+          itemsByTheme[c.id] = null;
+        } else {
+          const matched = result[index].value.filter(r => logic.belongs(r, c));
+          ids[c.id] = matched.map(r => r._id);
+          itemsByTheme[c.id] = matched;
+        }
       });
     });
-    membershipCache = { configs, ids, at: Date.now() };
+    membershipCache = { configs, ids, itemsByTheme, at: Date.now() };
     return membershipCache;
   })().finally(() => { membershipFlight = null; });
   return membershipFlight;
@@ -138,13 +147,27 @@ async function diagnoseStats(theme) {
 async function summary() {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { success: false, error: 'identity_unavailable' };
-  const { configs, ids } = await membership();
+  const { configs, ids, itemsByTheme } = await membership();
+  const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
+  const userDoc = unifiedEnabled ? await unifiedMarks.readUserMovieMarks(db, openid) : { migrated: false, marks: {}, legacy: {} };
+  const useUnifiedMovies = !!(unifiedEnabled && userDoc.migrated);
+  const movieCols = new Set(unifiedMarks.MOVIE_COLLECTIONS);
+  const nonMovieThemes = new Set(['tgaGoty', 'ignTop100']);
+
   const result = await mapLimit(['Marks', 'BookMarks'], collection => scan(collection, { openid }, { movieId: true, bookId: true, openid: true, status: true, source: true, marked_at: true }));
   const rows = {};
   let partial = false;
   configs.forEach(c => {
+    if (!ids[c.id]) { partial = true; return; }
+    const isMovieList = c.marksCollection !== 'BookMarks' && movieCols.has(c.collection) && !nonMovieThemes.has(c.theme);
+    if (useUnifiedMovies && isMovieList) {
+      const synth = unifiedMarks.synthesizeMarksForMovies(userDoc.marks, (itemsByTheme && itemsByTheme[c.id]) || [], userDoc.legacy);
+      const row = logic.summarize(c, ids[c.id], synth);
+      if (row.done || row.wish) rows[c.id] = row;
+      return;
+    }
     const marks = result[c.marksCollection === 'BookMarks' ? 1 : 0];
-    if (!ids[c.id] || marks.error) { partial = true; return; }
+    if (marks.error) { partial = true; return; }
     const row = logic.summarize(c, ids[c.id], marks.value);
     if (row.done || row.wish) rows[c.id] = row;
   });

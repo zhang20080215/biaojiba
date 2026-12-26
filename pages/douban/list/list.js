@@ -666,20 +666,16 @@ Page({
         const existingRecordId = this.data.markRecordIdMap[movieId];
         this._pendingMarkMap[movieId] = true;
 
+        const targetMovie = (this.data.allMovies || []).find(m => m._id === movieId);
+        const doubanId = (targetMovie && targetMovie.doubanId) ? String(targetMovie.doubanId) : '';
+
         if (!targetStatus) {
             this.clearSingleMarkLocally(movieId);
             this.showCustomToast('已取消标记');
-            // 取消标记一律按 (id, openid) 删**全部**匹配记录，不走 doc(existingRecordId) 只删一条。
-            // 历史上 batchUpdateMarks/batchUpdateBookMarks 的 _.in 没分片、被 .get() 默认 100 条上限
-            // 静默截断，给批量标过 100+ 条的用户造出过重复记录。只删一条的话旧记录留在库里，下次
-            // 加载又被读回来 —— 表现就是「取消不掉、标记复活，状态还可能变回旧的」。删全部顺手把
-            // 这些历史重复清干净，且不需要单独跑清理脚本。
-            const persist = markSync.save(movieId, '');
+            const persist = markSync.save(movieId, '', doubanId);
             persist.then(() => {
                 markTimeline.record(this, 'douban', 'unmark', [movieId]);
-                // 跨榜单同步：其他榜单里的同一部电影也一并取消。fire-and-forget，
-                // 失败不影响本次取消（详见 utils/markSync.js）
-                markSync.sync(movieId, '');
+                markSync.sync(movieId, '', doubanId);
             }).catch(err => {
                 console.error('取消标记失败:', err);
                 this.restoreSingleMarkLocally(movieId, snapshot);
@@ -696,17 +692,17 @@ Page({
             this._afterSingleWatched(movieId, prevWatchedCount);
         }
 
-        // 改已有标记走云函数：这条可能是云函数写的，小程序端改不动（见 utils/markSync.js）
-        const persist = existingRecordId
-            ? markSync.save(movieId, targetStatus)
+        // 电影（带 doubanId）统一写 user_movie_marks（1 次 DB 写、全榜单自动同步）
+        const persist = (doubanId || existingRecordId)
+            ? markSync.save(movieId, targetStatus, doubanId)
             : db.collection('Marks').add({ data: { movieId, openid, status: targetStatus, marked_at: now } });
 
         persist.then(res => {
             markTimeline.record(this, 'douban', targetStatus, [movieId]);
-            // 跨榜单同步：其他榜单里的同一部电影设成同一状态
-            markSync.sync(movieId, targetStatus);
-            if (!existingRecordId && res && res._id) {
-                this.setData({ markRecordIdMap: { ...this.data.markRecordIdMap, [movieId]: res._id } });
+            markSync.sync(movieId, targetStatus, doubanId);
+            const recId = (res && res._id) || (res && res.doubanId ? 'umm_' + res.doubanId : '');
+            if (!existingRecordId && recId) {
+                this.setData({ markRecordIdMap: { ...this.data.markRecordIdMap, [movieId]: recId } });
             }
         }).catch(err => {
             console.error('标记失败:', err);

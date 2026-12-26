@@ -8,6 +8,7 @@
 //   get                             —— 读取当前用户的已存快照（无则返回 exists: false）
 //   compare { shareId }             —— 读取好友快照；若当前用户也有快照，同时计算实时好友合拍度与共同看过片单
 const cloud = require('wx-server-sdk');
+const unifiedMarks = require('./unifiedMarks');
 const crypto = require('crypto');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -217,14 +218,23 @@ async function collectUserFilms(openid) {
     });
   } catch (e) { console.warn('[moviePersona] read DailyLogs failed', e.message); }
 
-  // 2. 榜单已看 Marks（排除景区/博物馆/省份/城市）
+  // 2. 榜单已看标记（命中灰度且已迁移用户直接 1 次读 user_movie_marks，否则读旧 Marks）
   try {
-    const marks = await readAll(db.collection('Marks').where({ openid, status: 'watched' }).field({ movieId: true }));
-    marks.forEach(m => {
-      const id = String(m.movieId || '');
-      if (!id || /^(scenic5a_|museum_|province_|city_)/.test(id)) return;
-      markIds.push(id);
-    });
+    const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
+    const userDoc = unifiedEnabled ? await unifiedMarks.readUserMovieMarks(db, openid) : { migrated: false, marks: {} };
+    if (unifiedEnabled && userDoc.migrated) {
+      Object.keys(userDoc.marks || {}).forEach(gid => {
+        const entry = userDoc.marks[gid];
+        if (entry && unifiedMarks.decodeStatus(entry.s) === 'watched') doubanIds.add(String(gid));
+      });
+    } else {
+      const marks = await readAll(db.collection('Marks').where({ openid, status: 'watched' }).field({ movieId: true }));
+      marks.forEach(m => {
+        const id = String(m.movieId || '');
+        if (!id || /^(scenic5a_|museum_|province_|city_)/.test(id)) return;
+        markIds.push(id);
+      });
+    }
   } catch (e) { console.warn('[moviePersona] read Marks failed', e.message); }
 
   // 3. 批量从 movie_facts 回填元数据（通过 movieIds 命中榜单标记，通过 _id 命中每日电影）

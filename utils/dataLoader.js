@@ -166,7 +166,7 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
       try {
         const markRes = await wx.cloud.callFunction({
           name: cloudFnForTheme(theme, queryOptions),
-          data: { theme, openid, marksOnly: true, ...queryOptions }
+          data: { theme, openid, marksOnly: true, supportsUnifiedMarks: true, ...queryOptions }
         });
         const result = markRes && markRes.result;
         // 自建清单即使命中条目缓存，也需从云端确认可见性和格式。
@@ -196,7 +196,7 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
   if (useFull) {
     const res = await wx.cloud.callFunction({
       name: cloudFnForTheme(theme, queryOptions),
-      data: { theme, openid, ...queryOptions }
+      data: { theme, openid, supportsUnifiedMarks: true, ...queryOptions }
     });
     if (!res.result || !res.result.success) {
       throw new Error(res.result ? res.result.error : '云函数调用失败');
@@ -262,6 +262,7 @@ async function loadThemeItems(theme, queryOptions = {}) {
 
 function processMarks(marks, movies) {
   const _markObjectMap = {};
+  const markDoubanMap = {};
   const markTitleMap = {};
   const normalizedMap = {};
   const stats = { watched: 0, wish: 0, unwatched: 0 };
@@ -282,6 +283,12 @@ function processMarks(marks, movies) {
     if (!_markObjectMap[mid] || new Date(item.marked_at) > new Date(_markObjectMap[mid].marked_at)) {
       _markObjectMap[mid] = item;
     }
+    if (item.doubanId) {
+      const gid = String(item.doubanId).trim();
+      if (gid && (!markDoubanMap[gid] || new Date(item.marked_at) > new Date(markDoubanMap[gid].marked_at))) {
+        markDoubanMap[gid] = item;
+      }
+    }
     const cleanId = getCleanId(mid);
     if (cleanId && (!normalizedMap[cleanId] || new Date(item.marked_at) > new Date(normalizedMap[cleanId].marked_at))) {
       normalizedMap[cleanId] = item;
@@ -296,7 +303,8 @@ function processMarks(marks, movies) {
 
   movies.forEach(movie => {
     const cleanMovieId = getCleanId(movie._id);
-    let mark = _markObjectMap[movie._id] || normalizedMap[cleanMovieId] || markTitleMap[movie.title];
+    const gid = movie.doubanId ? String(movie.doubanId).trim() : '';
+    let mark = (gid && markDoubanMap[gid]) || _markObjectMap[movie._id] || normalizedMap[cleanMovieId] || markTitleMap[movie.title];
 
     if (mark) {
       if (mark._id) {

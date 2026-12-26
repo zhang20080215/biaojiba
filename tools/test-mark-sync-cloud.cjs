@@ -65,14 +65,14 @@ test('取消标记：没有 alias 也要把自己删掉，重复记录一起删'
   assert.deepStrictEqual(marks.map(m => m.movieId), ['city_2']);
 });
 
-test('有兄弟：自己和兄弟都改成新状态，没记录的补上，alias 里带自己不重复写', async () => {
+test('非电影条目（无 doubanId）：只更新当前单条，不再走 movie_alias 扩散', async () => {
   reset();
   aliases.a = ['a', 'b', 'c'];
   marks.push(mark('a', 'watched'), mark('b', 'watched'));
   const r = await main({ movieId: 'a', status: 'wish' });
-  assert.strictEqual(r.synced, 3);
-  assert.strictEqual(marks.length, 3);
-  ['a', 'b', 'c'].forEach(id => assert.strictEqual(statusOf(id), 'wish', id));
+  assert.strictEqual(r.synced, 1);
+  assert.strictEqual(statusOf('a'), 'wish');
+  assert.strictEqual(statusOf('b'), 'watched');
 });
 
 test('状态已经对了就不写（前端自己新增的那条）', async () => {

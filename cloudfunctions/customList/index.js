@@ -34,6 +34,7 @@
 // 去重：_id / doubanId / 标准化标题+年份（书用作者），见 dedupeKeys。
 // 搜索加入的书若在豆瓣读书 TOP250 里，沿用其 _id（= 豆瓣 subject id）与 source=douban。
 const cloud = require('wx-server-sdk');
+const unifiedMarks = require('./unifiedMarks');
 const axios = require('axios');
 const {
     DOULIST_MAX_SCAN,
@@ -677,9 +678,19 @@ const actions = {
         const openid = event.openid && event.openid === callerOpenid ? callerOpenid : '';
         const items = doc.items || [];
         const itemIds = items.map(i => String(i._id));
-        const marks = openid && itemIds.length
-            ? await readMarksFor(isBook ? 'BookMarks' : 'Marks', isBook ? 'bookId' : 'movieId', openid, itemIds)
-            : [];
+        let marks = [];
+        if (openid && itemIds.length) {
+            if (!isBook && await unifiedMarks.isUnifiedEnabledFor(db, openid)) {
+                const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
+                if (userDoc.migrated) {
+                    marks = unifiedMarks.synthesizeMarksForMovies(userDoc.marks, items, userDoc.legacy);
+                } else {
+                    marks = await readMarksFor('Marks', 'movieId', openid, itemIds);
+                }
+            } else {
+                marks = await readMarksFor(isBook ? 'BookMarks' : 'Marks', isBook ? 'bookId' : 'movieId', openid, itemIds);
+            }
+        }
         const listVersion = `${doc._id}:${doc.rev || 0}`;
         const movies = event.marksOnly ? [] : items.map((it, i) => ({ ...it, rank: i + 1 }));
         return {

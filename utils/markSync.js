@@ -38,7 +38,7 @@ function invalidateMarksCache() {
   } catch (e) { /* ignore */ }
 }
 
-function sync(movieId, status) {
+function sync(movieId, status, doubanId) {
   invalidateMarksCache()
   if (!movieId) return
   if (!wx.cloud) return
@@ -54,7 +54,7 @@ function sync(movieId, status) {
   try {
     wx.cloud.callFunction({
       name: 'syncMarkAcrossThemes',
-      data: { movieId: movieId, status: status || '' },
+      data: { movieId: movieId, status: status || '', doubanId: doubanId || '' },
       fail: function (err) {
         // 云函数没部署、网络不通等等：静默。用户本次标记不受影响。
         console.warn('[markSync] 跨榜单同步失败（不影响本次标记）:', (err && err.errMsg) || err)
@@ -70,12 +70,12 @@ function sync(movieId, status) {
  * 成功 resolve；失败 reject，页面照旧回滚并提示重试。
  * self 必须是 true：没部署新版云函数时它不写当前这一条，这里按失败处理，不能再谎报成功。
  */
-function save(movieId, status) {
+function save(movieId, status, doubanId) {
   invalidateMarksCache()
   _recent[movieId + '|' + (status || '')] = Date.now()   // 页面随后的 sync 不用再打一次
   return wx.cloud.callFunction({
     name: 'syncMarkAcrossThemes',
-    data: { movieId: movieId, status: status || '' },
+    data: { movieId: movieId, status: status || '', doubanId: doubanId || '' },
   }).then(function (res) {
     var r = (res && res.result) || {}
     if (!r.success || r.self !== true) throw new Error(r.error || '标记保存失败')

@@ -111,7 +111,7 @@ for (const kind of ['Marks','BookMarks']) test(`${kind} batch reports real succe
   const query = { where(){return this;}, field(){return this;}, limit(){return this;},
     get: async()=>({data:[]}), add:async({data})=> { if ((data.movieId || data.bookId) === 'failed') throw new Error('failed'); return {_id:'saved'}; } };
   const db={command:{in:v=>v,or:v=>v,eq:v=>v,exists:v=>v},collection:name=>name === 'movie_alias' ? {...query,get:async()=>({data:[{siblings:['synced-copy']}]})} : query};
-  const context={exports:{},console:{error(){},warn(){}},require:()=>({init(){},database:()=>db})};
+  const context={exports:{},console:{error(){},warn(){}},require:p=>p === './unifiedMarks' ? require('../cloudfunctions/batchUpdateMarks/unifiedMarks') : ({init(){},database:()=>db})};
   vm.runInNewContext(fs.readFileSync(`cloudfunctions/batchUpdate${kind}/index.js`,'utf8'),context);
   const result=await context.exports.main({openid:'alice',movieIds:['first','failed'],bookIds:['first','failed'],status:kind === 'Marks' ? 'watched' : 'read'});
   assert.equal(result.success,false); assert.deepEqual(Array.from(result.succeededIds),['first']);

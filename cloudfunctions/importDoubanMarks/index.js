@@ -22,6 +22,7 @@
 // openid 一律从 wxContext 取。
 
 const cloud = require('wx-server-sdk');
+const unifiedMarks = require('./unifiedMarks');
 const https = require('https');
 const { parseUid, doubanTimeToIso, cnDate, planPage, planUndo } = require('./logic');
 const { createAnnualReview } = require('./annualReview');
@@ -255,17 +256,34 @@ async function page(event, openid) {
 
     const doubanIds = r.entries.map(e => e.doubanId);
     const facts = doubanIds.length ? await loadFacts(doubanIds) : {};
-    const movieIds = [];
-    Object.keys(facts).forEach(k => (facts[k].movieIds || []).forEach(id => movieIds.push(id)));
-    const existing = movieIds.length ? await loadExisting(openid, movieIds) : {};
-    const plan = planPage(r.entries, facts, existing, job._id);
+    const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
+    let plan = { films: { matched: 0, added: 0, upgraded: 0, skipped: 0, unmatched: 0 }, adds: [], upgrades: [] };
+    let writtenCount = 0;
+    let failed = 0;
 
-    const tasks = plan.adds.map(row => () => db.collection('Marks').add({ data: Object.assign({ openid }, row) })
-        .then(() => 1).catch(err => { console.error('新增失败', row.movieId, err && err.errMsg); return 0; }))
-        .concat(plan.upgrades.map(u => () => db.collection('Marks').doc(u._id).update({ data: u.data })
-            .then(() => 1).catch(err => { console.error('升级失败', u.movieId, err && err.errMsg); return 0; })));
-    const w = await runInBatches(tasks, startedAt);
-    const failed = tasks.length - w.ok;
+    if (unifiedEnabled) {
+        const mappedEntries = r.entries.map(e => ({
+            doubanId: e.doubanId,
+            status: STATUS_MAP[status] || 'watched',
+            markedAt: e.markedAt,
+        }));
+        const uRes = await unifiedMarks.importDoubanEntriesToUnified(db, _, openid, mappedEntries, job._id);
+        writtenCount = uRes.added + uRes.upgraded;
+        plan.films = { matched: mappedEntries.length, added: uRes.added, upgraded: uRes.upgraded, skipped: uRes.skipped, unmatched: 0 };
+    } else {
+        const movieIds = [];
+        Object.keys(facts).forEach(k => (facts[k].movieIds || []).forEach(id => movieIds.push(id)));
+        const existing = movieIds.length ? await loadExisting(openid, movieIds) : {};
+        plan = planPage(r.entries, facts, existing, job._id);
+
+        const tasks = plan.adds.map(row => () => db.collection('Marks').add({ data: Object.assign({ openid }, row) })
+            .then(() => 1).catch(err => { console.error('新增失败', row.movieId, err && err.errMsg); return 0; }))
+            .concat(plan.upgrades.map(u => () => db.collection('Marks').doc(u._id).update({ data: u.data })
+                .then(() => 1).catch(err => { console.error('升级失败', u.movieId, err && err.errMsg); return 0; })));
+        const w = await runInBatches(tasks, startedAt);
+        writtenCount = w.ok;
+        failed = tasks.length - w.ok;
+    }
 
     // 这一页没写完就不推进游标：前端重试同一页，已写的会因「已有标记」被跳过，不会重复
     const pageDone = failed === 0;
@@ -276,7 +294,7 @@ async function page(event, openid) {
         const inc = {};
         inc['counters.read'] = _.inc(r.entries.length);
         Object.keys(plan.films).forEach(k => { inc['counters.' + k] = _.inc(plan.films[k]); });
-        inc['counters.rows'] = _.inc(w.ok);
+        inc['counters.rows'] = _.inc(writtenCount);
         inc['cursors.' + status] = nextStart == null ? -1 : nextStart;   // -1 = 这个状态读完了
         inc.updatedAt = new Date();
         await db.collection(JOBS).doc(job._id).update({ data: inc });
@@ -285,7 +303,7 @@ async function page(event, openid) {
         success: pageDone, code: pageDone ? '' : 'PARTIAL', error: pageDone ? '' : '有部分标记没写成功，正在重试',
         status, start: startAt, total: r.total, read: r.entries.length,
         nextStart: pageDone ? nextStart : startAt,
-        films: plan.films, rows: w.ok, ms: Date.now() - startedAt
+        films: plan.films, rows: writtenCount, ms: Date.now() - startedAt
     };
 }
 
@@ -302,6 +320,11 @@ async function undo(event, openid) {
     const startedAt = Date.now();
     const job = await ownedJob(event.importId, openid);
     if (!job) return { success: false, code: 'NO_JOB', error: '找不到这次导入' };
+    if (await unifiedMarks.isUnifiedEnabledFor(db, openid)) {
+        const uRes = await unifiedMarks.undoDoubanImportInUnified(db, _, openid, job._id);
+        await db.collection(JOBS).doc(job._id).update({ data: { status: 'undone', undoneAt: new Date(), updatedAt: new Date() } });
+        return { success: true, removed: uRes.removed, restored: uRes.restored, kept: uRes.kept, remaining: false };
+    }
     const res = await db.collection('Marks').where({ openid, importId: job._id }).limit(200).get();
     const docs = res.data || [];
     const plan = planUndo(docs);

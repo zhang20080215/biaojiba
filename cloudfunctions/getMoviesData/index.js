@@ -1,13 +1,15 @@
 // cloudfunctions/getMoviesData/index.js
-// 鑱氬悎浜戝嚱鏁帮細涓€娆℃€у姞杞界數褰卞垪琛?+ 鐢ㄦ埛鏍囪锛屽噺灏戝鎴风 API 璋冪敤娆℃暟
+// 聚合云函数：一次性加载电影/图书列表 + 用户标记，减少客户端 API 调用次数。
+// 电影类主题统一读 user_movie_marks（1 人 1 文档，按 doubanId 自动跨榜同步，首次访问懒迁移）；
+// 图书类主题（douban_books / weread_books）继续走 BookMarks。
 
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const db = cloud.database();
+const unifiedMarks = require('./unifiedMarks');
 const MAX_LIMIT = 100;
 
-// 各主题在 metaInfo 集合中的版本号文档 ID（前端缓存协调用）
 const THEME_VERSION_DOC = {
     douban: 'top250_douban_version'
 };
@@ -21,11 +23,8 @@ async function readListVersion(theme) {
     } catch (e) {
         return null;
     }
-} // 浜戝嚱鏁扮鍗曟鏈€澶氳 1000锛?00 鏉′竴鎵硅冻澶熷揩
+}
 
-/**
- * 鍒嗘壒璇诲彇闆嗗悎鏁版嵁锛堜簯鍑芥暟绔棤 20 鏉￠檺鍒讹紝浣嗗缓璁壒閲忓埌 100 浠ュ唴锛?
- */
 async function readAll(collectionName, query) {
     const countRes = await query.count();
     const total = countRes.total;
@@ -42,18 +41,103 @@ async function readAll(collectionName, query) {
     return data;
 }
 
-exports.main = async (event, context) => {
-    const { theme, openid, marksOnly } = event;
-    // theme: 'douban' | 'imdb'
-    // marksOnly: 鍙繑鍥炴爣璁帮紝璺宠繃鐢靛奖鍒楄〃鏌ヨ锛堢紦瀛樺懡涓悗鐨勮交閲忓埛鏂帮級
+function resolveCollectionConfig(theme, _) {
+    let collectionName = 'movies';
+    let orderByField = 'rank';
+    let orderDirection = 'asc';
+    let whereCondition = {};
 
-    // 按 theme 选择标记集合：douban_books / weread_books 走 BookMarks（用 source 字段区分），其它走 Marks
+    if (theme === 'imdb') {
+        collectionName = 'imdb_movies';
+    } else if (theme === 'oscar') {
+        collectionName = 'oscar_movies';
+        orderDirection = 'desc';
+    } else if (theme === 'oscarAnime') {
+        collectionName = 'oscar_anime_movies';
+        orderDirection = 'desc';
+    } else if (theme === 'boxoffice') {
+        collectionName = 'boxoffice_movies';
+    } else if (theme === 'chinese') {
+        collectionName = 'chinese_movies';
+    } else if (theme === 'annual') {
+        collectionName = 'annual_movies';
+        orderByField = 'updateTime';
+        orderDirection = 'desc';
+    } else if (theme === 'chinese_awards') {
+        collectionName = 'chinese_award_movies';
+        orderByField = 'awardYear';
+        orderDirection = 'desc';
+    } else if (theme === 'douban_books') {
+        collectionName = 'douban_books';
+    } else if (theme === 'weread_books') {
+        collectionName = 'weread_books';
+    }
+
+    const topListCollections = new Set(['movies', 'imdb_movies', 'boxoffice_movies', 'chinese_movies', 'douban_books', 'weread_books']);
+    if (topListCollections.has(collectionName)) {
+        whereCondition = { isTop250: _.neq(false) };
+    }
+    return { collectionName, orderByField, orderDirection, whereCondition };
+}
+
+async function readCollectionIdDoubanPairs(collectionName, whereCondition) {
+    const out = [];
+    const _ = db.command;
+    let after = '';
+    while (true) {
+        const cond = after
+            ? (Object.keys(whereCondition).length ? _.and([whereCondition, { _id: _.gt(after) }]) : { _id: _.gt(after) })
+            : whereCondition;
+        const res = await db.collection(collectionName)
+            .where(cond)
+            .orderBy('_id', 'asc')
+            .field({ _id: true, doubanId: true })
+            .limit(1000)
+            .get();
+        const rows = (res && res.data) || [];
+        out.push(...rows);
+        if (rows.length < 1000) break;
+        after = rows[rows.length - 1]._id;
+    }
+    return out;
+}
+
+async function loadUnifiedMovieMarks(openid, moviesForSynthesis, supportsUnifiedMarks, collectionName, whereCondition) {
+    if (!openid) return [];
+    const enabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
+    if (!enabled) return readAll('Marks', db.collection('Marks').where({ openid }));
+    const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
+    if (userDoc.migrated) {
+        if (supportsUnifiedMarks && !moviesForSynthesis) {
+            return unifiedMarks.toFlatMarks(userDoc.marks, userDoc.legacy);
+        }
+        const targetMovies = moviesForSynthesis || await readCollectionIdDoubanPairs(collectionName, whereCondition);
+        return unifiedMarks.synthesizeMarksForMovies(userDoc.marks, targetMovies, userDoc.legacy);
+    }
+
+    const [legacyMarks, idMap] = await Promise.all([
+        readAll('Marks', db.collection('Marks').where({ openid })),
+        unifiedMarks.getMovieIdToDoubanIdMap(db),
+    ]);
+    const { marksMap, legacyMap, unmatchedLegacyMarks } = unifiedMarks.mergeLegacyMarksIntoUnified(legacyMarks, idMap, userDoc.marks, userDoc.legacy);
+    try {
+        await unifiedMarks.completeUserMigration(db, openid, marksMap, legacyMap);
+    } catch (err) {
+        console.warn('[getMoviesData] 懒迁移写入 user_movie_marks 失败（不影响本次读取）:', (err && err.message) || err);
+    }
+    if (supportsUnifiedMarks && !moviesForSynthesis) {
+        return unifiedMarks.toFlatMarks(marksMap, legacyMap).concat(unmatchedLegacyMarks);
+    }
+    const targetMovies = moviesForSynthesis || await readCollectionIdDoubanPairs(collectionName, whereCondition);
+    return unifiedMarks.synthesizeMarksForMovies(marksMap, targetMovies, legacyMap).concat(unmatchedLegacyMarks);
+}
+
+exports.main = async (event, context) => {
+    const { theme, openid, marksOnly, supportsUnifiedMarks } = event || {};
+
     const isBookTheme = theme === 'douban_books' || theme === 'weread_books';
     const marksCollectionName = isBookTheme ? 'BookMarks' : 'Marks';
 
-    // 图书主题需按 source 过滤标记：
-    //   weread → 仅 source='weread' 的记录
-    //   douban → source='douban' 或无 source 字段（老记录兼容）
     const _ = db.command;
     const buildMarksWhere = (baseWhere) => {
         if (theme === 'weread_books') {
@@ -65,66 +149,36 @@ exports.main = async (event, context) => {
         return baseWhere;
     };
 
+    const { collectionName, orderByField, orderDirection, whereCondition } = resolveCollectionConfig(theme, _);
+
     try {
         if (marksOnly) {
             const [marks, listVersion] = await Promise.all([
-                openid
-                    ? readAll(marksCollectionName, db.collection(marksCollectionName).where(buildMarksWhere({ openid })))
-                    : Promise.resolve([]),
+                !openid
+                    ? Promise.resolve([])
+                    : isBookTheme
+                        ? readAll(marksCollectionName, db.collection(marksCollectionName).where(buildMarksWhere({ openid })))
+                        : loadUnifiedMovieMarks(openid, null, !!supportsUnifiedMarks, collectionName, whereCondition),
                 readListVersion(theme)
             ]);
             return { success: true, movies: [], marks, listVersion };
         }
 
-        let collectionName = 'movies';
-        let orderByField = 'rank';
-        let orderDirection = 'asc';
-        let whereCondition = {};
-
-        if (theme === 'imdb') {
-            collectionName = 'imdb_movies';
-        } else if (theme === 'oscar') {
-            collectionName = 'oscar_movies';
-            orderDirection = 'desc'; // 濂ユ柉鍗＄敱鏈€鏂板線鏃ф帓搴忥紝姣斿 96灞? 95灞?..
-        } else if (theme === 'oscarAnime') {
-            collectionName = 'oscar_anime_movies';
-            orderDirection = 'desc'; // 最佳动画长篇同样由最新一届往旧排序
-        } else if (theme === 'boxoffice') {
-            collectionName = 'boxoffice_movies';
-        } else if (theme === 'chinese') {
-            collectionName = 'chinese_movies';
-        } else if (theme === 'annual') {
-            collectionName = 'annual_movies';
-            orderByField = 'updateTime';
-            orderDirection = 'desc';
-        } else if (theme === 'chinese_awards') {
-            collectionName = 'chinese_award_movies';
-            orderByField = 'awardYear';
-            orderDirection = 'desc';
-        } else if (theme === 'douban_books') {
-            collectionName = 'douban_books';
-        } else if (theme === 'weread_books') {
-            collectionName = 'weread_books';
-        }
-
-        const topListCollections = new Set(['movies', 'imdb_movies', 'boxoffice_movies', 'chinese_movies', 'douban_books', 'weread_books']);
-        if (topListCollections.has(collectionName)) {
-            whereCondition = { isTop250: _.neq(false) };
-        }
-
-        // 骞跺彂鏌ヨ锛氱數褰卞垪琛?+ 鐢ㄦ埛鏍囪锛堝鏋滄湁 openid锛?
         const moviesQuery = db
             .collection(collectionName)
             .where(whereCondition)
             .orderBy(orderByField, orderDirection);
 
-        const [moviesRaw, marks, listVersion] = await Promise.all([
+        const [moviesRaw, listVersion] = await Promise.all([
             readAll(collectionName, moviesQuery),
-            openid
-                ? readAll(marksCollectionName, db.collection(marksCollectionName).where(buildMarksWhere({ openid })))
-                : Promise.resolve([]),
             readListVersion(theme)
         ]);
+
+        const marks = !openid
+            ? []
+            : isBookTheme
+                ? await readAll(marksCollectionName, db.collection(marksCollectionName).where(buildMarksWhere({ openid })))
+                : await loadUnifiedMovieMarks(openid, moviesRaw, !!supportsUnifiedMarks, collectionName, whereCondition);
 
         let movies = moviesRaw;
         if (theme === 'annual') {
@@ -161,8 +215,7 @@ exports.main = async (event, context) => {
 
         return { success: true, movies, marks, listVersion };
     } catch (err) {
-        console.error('getMoviesData 澶辫触:', err);
+        console.error('getMoviesData 失败:', err);
         return { success: false, error: err.message, movies: [], marks: [] };
     }
 };
-
