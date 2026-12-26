@@ -141,8 +141,10 @@ test('发版前未硬编码注册，且支持通过 theme_registry 免发版动�
   // 3. 种子数据完整性校验
   const movies = require('./douban-annual-seed/doubanAnnualMovies.json');
   const books = require('./douban-annual-seed/doubanAnnualBooks.json');
-  assert.ok(movies.length >= 230, '电影种子应含 12 年历年高分片');
-  assert.equal(books.length, 120, '书籍种子应含 12 年 × 10 本 = 120 本');
+  assert.ok(movies.length >= 800, '电影种子应含 12 年完整分榜（含冷门佳片/类型榜）');
+  assert.ok(books.length >= 1200, '书籍种子应含 12 年完整分榜（含文学/社科/推理等）');
+  assert.ok(movies.some(m => /冷门佳片/.test(m.edition)), '电影种子应包含冷门佳片');
+  assert.ok(books.some(b => /中国文学/.test(b.edition)), '书籍种子应包含中国文学等细分榜');
   assert.ok(movies.every((m, i) => m.rank === i + 1 && m.doubanId && m.edition));
   assert.ok(books.every((b, i) => b.rank === i + 1 && b.doubanId && b.edition));
 });

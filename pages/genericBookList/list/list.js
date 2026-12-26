@@ -72,6 +72,7 @@ Page({
         categoryTabs: [],
         activeCategory: '',
         listScrollTop: 0,
+        yearPageLimit: 60,
         isBatchEditing: false,
         selectedBookIds: [],
         loading: false,
@@ -417,9 +418,8 @@ Page({
                 markStatusMap, markDateMap, markRecordIdMap, readIds, wishIds,
                 readCount: stats.read, wishCount: stats.wish,
                 unreadCount: stats.unread, allCount: allBooks.length,
-                hasYearRail, categoryTabs, yearTabs,
+                hasYearRail, categoryTabs, yearTabs, yearPageLimit: 60,
                 ...this.buildReadProgress(stats.read, allBooks.length),
-                allBooks, books: allBooks
             }, () => {
                 this.updateFilteredBooks();
                 wx.hideNavigationBarLoading();
@@ -467,7 +467,7 @@ Page({
     },
 
     updateFilteredBooks() {
-        const { allBooks, markStatusMap, activeTab, hasYearRail, activeCategory, activeYear } = this.data;
+        const { allBooks, markStatusMap, activeTab, hasYearRail, activeCategory, activeYear, yearPageLimit } = this.data;
         let books = [];
         if (activeTab === 0) books = allBooks;
         else if (activeTab === 1) books = allBooks.filter(b => markStatusMap[b._id] === 'read');
@@ -476,6 +476,9 @@ Page({
         if (hasYearRail) {
             if (activeCategory) books = books.filter(b => b._annualCategory === activeCategory);
             if (activeYear) books = books.filter(b => b._annualYear === activeYear);
+            this._yearFilteredTotal = books.length;
+            const limit = yearPageLimit || 60;
+            if (books.length > limit) books = books.slice(0, limit);
         }
         books = books.map(book => {
             let metaParts = book.metaParts;
@@ -489,16 +492,27 @@ Page({
         this.setData({ books });
     },
 
+    onLoadMoreYearList() {
+        if (!this.data.hasYearRail) return;
+        const cur = this.data.yearPageLimit || 60;
+        if (this._yearFilteredTotal && cur >= this._yearFilteredTotal) return;
+        this.data.yearPageLimit = cur + 60;
+        this.setData({ yearPageLimit: this.data.yearPageLimit }, this.updateFilteredBooks);
+    },
+
     onTabChange(e) {
         const idx = Number(e.currentTarget.dataset.idx);
-        this.setData({ activeTab: idx, isBatchEditing: false, selectedBookIds: [] }, this.updateFilteredBooks);
+        this.data.yearPageLimit = 60;
+        this.setData({ activeTab: idx, yearPageLimit: 60, isBatchEditing: false, selectedBookIds: [] }, this.updateFilteredBooks);
     },
 
     onYearTap(e) {
         const year = String(e.currentTarget.dataset.year || '');
         if (year === this.data.activeYear) return;
+        this.data.yearPageLimit = 60;
         this.setData({
             activeYear: year,
+            yearPageLimit: 60,
             isBatchEditing: false,
             selectedBookIds: [],
             listScrollTop: 0,
@@ -510,10 +524,12 @@ Page({
         if (category === this.data.activeCategory) return;
         const { yearTabs } = buildYearRailFacets(this.data.allBooks || [], category);
         const keepYear = !this.data.activeYear || yearTabs.some(t => t.value === this.data.activeYear);
+        this.data.yearPageLimit = 60;
         this.setData({
             activeCategory: category,
             activeYear: keepYear ? this.data.activeYear : '',
             yearTabs,
+            yearPageLimit: 60,
             isBatchEditing: false,
             selectedBookIds: [],
             listScrollTop: 0,

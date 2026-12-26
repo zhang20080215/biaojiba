@@ -77,6 +77,7 @@ module.exports = (immersive = false) => ({
         categoryTabs: [],
         activeCategory: '',
         listScrollTop: 0,
+        yearPageLimit: 60,
         isBatchEditing: false,
         selectedMovieIds: [],
         loading: false,
@@ -527,10 +528,10 @@ module.exports = (immersive = false) => ({
                 markStatusMap, markDateMap, markRecordIdMap, watchedIds, wishIds,
                 watchedCount: stats.watched, wishCount: stats.wish,
                 unwatchedCount: stats.unwatched, allCount: allMovies.length,
-                hasYearRail, categoryTabs, yearTabs,
+                hasYearRail, categoryTabs, yearTabs, yearPageLimit: 60,
                 ...this.buildWatchedProgress(stats.watched, allMovies.length),
                 awardCount: this.data.localList ? allMovies.reduce((n, movie) => n + (movie.awardNames || []).length, 0) : 0,
-                allMovies, movies: this.filteredMovies(allMovies, markStatusMap)
+                movies: this.filteredMovies(allMovies, markStatusMap)
             }, () => wx.hideNavigationBarLoading());
         } catch (err) {
             console.error('加载电影/标记数据失败:', err);
@@ -575,7 +576,7 @@ module.exports = (immersive = false) => ({
     },
 
     filteredMovies(allMovies, markStatusMap) {
-        const { activeTab, hasYearRail, activeCategory, activeYear } = this.data;
+        const { activeTab, hasYearRail, activeCategory, activeYear, yearPageLimit } = this.data;
         let movies = [];
         if (activeTab === 0) movies = allMovies;
         else if (activeTab === 1) movies = allMovies.filter(m => markStatusMap[m._id] === 'watched');
@@ -584,6 +585,9 @@ module.exports = (immersive = false) => ({
         if (hasYearRail) {
             if (activeCategory) movies = movies.filter(m => m._annualCategory === activeCategory);
             if (activeYear) movies = movies.filter(m => m._annualYear === activeYear);
+            this._yearFilteredTotal = movies.length;
+            const limit = yearPageLimit || 60;
+            if (movies.length > limit) movies = movies.slice(0, limit);
         }
         if (this.data.annualList) movies = annualEntries(movies);
         return movies.map(movie => {
@@ -601,16 +605,27 @@ module.exports = (immersive = false) => ({
         this.setData({ movies: this.filteredMovies(this.data.allMovies, this.data.markStatusMap) });
     },
 
+    onLoadMoreYearList() {
+        if (!this.data.hasYearRail) return;
+        const cur = this.data.yearPageLimit || 60;
+        if (this._yearFilteredTotal && cur >= this._yearFilteredTotal) return;
+        this.data.yearPageLimit = cur + 60;
+        this.setData({ yearPageLimit: this.data.yearPageLimit, movies: this.filteredMovies(this.data.allMovies, this.data.markStatusMap) });
+    },
+
     onTabChange(e) {
         const idx = Number(e.currentTarget.dataset.idx);
-        this.setData({ activeTab: idx, isBatchEditing: false, selectedMovieIds: [] }, this.updateFilteredMovies);
+        this.data.yearPageLimit = 60;
+        this.setData({ activeTab: idx, yearPageLimit: 60, isBatchEditing: false, selectedMovieIds: [] }, this.updateFilteredMovies);
     },
 
     onYearTap(e) {
         const year = String(e.currentTarget.dataset.year || '');
         if (year === this.data.activeYear) return;
+        this.data.yearPageLimit = 60;
         this.setData({
             activeYear: year,
+            yearPageLimit: 60,
             isBatchEditing: false,
             selectedMovieIds: [],
             listScrollTop: 0,
@@ -622,10 +637,12 @@ module.exports = (immersive = false) => ({
         if (category === this.data.activeCategory) return;
         const { yearTabs } = buildYearRailFacets(this.data.allMovies || [], category);
         const keepYear = !this.data.activeYear || yearTabs.some(t => t.value === this.data.activeYear);
+        this.data.yearPageLimit = 60;
         this.setData({
             activeCategory: category,
             activeYear: keepYear ? this.data.activeYear : '',
             yearTabs,
+            yearPageLimit: 60,
             isBatchEditing: false,
             selectedMovieIds: [],
             listScrollTop: 0,
