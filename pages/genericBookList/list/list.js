@@ -14,6 +14,37 @@ var vipEntryGate = require('../../../utils/vipEntryGate.js');
 // 部分镜像 pages/doubanBooks/list/list.js —— 'read'/'wish'/'unread'，取消标记要删记录）。
 // 自建书单（theme=customBook）另带 listId，见 pages/customList；查询参数统一由 DataLoader.queryOptions 生成。
 
+function extractAnnualFacets(item, editionField) {
+    const editionStr = item && item[editionField] != null ? String(item[editionField]).trim() : '';
+    const mYear = /^(\d{4})\b/.exec(editionStr);
+    const year = (item && item.annualYear != null && String(item.annualYear).trim())
+        || (mYear ? mYear[1] : '')
+        || (item && item.year != null ? String(item.year).trim() : '');
+    const category = mYear ? editionStr.slice(mYear[0].length).trim() : '';
+    return { year, category, editionStr };
+}
+
+function buildYearRailFacets(items, activeCategory) {
+    const catSeen = [];
+    for (let i = 0; i < items.length; i++) {
+        const cat = items[i]._annualCategory;
+        if (cat && !catSeen.includes(cat)) catSeen.push(cat);
+    }
+    const categoryTabs = catSeen.length >= 2
+        ? [{ value: '', label: '全部' }].concat(catSeen.map(c => ({ value: c, label: c })))
+        : [];
+    const scoped = activeCategory ? items.filter(it => it._annualCategory === activeCategory) : items;
+    const yearCounts = Object.create(null);
+    for (let i = 0; i < scoped.length; i++) {
+        const y = scoped[i]._annualYear;
+        if (y) yearCounts[y] = (yearCounts[y] || 0) + 1;
+    }
+    const years = Object.keys(yearCounts).sort((a, b) => Number(b) - Number(a));
+    const yearTabs = [{ value: '', label: '全部', count: scoped.length }]
+        .concat(years.map(y => ({ value: y, label: y, count: yearCounts[y] })));
+    return { categoryTabs, yearTabs };
+}
+
 Page({
     data: {
         userInfo: null,
@@ -35,6 +66,12 @@ Page({
         readProgressWidth: '0%',
         activeTab: 0,
         currentFilter: 'all',
+        hasYearRail: false,
+        yearTabs: [],
+        activeYear: '',
+        categoryTabs: [],
+        activeCategory: '',
+        listScrollTop: 0,
         isBatchEditing: false,
         selectedBookIds: [],
         loading: false,
@@ -333,13 +370,24 @@ Page({
 
             const cfg = this.data.cfg;
             const editionField = cfg.editionField || 'edition';
+            const hasYearRail = !!(cfg.yearRail || this.data.theme === 'doubanAnnualBooks');
             const allBooks = rawBooks.map(b => {
                 const metaParts = [];
+                const facets = extractAnnualFacets(b, editionField);
                 const editionValue = b[editionField];
-                if (cfg.showEdition && editionValue != null && String(editionValue).trim() !== '') {
+                if (hasYearRail) {
+                    const isGenericBookCat = !facets.category || facets.category === '年度图书';
+                    const fullLabel = isGenericBookCat
+                        ? (facets.year ? `${facets.year}年` : facets.editionStr)
+                        : (facets.year ? `${facets.year} ${facets.category}` : facets.category);
+                    if (fullLabel) {
+                        metaParts.push({ type: 'edition', text: fullLabel, shortText: isGenericBookCat ? '' : facets.category });
+                    }
+                } else if (cfg.showEdition && editionValue != null && String(editionValue).trim() !== '') {
                     const editionStr = String(editionValue).trim();
                     const editionLabel = /^\d+$/.test(editionStr) ? `第${editionStr}届` : editionStr;
-                    metaParts.push({ type: 'edition', text: b.year ? `${editionLabel} · ${b.year}年` : editionLabel });
+                    const hasYearAlready = b.year && editionLabel.includes(String(b.year));
+                    metaParts.push({ type: 'edition', text: (b.year && !hasYearAlready) ? `${editionLabel} · ${b.year}年` : editionLabel });
                 } else if (cfg.showYear && b.year != null && b.year !== '') {
                     // 按年份评选、无“届”概念的奖项（如纽伯瑞金奖）：只显示年份
                     metaParts.push({ type: 'edition', text: `${b.year}年` });
@@ -350,12 +398,18 @@ Page({
                 return {
                     ...b,
                     _id: String(b._id),
+                    _annualYear: facets.year,
+                    _annualCategory: facets.category,
                     metaParts,
                     thumbCover: imageCacheManager.getThumbnailUrl(b.cover || b.coverUrl || b.originalCover, 'list')
                 };
             });
             this.data.allBooks = allBooks;
             this.data.allCount = allBooks.length;
+            const { categoryTabs, yearTabs } = hasYearRail
+                ? buildYearRailFacets(allBooks, this.data.activeCategory)
+                : { categoryTabs: [], yearTabs: [] };
+            this.data.hasYearRail = hasYearRail;
 
             const { markStatusMap, markDateMap, markRecordIdMap, readIds, wishIds, stats } = DataLoader.processBookMarks(marks, allBooks);
 
@@ -363,6 +417,7 @@ Page({
                 markStatusMap, markDateMap, markRecordIdMap, readIds, wishIds,
                 readCount: stats.read, wishCount: stats.wish,
                 unreadCount: stats.unread, allCount: allBooks.length,
+                hasYearRail, categoryTabs, yearTabs,
                 ...this.buildReadProgress(stats.read, allBooks.length),
                 allBooks, books: allBooks
             }, () => {
@@ -412,19 +467,57 @@ Page({
     },
 
     updateFilteredBooks() {
-        const { allBooks, markStatusMap, activeTab } = this.data;
+        const { allBooks, markStatusMap, activeTab, hasYearRail, activeCategory, activeYear } = this.data;
         let books = [];
         if (activeTab === 0) books = allBooks;
         else if (activeTab === 1) books = allBooks.filter(b => markStatusMap[b._id] === 'read');
         else if (activeTab === 2) books = allBooks.filter(b => markStatusMap[b._id] === 'wish');
         else if (activeTab === 3) books = allBooks.filter(b => !markStatusMap[b._id]);
-        books = books.map(book => ({ ...book, checked: this.data.selectedBookIds.includes(String(book._id)) }));
+        if (hasYearRail) {
+            if (activeCategory) books = books.filter(b => b._annualCategory === activeCategory);
+            if (activeYear) books = books.filter(b => b._annualYear === activeYear);
+        }
+        books = books.map(book => {
+            let metaParts = book.metaParts;
+            if (hasYearRail && activeYear && Array.isArray(metaParts)) {
+                metaParts = metaParts
+                    .map(p => (p.type === 'edition' ? (p.shortText ? { ...p, text: p.shortText } : null) : p))
+                    .filter(Boolean);
+            }
+            return { ...book, metaParts, checked: this.data.selectedBookIds.includes(String(book._id)) };
+        });
         this.setData({ books });
     },
 
     onTabChange(e) {
         const idx = Number(e.currentTarget.dataset.idx);
         this.setData({ activeTab: idx, isBatchEditing: false, selectedBookIds: [] }, this.updateFilteredBooks);
+    },
+
+    onYearTap(e) {
+        const year = String(e.currentTarget.dataset.year || '');
+        if (year === this.data.activeYear) return;
+        this.setData({
+            activeYear: year,
+            isBatchEditing: false,
+            selectedBookIds: [],
+            listScrollTop: 0,
+        }, this.updateFilteredBooks);
+    },
+
+    onCategoryTap(e) {
+        const category = String(e.currentTarget.dataset.category || '');
+        if (category === this.data.activeCategory) return;
+        const { yearTabs } = buildYearRailFacets(this.data.allBooks || [], category);
+        const keepYear = !this.data.activeYear || yearTabs.some(t => t.value === this.data.activeYear);
+        this.setData({
+            activeCategory: category,
+            activeYear: keepYear ? this.data.activeYear : '',
+            yearTabs,
+            isBatchEditing: false,
+            selectedBookIds: [],
+            listScrollTop: 0,
+        }, this.updateFilteredBooks);
     },
 
     recalculateMarkStats(markStatusMap) {

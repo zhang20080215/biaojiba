@@ -21,8 +21,8 @@
     "shadowRgb": "46, 107, 71",
     "showEdition": true,
     "editionField": "edition",
-    "orderDirection": "asc",
-    "extraChips": ["year"]
+    "yearRail": true,
+    "orderDirection": "asc"
   },
   {
     "theme": "doubanAnnualBooks",
@@ -46,6 +46,7 @@
     "shadowRgb": "107, 78, 46",
     "showEdition": true,
     "editionField": "edition",
+    "yearRail": true,
     "orderDirection": "asc",
     "source": "doubanAnnualBooks",
     "simplifyTitle": true

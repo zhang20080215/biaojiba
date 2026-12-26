@@ -877,3 +877,101 @@ page {
 .custom-empty-btn:active {
   transform: scale(0.97);
 }
+
+/* ========== 年度榜两栏布局（左年份 Tab + 顶部类型标签 + 右列表） ========== */
+.page-root.year-rail-page {
+  height: 100vh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.year-rail-page .hero-section {
+  flex: 0 0 auto;
+  padding-bottom: var(--space-3);
+}
+.year-rail-page .header {
+  padding: var(--space-3) var(--space-4) 0;
+}
+.year-rail-page .app-name {
+  font-size: 44rpx;
+}
+.year-rail-page .app-slogan {
+  font-size: var(--font-caption);
+  margin-top: 6rpx;
+  margin-bottom: 0;
+}
+.year-rail-page .hero-progress {
+  margin-top: var(--space-2);
+}
+.year-rail-page .sticky-top-group {
+  flex: 0 0 auto;
+  position: relative;
+}
+.category-bar {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 12rpx var(--space-3);
+  background: #FFFFFF;
+  border-bottom: 1rpx solid var(--line-subtle);
+  overflow-x: auto;
+}
+.category-pill {
+  flex: 0 0 auto;
+  padding: 8rpx 26rpx;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-section);
+  line-height: 1.4;
+}
+.category-pill.active {
+  color: #FFFFFF;
+  background: var(--brand-primary);
+}
+.two-col {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.year-rail {
+  flex: 0 0 144rpx;
+  width: 144rpx;
+  height: 100%;
+  background: var(--bg-section);
+  box-sizing: border-box;
+}
+.rail-item {
+  padding: 20rpx 8rpx;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6rpx;
+  font-size: var(--font-caption);
+  color: var(--text-secondary);
+  border-left: 6rpx solid transparent;
+  line-height: 1.25;
+}
+.rail-item.active {
+  color: var(--brand-primary);
+  font-weight: 800;
+  background: #FFFFFF;
+  border-left-color: var(--brand-primary);
+}
+.rail-name { white-space: nowrap; }
+.rail-count {
+  font-size: var(--font-mini);
+  color: var(--text-muted);
+}
+.rail-item.active .rail-count { color: var(--brand-primary); opacity: 0.75; }
+.list-col {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.list-col .movie-list { margin: var(--space-2) var(--space-2) 0; }
+.col-bottom-pad { height: calc(24rpx + env(safe-area-inset-bottom)); }

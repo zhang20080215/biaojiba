@@ -1,63 +1,5 @@
 <!-- 通用读书榜单列表页（?theme=xxx 决定主题），走 enrichThemeBooks/generic_theme_books 流水线的新读书主题共用 -->
-<view class="page-root" style="--brand-primary:{{cfg.brandPrimary}};--brand-soft:{{cfg.brandSoft}};--brand-rgb:{{cfg.shadowRgb}};--shadow-cta: 0 6rpx 14rpx rgba({{cfg.shadowRgb}}, 0.28);">
-
-  <!-- Hero 区（与 category 保持一致） -->
-  <view class="hero-section">
-    <view class="header">
-      <view class="header-left">
-        <text class="app-name">{{cfg.title}}</text>
-        <text class="app-slogan">{{cfg.slogan}}</text>
-        <view class="hero-progress">
-          <view class="hero-progress-head">
-            <text class="hero-progress-label">已读进度</text>
-            <text class="hero-progress-percent">{{readProgressText}}</text>
-          </view>
-          <view class="hero-progress-bar">
-            <view class="hero-progress-fill" style="width: {{readProgressWidth}};"></view>
-          </view>
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <!-- 统计 Tab 栏 -->
-  <view class="sticky-top-group">
-    <view class="tabs-bar">
-      <view class="tab {{activeTab === 0 ? 'active' : ''}}" data-idx="0" bindtap="onTabChange">全部({{allCount}})</view>
-      <view class="tab {{activeTab === 1 ? 'active' : ''}}" data-idx="1" bindtap="onTabChange">已读({{readCount}})</view>
-      <view class="tab {{activeTab === 2 ? 'active' : ''}}" data-idx="2" bindtap="onTabChange">想读({{wishCount}})</view>
-      <view class="tab {{activeTab === 3 ? 'active' : ''}}" data-idx="3" bindtap="onTabChange">未读({{unreadCount}})</view>
-    </view>
-
-    <!-- 操作区域（吸顶） -->
-    <view class="sticky-action-container">
-      <view class="middle-action-section">
-        <view wx:if="{{userInfo}}" class="batch-options">
-          <block wx:if="{{!isBatchEditing}}">
-            <view class="icon-btn batch-icon" bindtap="onStartBatchEdit">批量标记</view>
-          </block>
-          <block wx:elif="{{isBatchEditing}}">
-            <view class="icon-btn action-watched" bindtap="onBatchRead">批量已读</view>
-            <view class="icon-btn action-wish" bindtap="onBatchWish">批量想读</view>
-            <view class="icon-btn action-unwatched" bindtap="onBatchUnread">批量未读</view>
-            <view class="icon-btn action-cancel" bindtap="onCancelBatchEdit">取消</view>
-          </block>
-        </view>
-        <!-- 自建书单：编辑入口 + 空书单不出海报按钮；其它榜单维持原样 -->
-        <view class="action-right" wx:if="{{cfg.custom && !isBatchEditing}}">
-          <view class="icon-btn batch-icon" bindtap="onEditList" wx:if="{{isOwner}}">编辑书单</view>
-          <view class="generate-card-wrapper" bindtap="onShareTap" wx:if="{{allCount > 0}}">
-            <view class="generate-card-btn">生成读书海报</view>
-          </view>
-        </view>
-        <view class="generate-card-wrapper" bindtap="onShareTap" wx:elif="{{!isBatchEditing}}">
-          <view class="generate-card-btn">生成读书海报</view>
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <!-- 图书列表区 -->
+<template name="bookListBody">
   <view class="movie-list">
     <block wx:for="{{books}}" wx:key="_id">
       <view wx:if="{{infeedSlots[index]}}" class="ad-infeed-container">
@@ -104,6 +46,97 @@
       </view>
     </block>
   </view>
+</template>
+
+<view class="page-root {{hasYearRail ? 'year-rail-page' : ''}}" style="--brand-primary:{{cfg.brandPrimary}};--brand-soft:{{cfg.brandSoft}};--brand-rgb:{{cfg.shadowRgb}};--shadow-cta: 0 6rpx 14rpx rgba({{cfg.shadowRgb}}, 0.28);">
+
+  <!-- Hero 区（与 category 保持一致） -->
+  <view class="hero-section">
+    <view class="header">
+      <view class="header-left">
+        <text class="app-name">{{cfg.title}}</text>
+        <text class="app-slogan">{{cfg.slogan}}</text>
+        <view class="hero-progress">
+          <view class="hero-progress-head">
+            <text class="hero-progress-label">已读进度</text>
+            <text class="hero-progress-percent">{{readProgressText}}</text>
+          </view>
+          <view class="hero-progress-bar">
+            <view class="hero-progress-fill" style="width: {{readProgressWidth}};"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 统计 Tab 栏 -->
+  <view class="sticky-top-group">
+    <view class="tabs-bar">
+      <view class="tab {{activeTab === 0 ? 'active' : ''}}" data-idx="0" bindtap="onTabChange">全部({{allCount}})</view>
+      <view class="tab {{activeTab === 1 ? 'active' : ''}}" data-idx="1" bindtap="onTabChange">已读({{readCount}})</view>
+      <view class="tab {{activeTab === 2 ? 'active' : ''}}" data-idx="2" bindtap="onTabChange">想读({{wishCount}})</view>
+      <view class="tab {{activeTab === 3 ? 'active' : ''}}" data-idx="3" bindtap="onTabChange">未读({{unreadCount}})</view>
+    </view>
+
+    <!-- 顶部类型标签切换（多类型年度书单时显示，第一个标签为全部） -->
+    <view class="category-bar" wx:if="{{hasYearRail && categoryTabs.length > 2}}">
+      <view
+        wx:for="{{categoryTabs}}"
+        wx:key="value"
+        class="category-pill {{activeCategory === item.value ? 'active' : ''}}"
+        data-category="{{item.value}}"
+        bindtap="onCategoryTap"
+      >{{item.label}}</view>
+    </view>
+
+    <!-- 操作区域（吸顶） -->
+    <view class="sticky-action-container">
+      <view class="middle-action-section">
+        <view wx:if="{{userInfo}}" class="batch-options">
+          <block wx:if="{{!isBatchEditing}}">
+            <view class="icon-btn batch-icon" bindtap="onStartBatchEdit">批量标记</view>
+          </block>
+          <block wx:elif="{{isBatchEditing}}">
+            <view class="icon-btn action-watched" bindtap="onBatchRead">批量已读</view>
+            <view class="icon-btn action-wish" bindtap="onBatchWish">批量想读</view>
+            <view class="icon-btn action-unwatched" bindtap="onBatchUnread">批量未读</view>
+            <view class="icon-btn action-cancel" bindtap="onCancelBatchEdit">取消</view>
+          </block>
+        </view>
+        <!-- 自建书单：编辑入口 + 空书单不出海报按钮；其它榜单维持原样 -->
+        <view class="action-right" wx:if="{{cfg.custom && !isBatchEditing}}">
+          <view class="icon-btn batch-icon" bindtap="onEditList" wx:if="{{isOwner}}">编辑书单</view>
+          <view class="generate-card-wrapper" bindtap="onShareTap" wx:if="{{allCount > 0}}">
+            <view class="generate-card-btn">生成读书海报</view>
+          </view>
+        </view>
+        <view class="generate-card-wrapper" bindtap="onShareTap" wx:elif="{{!isBatchEditing}}">
+          <view class="generate-card-btn">生成读书海报</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 图书列表区：年度榜走左年份栏 + 右列表两栏；普通榜保持整页滚动 -->
+  <view class="two-col" wx:if="{{hasYearRail}}">
+    <scroll-view scroll-y class="year-rail" enhanced show-scrollbar="{{false}}">
+      <view
+        wx:for="{{yearTabs}}"
+        wx:key="value"
+        class="rail-item {{activeYear === item.value ? 'active' : ''}}"
+        data-year="{{item.value}}"
+        bindtap="onYearTap"
+      >
+        <text class="rail-name">{{item.label}}</text>
+        <text class="rail-count">{{item.count}}</text>
+      </view>
+    </scroll-view>
+    <scroll-view scroll-y class="list-col" scroll-top="{{listScrollTop}}">
+      <template is="bookListBody" data="{{books, infeedSlots, adUnitIds, isBatchEditing, cfg, markStatusMap, markDateMap}}" />
+      <view class="col-bottom-pad"></view>
+    </scroll-view>
+  </view>
+  <template wx:else is="bookListBody" data="{{books, infeedSlots, adUnitIds, isBatchEditing, cfg, markStatusMap, markDateMap}}" />
 
   <!-- 自建书单空态 -->
   <view wx:if="{{cfg.custom && allCount === 0}}" class="custom-empty">

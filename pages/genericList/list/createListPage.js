@@ -19,6 +19,37 @@ var vipEntryGate = require('../../../utils/vipEntryGate.js');
 // 排序方向按主题不同（新到旧连续编号的 asc，rank 本身是历史届数的 desc），见 cfg.orderDirection。
 // 自建影单（theme=customMovie）另带 listId，见 pages/customList；查询参数统一由 DataLoader.queryOptions 生成。
 
+function extractAnnualFacets(item, editionField) {
+    const editionStr = item && item[editionField] != null ? String(item[editionField]).trim() : '';
+    const mYear = /^(\d{4})\b/.exec(editionStr);
+    const year = (item && item.annualYear != null && String(item.annualYear).trim())
+        || (mYear ? mYear[1] : '')
+        || (item && item.year != null ? String(item.year).trim() : '');
+    const category = mYear ? editionStr.slice(mYear[0].length).trim() : '';
+    return { year, category, editionStr };
+}
+
+function buildYearRailFacets(items, activeCategory) {
+    const catSeen = [];
+    for (let i = 0; i < items.length; i++) {
+        const cat = items[i]._annualCategory;
+        if (cat && !catSeen.includes(cat)) catSeen.push(cat);
+    }
+    const categoryTabs = catSeen.length >= 2
+        ? [{ value: '', label: '全部' }].concat(catSeen.map(c => ({ value: c, label: c })))
+        : [];
+    const scoped = activeCategory ? items.filter(it => it._annualCategory === activeCategory) : items;
+    const yearCounts = Object.create(null);
+    for (let i = 0; i < scoped.length; i++) {
+        const y = scoped[i]._annualYear;
+        if (y) yearCounts[y] = (yearCounts[y] || 0) + 1;
+    }
+    const years = Object.keys(yearCounts).sort((a, b) => Number(b) - Number(a));
+    const yearTabs = [{ value: '', label: '全部', count: scoped.length }]
+        .concat(years.map(y => ({ value: y, label: y, count: yearCounts[y] })));
+    return { categoryTabs, yearTabs };
+}
+
 module.exports = (immersive = false) => ({
     data: {
         userInfo: null,
@@ -40,6 +71,12 @@ module.exports = (immersive = false) => ({
         watchedProgressWidth: '0%',
         activeTab: 0,
         currentFilter: 'all',
+        hasYearRail: false,
+        yearTabs: [],
+        activeYear: '',
+        categoryTabs: [],
+        activeCategory: '',
+        listScrollTop: 0,
         isBatchEditing: false,
         selectedMovieIds: [],
         loading: false,
@@ -412,16 +449,26 @@ module.exports = (immersive = false) => ({
 
             const cfg = this.data.cfg;
             const editionField = cfg.editionField || 'edition';
+            const hasYearRail = !!(cfg.yearRail || this.data.theme === 'doubanAnnualMovies');
             const allMovies = movies.map(m => {
                 // 信息行按数据实际有什么就显示什么，不跟 cfg.showEdition 强绑定——
                 // 有些主题设计上不显示"第X届"（如 rank 榜单类），但豆瓣详情可能已经把导演/国家自动补上了，
                 // 这部分数据只要存在就该露出来，不能因为该主题不显示届数就整行隐藏
                 const metaParts = [];
+                const facets = extractAnnualFacets(m, editionField);
                 const editionValue = m[editionField];
-                if (cfg.showEdition && editionValue != null && String(editionValue).trim() !== '') {
+                if (hasYearRail) {
+                    const fullLabel = facets.category
+                        ? (facets.year ? `${facets.year} ${facets.category}` : facets.category)
+                        : (facets.year ? `${facets.year}年` : facets.editionStr);
+                    if (fullLabel) {
+                        metaParts.push({ type: 'edition', text: fullLabel, shortText: facets.category || '' });
+                    }
+                } else if (cfg.showEdition && editionValue != null && String(editionValue).trim() !== '') {
                     const editionStr = String(editionValue).trim();
                     const editionLabel = /^\d+$/.test(editionStr) ? `第${editionStr}届` : editionStr;
-                    metaParts.push({ type: 'edition', text: m.year ? `${editionLabel} · ${m.year}年` : editionLabel });
+                    const hasYearAlready = m.year && editionLabel.includes(String(m.year));
+                    metaParts.push({ type: 'edition', text: (m.year && !hasYearAlready) ? `${editionLabel} · ${m.year}年` : editionLabel });
                 }
                 // 获奖人（表演奖如最佳男/女主角：奖颁给演员本人，名单里带 winner 字段）——
                 // 放在导演之前突出显示；其它主题没有 winner，不渲染
@@ -446,7 +493,7 @@ module.exports = (immersive = false) => ({
                 const votes = formatVotes(m.ratingCount || m.voteCount);
                 // 评分后追加的小胶囊（年份 / 上映日期 / 票房），按 cfg.extraChips 顺序，取不到值的不渲染
                 const chips = (cfg.extraChips || []).map(kind => {
-                    if (kind === 'year') return !this.data.annualList && m.year ? { type: 'year', text: String(m.year) } : null;
+                    if (kind === 'year') return !this.data.annualList && !hasYearRail && m.year ? { type: 'year', text: String(m.year) } : null;
                     if (kind === 'releaseDate') return m.releaseDate ? { type: 'releaseDate', text: String(m.releaseDate) } : null;
                     if (kind === 'boxOffice') {
                         const text = m.boxOfficeText || formatBoxOffice(m.boxOffice);
@@ -458,6 +505,8 @@ module.exports = (immersive = false) => ({
                     ...m,
                     rowKey: String(m._id),
                     _id: String(m._id),
+                    _annualYear: facets.year,
+                    _annualCategory: facets.category,
                     metaParts,
                     chips,
                     ratingVotesText: votes ? `${votes}人评` : '',
@@ -467,6 +516,10 @@ module.exports = (immersive = false) => ({
             });
             this.data.allMovies = allMovies;
             this.data.allCount = allMovies.length;
+            const { categoryTabs, yearTabs } = hasYearRail
+                ? buildYearRailFacets(allMovies, this.data.activeCategory)
+                : { categoryTabs: [], yearTabs: [] };
+            this.data.hasYearRail = hasYearRail;
 
             const { markStatusMap, markDateMap, markRecordIdMap, watchedIds, wishIds, stats } = DataLoader.processMarks(marks, allMovies);
 
@@ -474,6 +527,7 @@ module.exports = (immersive = false) => ({
                 markStatusMap, markDateMap, markRecordIdMap, watchedIds, wishIds,
                 watchedCount: stats.watched, wishCount: stats.wish,
                 unwatchedCount: stats.unwatched, allCount: allMovies.length,
+                hasYearRail, categoryTabs, yearTabs,
                 ...this.buildWatchedProgress(stats.watched, allMovies.length),
                 awardCount: this.data.localList ? allMovies.reduce((n, movie) => n + (movie.awardNames || []).length, 0) : 0,
                 allMovies, movies: this.filteredMovies(allMovies, markStatusMap)
@@ -521,14 +575,26 @@ module.exports = (immersive = false) => ({
     },
 
     filteredMovies(allMovies, markStatusMap) {
-        const { activeTab } = this.data;
+        const { activeTab, hasYearRail, activeCategory, activeYear } = this.data;
         let movies = [];
         if (activeTab === 0) movies = allMovies;
         else if (activeTab === 1) movies = allMovies.filter(m => markStatusMap[m._id] === 'watched');
         else if (activeTab === 2) movies = allMovies.filter(m => markStatusMap[m._id] === 'wish');
         else if (activeTab === 3) movies = allMovies.filter(m => !markStatusMap[m._id]);
+        if (hasYearRail) {
+            if (activeCategory) movies = movies.filter(m => m._annualCategory === activeCategory);
+            if (activeYear) movies = movies.filter(m => m._annualYear === activeYear);
+        }
         if (this.data.annualList) movies = annualEntries(movies);
-        return movies.map(movie => ({ ...movie, checked: this.data.selectedMovieIds.includes(String(movie._id)) }));
+        return movies.map(movie => {
+            let metaParts = movie.metaParts;
+            if (hasYearRail && activeYear && Array.isArray(metaParts)) {
+                metaParts = metaParts
+                    .map(p => (p.type === 'edition' ? (p.shortText ? { ...p, text: p.shortText } : null) : p))
+                    .filter(Boolean);
+            }
+            return { ...movie, metaParts, checked: this.data.selectedMovieIds.includes(String(movie._id)) };
+        });
     },
 
     updateFilteredMovies() {
@@ -538,6 +604,32 @@ module.exports = (immersive = false) => ({
     onTabChange(e) {
         const idx = Number(e.currentTarget.dataset.idx);
         this.setData({ activeTab: idx, isBatchEditing: false, selectedMovieIds: [] }, this.updateFilteredMovies);
+    },
+
+    onYearTap(e) {
+        const year = String(e.currentTarget.dataset.year || '');
+        if (year === this.data.activeYear) return;
+        this.setData({
+            activeYear: year,
+            isBatchEditing: false,
+            selectedMovieIds: [],
+            listScrollTop: 0,
+        }, this.updateFilteredMovies);
+    },
+
+    onCategoryTap(e) {
+        const category = String(e.currentTarget.dataset.category || '');
+        if (category === this.data.activeCategory) return;
+        const { yearTabs } = buildYearRailFacets(this.data.allMovies || [], category);
+        const keepYear = !this.data.activeYear || yearTabs.some(t => t.value === this.data.activeYear);
+        this.setData({
+            activeCategory: category,
+            activeYear: keepYear ? this.data.activeYear : '',
+            yearTabs,
+            isBatchEditing: false,
+            selectedMovieIds: [],
+            listScrollTop: 0,
+        }, this.updateFilteredMovies);
     },
 
     recalculateMarkStats(markStatusMap) {
