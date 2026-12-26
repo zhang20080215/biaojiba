@@ -7,6 +7,7 @@ var adManager = require('../../../utils/adManager');
 var userStore = require('../../../utils/userStore.js');
 var { THEME_CONFIG, getThemeConfig } = require('../../../utils/genericBookThemeConfig.js');
 var themeRegistryLoader = require('../../../utils/themeRegistryLoader.js');
+const proListGate = require('../../../utils/proListGate.js');
 
 // 通用读书榜单页：走 enrichThemeBooks/generic_theme_books 流水线的新读书主题共用这一套页面，
 // 通过 ?theme=xxx 区分（结构镜像 pages/genericList/list/list.js 电影版；标记语义/BookMarks 写入
@@ -200,6 +201,7 @@ Page({
     },
 
     onShareTap() {
+        if (!proListGate.ensureProListAccess(this, '生成专属书单海报')) return;
         if (!this.hasLogin()) {
             wx.showToast({ title: '请先完成登录', icon: 'none' });
             this.onGetUserProfile();
@@ -334,8 +336,10 @@ Page({
             const allBooks = rawBooks.map(b => {
                 const metaParts = [];
                 const editionValue = b[editionField];
-                if (cfg.showEdition && editionValue != null) {
-                    metaParts.push({ type: 'edition', text: `第${editionValue}届 · ${b.year}年` });
+                if (cfg.showEdition && editionValue != null && String(editionValue).trim() !== '') {
+                    const editionStr = String(editionValue).trim();
+                    const editionLabel = /^\d+$/.test(editionStr) ? `第${editionStr}届` : editionStr;
+                    metaParts.push({ type: 'edition', text: b.year ? `${editionLabel} · ${b.year}年` : editionLabel });
                 } else if (cfg.showYear && b.year != null && b.year !== '') {
                     // 按年份评选、无“届”概念的奖项（如纽伯瑞金奖）：只显示年份
                     metaParts.push({ type: 'edition', text: `${b.year}年` });
@@ -565,6 +569,7 @@ Page({
 
     // 未标记时的快捷按钮（想读/已读）
     onMarkTap(e) {
+        if (!proListGate.ensureProListAccess(this, '标记阅读进度')) return;
         const bookId = String(e.currentTarget.dataset.id);
         const type = e.currentTarget.dataset.type;
         if (!bookId || !type) { wx.showToast({ title: '数据不完整', icon: 'none' }); return; }
@@ -573,6 +578,7 @@ Page({
 
     // 点击已标记的标签 → 打开纠正弹窗（已读/想读/没读过）
     onOpenMarkSheet(e) {
+        if (!proListGate.ensureProListAccess(this, '修改标记状态')) return;
         if (!this.getActiveOpenid()) {
             wx.showModal({
                 title: '提示', content: '请登录后再进行标记', confirmText: '去登录',
@@ -714,6 +720,7 @@ Page({
     },
 
     onStartBatchEdit() {
+        if (!proListGate.ensureProListAccess(this, '批量标记阅读进度')) return;
         if (!this.hasLogin()) { this.onGetUserProfile(); return; }
         this.setData({ isBatchEditing: true, selectedBookIds: [] });
         this.updateFilteredBooks();

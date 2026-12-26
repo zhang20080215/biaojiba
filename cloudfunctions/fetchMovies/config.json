@@ -7,7 +7,7 @@
         {
             "name": "dailyTop250Refresh",
             "type": "timer",
-            "config": "0 0 4 * * * *"
+            "config": "0 0 4 * * 1 *"
         }
     ]
 }

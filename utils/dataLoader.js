@@ -5,7 +5,7 @@ const { trackThemeOpen } = require('./track.js');
 const { isLocalAnnualList, callLocalAnnualList } = require('./localAnnualList.js');
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 小时缓存有效期
-const MARKS_SESSION_TTL_MS = 3 * 60 * 1000; // 跨榜单共享用户标记会话缓存（3 分钟；任意标记写入时立即失效）
+const MARKS_SESSION_TTL_MS = 10 * 60 * 1000; // 跨榜单共享用户标记会话缓存（10 分钟；任意标记写入时立即失效）
 const _marksSessionCache = new Map(); // `${openid}:${bucket}` -> { ts, marks }
 
 function marksBucketForTheme(theme, queryOptions) {

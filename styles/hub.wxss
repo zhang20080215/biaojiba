@@ -82,6 +82,8 @@
 .hub-record-glyph { width: 42rpx; height: 42rpx; opacity: .92; }
 .hub-daily-icon .hub-glyph { width: 46rpx; height: 46rpx; }
 .hub-domain { position: absolute; left: 14rpx; top: 14rpx; background: rgba(255,255,255,.94); color: var(--hub-accent); font-size: 20rpx; line-height: 1.5; padding: 4rpx 12rpx; border-radius: 8rpx; }
+.hub-pro-badge { position: absolute; right: 12rpx; top: 12rpx; background: linear-gradient(135deg, #F5D06B, #C9932B); color: #2B1F09; font-size: 18rpx; font-weight: 700; letter-spacing: 1rpx; line-height: 1.4; padding: 3rpx 10rpx; border-radius: 8rpx; box-shadow: 0 2rpx 8rpx rgba(0,0,0,.22); }
+.hub-pro-badge-sm { right: 6rpx; top: 6rpx; font-size: 16rpx; padding: 2rpx 7rpx; border-radius: 6rpx; }
 .hub-card-body { padding: 20rpx; }
 .hub-title-scroll { width: 100%; min-width: 0; height: 1.5em; font-size: 27rpx; line-height: 1.5; white-space: nowrap; }
 .hub-card-title, .hub-title-scroll .hub-row-title { display: inline-block; min-width: 100%; font-size: inherit; line-height: inherit; font-weight: 600; white-space: nowrap; overflow-wrap: normal; }

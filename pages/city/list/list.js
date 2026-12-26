@@ -69,7 +69,7 @@ Page({
         }
         wx.setNavigationBarTitle({ title: this.data.cfg.title });
         this.checkLoginStatus();
-        this.loadAllSpots(true);
+        this.loadAllSpots(false);
         this.initAds();
         this.setNavBarColor();
     },
