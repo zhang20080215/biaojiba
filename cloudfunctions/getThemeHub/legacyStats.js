@@ -6,12 +6,99 @@
 // 每段只回一个数字。某段仍超时就切得更细再试。
 // 不再用「标记条数 ÷ 3」估算：豆瓣人均标记约 90 部，估出 152 万，失真几十倍。算不出来就抛错，
 // 由调用方保留上一次的真实值。
+const unifiedMarks = require('./unifiedMarks');
+
 // openid 字符集（base64url），按 ASCII 升序 —— 区间边界必须有序
 const ALPHABET = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
 const COARSE_STEP = 4;      // 首轮每段覆盖 4 个字符：16 段，每段约 1/16 的用户
 const CONCURRENCY = 4;
+const MOVIE_COLLECTIONS = new Set(unifiedMarks.MOVIE_COLLECTIONS || []);
+const NON_MOVIE_THEMES = new Set(['tgaGoty', 'ignTop100']);
 
-module.exports = db => async (config, ids) => {
+function isMovieTheme(config) {
+  if (!config) return false;
+  if ((config.marksCollection || 'Marks') !== 'Marks') return false;
+  if (NON_MOVIE_THEMES.has(config.theme) || NON_MOVIE_THEMES.has(config.id)) return false;
+  return MOVIE_COLLECTIONS.has(config.collection);
+}
+
+/**
+ * 统计仅存在于 user_movie_marks、尚未被旧 Marks 表计入的新增参与人数（R12）：
+ * - 任一命中条目的时间戳 t < migratedAt → 说明迁移前已在旧 Marks 表计入过，不重复计
+ * - 命中条目数 > 0 且全部 t >= migratedAt → 说明是迁移后新开始标记该榜的用户（或新用户），精准计入增量
+ */
+async function countUnifiedDelta(db, config, ids, content) {
+  if (!isMovieTheme(config)) return 0;
+  const _ = db.command;
+  const $ = _ && _.aggregate;
+  if (!$ || typeof $.objectToArray !== 'function') return 0;
+
+  let rollout;
+  try {
+    rollout = await unifiedMarks.readRolloutConfig(db);
+  } catch (err) {
+    return 0;
+  }
+  if (!rollout || !rollout.active) {
+    return 0;
+  }
+
+  const doubanSet = new Set();
+  const legacySet = new Set();
+  const items = Array.isArray(content) && content.length ? content : ids.map(_id => ({ _id }));
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || !it._id) continue;
+    const gid = (unifiedMarks.isValidDoubanId(it.doubanId) && String(it.doubanId).trim())
+      || unifiedMarks.doubanIdFromLegacyMovieId(it._id);
+    if (gid) doubanSet.add(gid);
+    else legacySet.add(unifiedMarks.encodeLegacyKey(it._id));
+  }
+  const doubanIds = Array.from(doubanSet);
+  const legacyKeys = Array.from(legacySet);
+  if (!doubanIds.length && !legacyKeys.length) return 0;
+
+  try {
+    const matchedMarks = doubanIds.length
+      ? $.filter({
+        input: $.objectToArray($.ifNull(['$marks', {}])),
+        as: 'm',
+        cond: $.in(['$$m.k', doubanIds]),
+      })
+      : [];
+    const matchedLegacy = legacyKeys.length
+      ? $.filter({
+        input: $.objectToArray($.ifNull(['$legacy', {}])),
+        as: 'l',
+        cond: $.in(['$$l.k', legacyKeys]),
+      })
+      : [];
+
+    const res = await db.collection(unifiedMarks.COLLECTION).aggregate()
+      .match({ migrated: true })
+      .project({
+        migratedAt: $.ifNull(['$migratedAt', 0]),
+        allMatched: $.concatArrays([matchedMarks, matchedLegacy]),
+      })
+      .project({
+        matchedCount: $.size('$allMatched'),
+        preCount: $.size($.filter({
+          input: '$allMatched',
+          as: 'e',
+          cond: $.lt([$.ifNull(['$$e.v.t', 0]), '$migratedAt']),
+        })),
+      })
+      .match({ matchedCount: _.gt(0), preCount: 0 })
+      .count('total')
+      .end();
+    return res && res.list && res.list.length ? (res.list[0].total || 0) : 0;
+  } catch (err) {
+    console.warn('[getThemeHub] unified stats delta failed', config.id, (err && (err.errCode || err.code)) || '', (err && err.message) || err);
+    return 0;
+  }
+}
+
+module.exports = db => async (config, ids, content) => {
   if (!ids.length) return { users: 0, estimated: false };
   const _ = db.command;
   const collection = config.marksCollection || 'Marks';
@@ -29,7 +116,9 @@ module.exports = db => async (config, ids) => {
   };
 
   try {
-    return { users: await distinct({}), estimated: false };
+    const legacyUsers = await distinct({});
+    const delta = await countUnifiedDelta(db, config, ids, content);
+    return { users: legacyUsers + delta, estimated: false };
   } catch (error) {
     console.warn('[getThemeHub] single aggregate failed, splitting by openid', config.id, error.errCode || error.code || '', error.message);
   }
@@ -76,5 +165,7 @@ module.exports = db => async (config, ids) => {
     }
   }
   if (pending.length) throw new Error('openid ranges unfinished');
-  return { users, estimated: false };
+  const delta = await countUnifiedDelta(db, config, ids, content);
+  return { users: users + delta, estimated: false };
 };
+module.exports._countUnifiedDelta = countUnifiedDelta;

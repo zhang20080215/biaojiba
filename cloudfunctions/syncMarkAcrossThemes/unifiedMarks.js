@@ -662,6 +662,7 @@ module.exports = {
   encodeLegacyKey,
   decodeLegacyKey,
   doubanIdFromLegacyMovieId,
+  readRolloutConfig,
   isUnifiedEnabledFor,
   resolveUserAuthority,
   readUserMovieMarks,

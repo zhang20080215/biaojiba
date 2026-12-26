@@ -135,10 +135,10 @@ module.exports = ({ db, localCatalog, logic, scan, count, now = () => Date.now()
     const where = { _id: db.command.exists(true) };
     if (config.theme) where.theme = config.theme;
     if (config.topFiltered) where.isTop250 = db.command.neq(false);
-    // 顺手带上 rank / cover（0 额外查询），让首页直接从 stats 快照拿到榜首封面，省掉客户端 30+ 次查库
-    const content = await scan(config.collection, where, { _id: true, rank: true, cover: true });
+    // 顺手带上 rank / cover / doubanId（0 额外查询），让首页直接从 stats 快照拿到榜首封面，同时供统一表热度增量统计使用
+    const content = await scan(config.collection, where, { _id: true, rank: true, cover: true, doubanId: true });
     const cover = pickCover(content, config);
-    const row = { valid: true, ...await count(config, content.map(x => x._id)), total: content.length, updatedAt: now() };
+    const row = { valid: true, ...await count(config, content.map(x => x._id), content), total: content.length, updatedAt: now() };
     if (cover) row.cover = cover;
     return row;
   }

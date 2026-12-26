@@ -430,6 +430,66 @@ test('P1-01: dataLoader 单榜 marksScope=theme 隔离缓存，不污染跨榜�
   }
 });
 
+test('R12: getThemeHub/legacyStats 在灰度开启后增量统计 user_movie_marks 新增用户，0% 时零查询', async () => {
+  const legacyStats = require('../cloudfunctions/getThemeHub/legacyStats.js');
+  const hubUnified = require('../cloudfunctions/getThemeHub/unifiedMarks.js');
+  let aggCalls = 0;
+  let capturedProject = null;
+  const mockDb = {
+    command: {
+      gt: v => ({ $gt: v }),
+      aggregate: {
+        objectToArray: x => ({ $objectToArray: x }),
+        ifNull: x => ({ $ifNull: x }),
+        filter: x => ({ $filter: x }),
+        in: x => ({ $in: x }),
+        concatArrays: x => ({ $concatArrays: x }),
+        size: x => ({ $size: x }),
+        lt: x => ({ $lt: x }),
+      },
+    },
+    collection(name) {
+      if (name === 'app_config') {
+        return {
+          where() { return this; },
+          limit() { return this; },
+          async get() { return { data: [cfgDoc] }; },
+        };
+      }
+      return {
+        aggregate() {
+          aggCalls++;
+          const chain = {
+            match() { return chain; },
+            project(p) { if (!capturedProject) capturedProject = p; return chain; },
+            count() { return chain; },
+            async end() { return { list: [{ total: 17 }] }; },
+          };
+          return chain;
+        },
+      };
+    },
+  };
+
+  // 0% 未激活：0 次聚合
+  let cfgDoc = { key: 'ad_config', unifiedMovieMarksActive: false, grayRollout: { unified_movie_marks: 0 }, grayForceIn: {} };
+  hubUnified._resetCacheForTest();
+  const d0 = await legacyStats._countUnifiedDelta(mockDb, { id: 'douban_movies', collection: 'movies', marksCollection: 'Marks' }, ['m1'], [{ _id: 'm1', doubanId: '1292052' }]);
+  assert.equal(d0, 0);
+  assert.equal(aggCalls, 0);
+
+  // 已激活：统计增量 17，非电影榜单跳过
+  cfgDoc = { key: 'ad_config', unifiedMovieMarksActive: true, grayRollout: { unified_movie_marks: 10 }, grayForceIn: {} };
+  hubUnified._resetCacheForTest();
+  const d1 = await legacyStats._countUnifiedDelta(mockDb, { id: 'douban_movies', collection: 'movies', marksCollection: 'Marks' }, ['m1'], [{ _id: 'm1', doubanId: '1292052' }]);
+  assert.equal(d1, 17);
+  assert.equal(aggCalls, 1);
+
+  const dBook = await legacyStats._countUnifiedDelta(mockDb, { id: 'douban_books', collection: 'douban_books', marksCollection: 'BookMarks' }, ['b1'], [{ _id: 'b1' }]);
+  assert.equal(dBook, 0);
+  assert.equal(aggCalls, 1);
+});
+
 test('P2-02: 8 个云函数中的 unifiedMarks.js 副本与源文件完全一致且均锁定 sax 1.8.1', () => {
   const canonical = fs.readFileSync(path.join(ROOT, 'tools/unified-marks/unifiedMarks.js'), 'utf8');
   const fns = ['getThemeMovies', 'getMoviesData', 'syncMarkAcrossThemes', 'batchUpdateMarks', 'importDoubanMarks', 'getThemeHub', 'moviePersona', 'customList'];
