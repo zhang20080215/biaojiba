@@ -4,11 +4,15 @@
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 9999;
   height: 48px;
   padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: content-box;
   background: #FAFAFA;
   display: flex;
   border-top: 1rpx solid rgba(0, 0, 0, 0.04);
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
 }
 .tab-item {
   flex: 1;
