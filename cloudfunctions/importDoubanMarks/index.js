@@ -341,13 +341,11 @@ async function undo(event, openid) {
         await db.collection(JOBS).doc(job._id).update({ data: { status: 'undone', undoneAt: new Date(), updatedAt: new Date() } });
         return { success: true, removed: uRes.removed, restored: uRes.restored, kept: uRes.kept, remaining: false };
     }
-    // 旧表任务：若用户后来已迁移到 user_movie_marks，一并在新表按保留的 imp 归属撤销（P0-09）
-    try {
-        const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
-        if (userDoc.migrated) {
-            await unifiedMarks.undoDoubanImportInUnified(db, _, openid, job._id);
-        }
-    } catch (e) { /* 忽略新表清理错误，不阻断旧表撤销 */ }
+    // 旧表任务：若用户后来已迁移到 user_movie_marks，必须同步撤销新表归属，失败不吞错（修复 R8）
+    const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
+    if (userDoc.migrated) {
+        await unifiedMarks.undoDoubanImportInUnified(db, _, openid, job._id);
+    }
     const res = await db.collection('Marks').where({ openid, importId: job._id }).limit(200).get();
     const docs = res.data || [];
     const plan = planUndo(docs);

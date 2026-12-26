@@ -68,19 +68,21 @@ exports.main = async (event, context) => {
     const { movieIds, status, openid: reqOpenid, syncAcrossThemes, doubanIds } = event || {};
     const wxCtx = (typeof cloud.getWXContext === 'function' ? cloud.getWXContext() : {}) || {};
     const callerOpenid = wxCtx.OPENID || '';
-    // 绑定调用者身份（P0-06）：线上环境有 wxContext.OPENID 时，禁止代写他人；单元测试无上下文时回落 reqOpenid
-    if (callerOpenid && reqOpenid && reqOpenid !== callerOpenid) {
+    // 严格绑定调用者身份（修复 R1）：无上下文身份或与请求不一致直接拒绝，禁止回退信任请求入参
+    if (!callerOpenid || (reqOpenid && reqOpenid !== callerOpenid)) {
         return { success: false, error: '无权操作他人标记' };
     }
-    const openid = callerOpenid || reqOpenid;
+    const openid = callerOpenid;
 
-    if (!movieIds || !movieIds.length || status === undefined || !openid) {
+    if (!Array.isArray(movieIds) || !movieIds.length || !movieIds.every(id => typeof id === 'string' && id.trim() !== '')) {
         return { success: false, error: '参数不完整' };
     }
-    const parsed = unifiedMarks.parseMarkAction(status);
+    const hasStatus = event && Object.prototype.hasOwnProperty.call(event, 'status');
+    const parsed = hasStatus ? unifiedMarks.parseMarkAction(status) : { valid: false };
     if (!parsed.valid) {
         return { success: false, error: '不支持的标记状态' };
     }
+    const normalizedStatus = parsed.clearing ? 'unwatched' : parsed.normalized;
 
     const now = new Date().toISOString();
     const succeededIds = [];
@@ -89,15 +91,9 @@ exports.main = async (event, context) => {
 
     try {
         const hasMovieCandidates = movieIds.some(mid => !unifiedMarks.isNonMovieId(mid));
-        let authority = { mode: 'legacy', userDoc: null };
-        if (hasMovieCandidates) {
-            try {
-                authority = await unifiedMarks.resolveUserAuthority(db, openid);
-            } catch (e) {
-                // 仅在单元测试未 mock app_config/user_movie_marks 时回退 legacy；线上真实错误见下方
-                if (!/is not a function|not exist/i.test(String(e && e.message))) throw e;
-            }
-        }
+        const authority = hasMovieCandidates
+            ? await unifiedMarks.resolveUserAuthority(db, openid)
+            : { mode: 'legacy', userDoc: null };
 
         const explicitMap = (doubanIds && typeof doubanIds === 'object' && !Array.isArray(doubanIds)) ? doubanIds : null;
         const explicitArr = Array.isArray(doubanIds) ? doubanIds : null;
@@ -123,8 +119,8 @@ exports.main = async (event, context) => {
                     gid = (idMap && idMap[mid]) || '';
                 }
                 unifiedChanges.push(gid
-                    ? { doubanId: gid, legacyMovieId: mid, status: parsed.clearing ? '' : status }
-                    : { legacyMovieId: mid, status: parsed.clearing ? '' : status });
+                    ? { doubanId: gid, legacyMovieId: mid, status: parsed.normalized }
+                    : { legacyMovieId: mid, status: parsed.normalized });
                 unifiedMovieIds.push(mid);
             }
         } else {
@@ -167,13 +163,16 @@ exports.main = async (event, context) => {
 
             const updateTasks = [];
             const addTasks = [];
+            const clearImp = typeof _.remove === 'function'
+                ? { importId: _.remove(), importStatus: _.remove(), prevStatus: _.remove(), prevMarkedAt: _.remove() }
+                : {};
             allIds.forEach(movieId => {
                 const existing = existingMap[movieId];
                 if (existing) {
-                    if (existing.status === status) return;
+                    if (existing.status === normalizedStatus) return;
                     updateTasks.push(() =>
                         db.collection('Marks').doc(existing._id).update({
-                            data: { status, marked_at: now }
+                            data: { status: normalizedStatus, marked_at: now, ...clearImp }
                         }).then(() => { if (requestedIds.has(movieId)) succeededIds.push(movieId); return 1; }).catch(err => {
                             console.error(`更新 ${movieId} 失败`, (err && err.errMsg) || err);
                             return 0;
@@ -182,7 +181,7 @@ exports.main = async (event, context) => {
                 } else {
                     addTasks.push(() =>
                         db.collection('Marks').add({
-                            data: { movieId, openid, status, marked_at: now }
+                            data: { movieId, openid, status: normalizedStatus, marked_at: now }
                         }).then(() => { if (requestedIds.has(movieId)) succeededIds.push(movieId); return 1; }).catch(err => {
                             console.error(`新增 ${movieId} 失败`, (err && err.errMsg) || err);
                             return 0;

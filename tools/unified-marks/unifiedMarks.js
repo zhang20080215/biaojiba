@@ -2,21 +2,17 @@
 // 文档结构：
 //   {
 //     _id: "<openid>",
+//     rev: 1,                  // 递增版本号，所有写入口均 _.inc(1)，导入/撤销用 CAS 条件更新防并发覆盖（R6）
 //     marks:  { "<doubanId>": { s: "w"|"i", t: 1735171200000, imp?: "<importId>", ps?: "i", pt?: 1700000000000 } },
 //     legacy: { "<b64url(movieId)>": { s: "w"|"i", t: 1735171200000 } },
 //     migrated: true,
 //     migratedAt: 1735171200000,
 //     updatedAt: 1735171200000
 //   }
-// 关键不变量（针对 Review P0/P1 全部加固）：
-//   1. 灰度开关只控制「新用户是否进入迁移」；一旦用户已有 migrated:true，读写永久锁定 user_movie_marks，
-//      避免回滚或配置抖动把同一用户撕裂到两张表（P0-05）。
-//   2. 写入口（单条/批量/导入）对入组用户先 ensureUserMigrated，再在统一表原子写入，杜绝未迁移先写/取消复活（P0-02/03/07）。
-//   3. 单片更新一律用 _.set(val) 整项替换，确保手动改标后彻底清除旧 imp/ps/pt（P0-08）。
-//   4. 严格校验 status 枚举，未知状态抛错拒绝，绝不当作删除（P1-10）。
-//   5. legacy 键统一使用 `b64_` + Base64URL 编码，彻底避免 `.` / `$` 嵌套路径不对称（P1-04）。
-//   6. 仅在完整拉取全部 6 个电影集合成功时才缓存 idMap；残图绝不缓存、绝不提交 migrated:true（P1-04）。
-//   7. 只识别明确「文档不存在」的错误，绝不用通用 errCode=-1 或 updated=0 盲目覆盖整文档（P0-02）。
+// 灰度开关（复用 app_config key='ad_config'）：
+//   - grayForceIn.unified_movie_marks: ["<openid>", ...]  白名单
+//   - grayRollout.unified_movie_marks: 0~100              分桶放量（默认 0）
+//   - unifiedMovieMarksActive: boolean                    是否已有用户曾迁移（默认 false；全 0 且 false 时 0 次访问新集合，修复 R2）
 
 const COLLECTION = 'user_movie_marks';
 const GRAY_KEY = 'unified_movie_marks';
@@ -40,22 +36,28 @@ const ROLLOUT_TTL_MS = 3 * 60 * 1000;
 const WRITE_STATUSES = { watched: 'w', wish: 'i' };
 const CLEAR_STATUSES = new Set(['', 'unwatched', 'unread']);
 
+/**
+ * 严格校验标记状态（修复 R3）：
+ * 只允许显式 null 或合法字符串枚举；拒绝数组、对象、数字、undefined 及拼错字符串。
+ */
 function parseMarkAction(status) {
-  if (status === null || status === undefined) {
-    return { valid: true, clearing: true, code: '' };
+  if (status === null) {
+    return { valid: true, clearing: true, code: '', normalized: '' };
   }
-  const s = String(status);
-  if (Object.prototype.hasOwnProperty.call(WRITE_STATUSES, s)) {
-    return { valid: true, clearing: false, code: WRITE_STATUSES[s] };
+  if (typeof status !== 'string') {
+    return { valid: false, clearing: false, code: '', normalized: '' };
   }
-  if (CLEAR_STATUSES.has(s)) {
-    return { valid: true, clearing: true, code: '' };
+  if (Object.prototype.hasOwnProperty.call(WRITE_STATUSES, status)) {
+    return { valid: true, clearing: false, code: WRITE_STATUSES[status], normalized: status };
   }
-  return { valid: false, clearing: false, code: '' };
+  if (CLEAR_STATUSES.has(status)) {
+    return { valid: true, clearing: true, code: '', normalized: '' };
+  }
+  return { valid: false, clearing: false, code: '', normalized: '' };
 }
 
 function encodeStatus(status) {
-  return WRITE_STATUSES[status] || '';
+  return typeof status === 'string' ? (WRITE_STATUSES[status] || '') : '';
 }
 
 function decodeStatus(code) {
@@ -65,7 +67,9 @@ function decodeStatus(code) {
 }
 
 function isValidDoubanId(id) {
-  return /^\d{5,}$/.test(String(id || '').trim());
+  return typeof id === 'string' || typeof id === 'number'
+    ? /^\d{5,}$/.test(String(id).trim())
+    : false;
 }
 
 function isNonMovieId(movieId) {
@@ -87,17 +91,20 @@ function decodeLegacyKey(key) {
   return Buffer.from(b64, 'base64').toString('utf8');
 }
 
+/**
+ * 严格识别「目标文档不存在」错误（修复 R2）：
+ * 移除宽泛的 `not found` / `not exist`，仅匹配 CloudBase 明确的文档缺失文案。
+ */
 function isDocNotFoundErr(err) {
   if (!err) return false;
   const msg = String(err.errMsg || err.message || '');
-  // 严格匹配文档不存在文案，不再用宽泛的 errCode === -1（P0-02）
-  return /document with _id .* does not exist|doc.*does not exist|not exist|not found|^missing$/i.test(msg);
+  return /document with _id .* does not exist|doc\.get:fail.*does not exist|^missing$/i.test(msg);
 }
 
 function isDuplicateKeyErr(err) {
   if (!err) return false;
   const msg = String(err.errMsg || err.message || '');
-  return err.errCode === -502001 || /E11000|duplicate key|already exists/i.test(msg);
+  return err.errCode === -502001 || /E11000|duplicate key/i.test(msg);
 }
 
 function parseTs(val) {
@@ -110,7 +117,7 @@ function parseTs(val) {
 
 function doubanIdFromLegacyMovieId(movieId) {
   const s = String(movieId || '');
-  let m = /^(?:oscar_|oscar_anime_|cm_|douban:)(\d{5,})$/.exec(s);
+  const m = /^(?:oscar_|oscar_anime_|cm_|douban:)(\d{5,})$/.exec(s);
   return m ? m[1] : '';
 }
 
@@ -134,7 +141,8 @@ async function readRolloutConfig(db) {
           ? doc.grayForceIn[GRAY_KEY].map(String)
           : [];
         const pct = Number(doc.grayRollout && doc.grayRollout[GRAY_KEY]) || 0;
-        _rolloutCache = { forceIn: new Set(forceIn), pct, at: Date.now() };
+        const active = doc.unifiedMovieMarksActive === true || pct > 0 || forceIn.length > 0;
+        _rolloutCache = { forceIn: new Set(forceIn), pct, active, at: Date.now() };
         return _rolloutCache;
       })().finally(() => { _rolloutFlight = null; });
     }
@@ -143,66 +151,61 @@ async function readRolloutConfig(db) {
   return _rolloutCache;
 }
 
-/**
- * 灰度开关（严格语义，修复 P0-05）：
- *   1. 若用户已有 user_movie_marks 且 migrated===true，永久返回 true（不因回滚或配置抖动切回旧表）。
- *   2. 否则按 app_config 灰度判断该用户是否应进入迁移流程；配置读取失败时抛错或保守返回 false（由调用方决定）。
- */
 async function isUnifiedEnabledFor(db, openid, existingUserDoc) {
   if (!openid) return false;
   if (existingUserDoc && existingUserDoc.migrated === true) return true;
-  try {
-    const cfg = await readRolloutConfig(db);
-    if (cfg.forceIn.has(String(openid))) return true;
-    if (cfg.pct >= 100) return true;
-    if (cfg.pct <= 0) return false;
-    return hashBucket(openid) < cfg.pct;
-  } catch (err) {
-    console.warn('[unifiedMarks] 读取灰度配置失败:', (err && err.message) || err);
-    return false;
-  }
+  const cfg = await readRolloutConfig(db);
+  if (cfg.forceIn.has(String(openid))) return true;
+  if (cfg.pct >= 100) return true;
+  if (cfg.pct <= 0) return false;
+  return hashBucket(openid) < cfg.pct;
 }
 
 async function readUserMovieMarks(db, openid) {
-  if (!openid) return { exists: false, migrated: false, marks: {}, legacy: {} };
+  if (!openid) return { exists: false, migrated: false, rev: 0, marks: {}, legacy: {} };
   try {
-    const col = db.collection(COLLECTION);
-    if (!col || typeof col.doc !== 'function') return { exists: false, migrated: false, marks: {}, legacy: {} };
-    const ref = col.doc(openid);
-    if (!ref || typeof ref.get !== 'function') return { exists: false, migrated: false, marks: {}, legacy: {} };
-    const res = await ref.get();
+    const res = await db.collection(COLLECTION).doc(openid).get();
     const data = res && res.data;
-    if (!data) return { exists: false, migrated: false, marks: {}, legacy: {} };
+    if (!data) return { exists: false, migrated: false, rev: 0, marks: {}, legacy: {} };
     return {
       exists: true,
       migrated: data.migrated === true,
+      rev: Number(data.rev) || 0,
       marks: (data.marks && typeof data.marks === 'object') ? data.marks : {},
       legacy: (data.legacy && typeof data.legacy === 'object') ? data.legacy : {},
     };
   } catch (err) {
-    if (isDocNotFoundErr(err)) return { exists: false, migrated: false, marks: {}, legacy: {} };
+    if (isDocNotFoundErr(err)) return { exists: false, migrated: false, rev: 0, marks: {}, legacy: {} };
     throw err;
   }
 }
 
 /**
- * 判断该用户的权威数据源（P0-05）：
- *   先查 user_movie_marks.doc(openid)：
- *   - 已迁移（migrated===true）→ 直接 authoritative='unified'（0 次 app_config 查表，回滚不分裂）。
- *   - 未迁移 → 查灰度开关；命中则 authoritative='unified'（需先迁移），未命中则 authoritative='legacy'。
+ * 判断该用户的权威数据源（修复 R2 & P0-05）：
+ *   1. 先读缓存的灰度配置：当 0% 且白名单为空且 unifiedMovieMarksActive=false 时，
+ *      直接返回 legacy（0 次查询 user_movie_marks，完全隔离未开启阶段！）。
+ *   2. 一旦开启过（active=true）：先查 user_movie_marks.doc(openid)；
+ *      已迁移（migrated===true）永久锁定 unified；否则按灰度决定。
  */
 async function resolveUserAuthority(db, openid) {
-  if (!openid) return { mode: 'legacy', userDoc: { exists: false, migrated: false, marks: {}, legacy: {} } };
+  const emptyDoc = { exists: false, migrated: false, rev: 0, marks: {}, legacy: {} };
+  if (!openid) return { mode: 'legacy', userDoc: emptyDoc };
+  let cfg;
+  try {
+    cfg = await readRolloutConfig(db);
+  } catch (err) {
+    // 配置读取失败：无法确认归属，向上抛出允许调用方重试，绝不猜测写回旧表（R2）
+    throw err;
+  }
+  if (!cfg.active) {
+    return { mode: 'legacy', userDoc: emptyDoc };
+  }
   const userDoc = await readUserMovieMarks(db, openid);
   if (userDoc.migrated) return { mode: 'unified', userDoc };
-  const enabled = await isUnifiedEnabledFor(db, openid, userDoc);
-  return { mode: enabled ? 'unified' : 'legacy', userDoc };
+  const inRollout = cfg.forceIn.has(String(openid)) || cfg.pct >= 100 || (cfg.pct > 0 && hashBucket(openid) < cfg.pct);
+  return { mode: inRollout ? 'unified' : 'legacy', userDoc };
 }
 
-/**
- * 容器内缓存 10 分钟的 movieId -> doubanId 映射表。
- * 严格完整性（P1-04）：任一核心电影集合读取失败直接抛错，不缓存残图。
- */
 async function getMovieIdToDoubanIdMap(db, force = false) {
   if (!force && _idMapCache && Date.now() - _idMapCache.at < ID_MAP_TTL_MS) {
     return _idMapCache.map;
@@ -239,8 +242,10 @@ async function getMovieIdToDoubanIdMap(db, force = false) {
 }
 
 /**
- * 把历史 Marks 数组按 movieId 先选最新状态（含 unwatched 取消态，修复 P0-03），
- * 再按 doubanId 去重合并到 marksMap，极少数无 doubanId 的电影以 Base64URL 键记入 legacyMap（P1-04）。
+ * 把历史 Marks 数组合并到 marksMap + legacyMap：
+ *   - 同 movieId 先取最新（含 unwatched 取消态，修复 P0-03 & R5）
+ *   - 仅当 row.importId 存在且 row.status === row.importStatus（未被用户手动改过）时才继承 imp，
+ *     并在同 doubanId 多个别名行中保留任意一行带有的 prevStatus/prevMarkedAt（修复 R7）
  */
 function mergeLegacyMarksIntoUnified(legacyMarks, idMap, existingUnifiedMarks, existingLegacyMap) {
   const marksMap = {};
@@ -266,7 +271,6 @@ function mergeLegacyMarksIntoUnified(legacyMarks, idMap, existingUnifiedMarks, e
     }
   }
 
-  // 第一步：同 movieId 先选 marked_at 最新的一条（保留 unwatched 态，避免旧 watched 复活）
   const latestByMovieId = new Map();
   const list = Array.isArray(legacyMarks) ? legacyMarks : [];
   for (let i = 0; i < list.length; i++) {
@@ -280,7 +284,6 @@ function mergeLegacyMarksIntoUnified(legacyMarks, idMap, existingUnifiedMarks, e
     }
   }
 
-  // 第二步：按 doubanId 归并（同一 doubanId 多个榜单条目取最新）
   const latestByDouban = new Map();
   const unmatchedLegacyMarks = [];
   for (const [mid, { row, ts }] of latestByMovieId.entries()) {
@@ -290,34 +293,51 @@ function mergeLegacyMarksIntoUnified(legacyMarks, idMap, existingUnifiedMarks, e
     const code = encodeStatus(row.status);
     if (gid) {
       const prev = latestByDouban.get(gid);
-      if (!prev || ts >= prev.ts) {
-        latestByDouban.set(gid, { code, ts, row });
+      // 保留同批次中任意别名携带的前值（ps/pt），防止跨榜遍历顺序丢失前值（修复 R7 场景二）
+      const rowUnmodifiedImp = (row.importId && (!row.importStatus || row.status === row.importStatus))
+        ? String(row.importId) : '';
+      const rowPrevStatus = (rowUnmodifiedImp && row.prevStatus && encodeStatus(row.prevStatus))
+        ? encodeStatus(row.prevStatus) : '';
+      const rowPrevTs = rowPrevStatus ? parseTs(row.prevMarkedAt) : 0;
+
+      if (!prev || ts > prev.ts) {
+        latestByDouban.set(gid, { code, ts, imp: rowUnmodifiedImp, ps: rowPrevStatus, pt: rowPrevTs });
+      } else if (ts === prev.ts) {
+        // 同时间戳：若任意一条已被用户手动修改（无 unmodified imp），不再归属导入批次；
+        // 若同属该导入批次，合并保留 ps/pt
+        const mergedImp = (prev.imp && rowUnmodifiedImp && prev.imp === rowUnmodifiedImp) ? prev.imp : '';
+        const mergedPs = mergedImp ? (prev.ps || rowPrevStatus) : '';
+        const mergedPt = mergedImp ? (prev.ps ? prev.pt : rowPrevTs) : 0;
+        latestByDouban.set(gid, { code: code || prev.code, ts, imp: mergedImp, ps: mergedPs, pt: mergedPt });
       }
     } else if (isNonMovieId(mid)) {
       if (code) unmatchedLegacyMarks.push(row);
-    } else if (code) {
+    } else {
       const safeKey = encodeLegacyKey(mid);
       const prev = legacyMap[safeKey];
-      if (!prev || ts >= prev.t) {
+      if (!code) {
+        // 较新的无 ID 取消态同样清除已有 legacy 键（修复 R5）
+        if (prev && ts >= prev.t) delete legacyMap[safeKey];
+      } else if (!prev || ts >= prev.t) {
         legacyMap[safeKey] = { s: code, t: ts };
       }
     }
   }
 
-  for (const [gid, { code, ts, row }] of latestByDouban.entries()) {
-    if (!code) {
-      // 最新状态是取消（unwatched）：只有当 existingUnifiedMarks 没有更新记录时才移除
-      if (marksMap[gid] && ts >= marksMap[gid].t) delete marksMap[gid];
+  for (const [gid, info] of latestByDouban.entries()) {
+    if (!info.code) {
+      if (marksMap[gid] && info.ts >= marksMap[gid].t) delete marksMap[gid];
       continue;
     }
     const prev = marksMap[gid];
-    if (!prev || ts >= prev.t) {
-      const entry = { s: code, t: ts };
-      // 保留旧表豆瓣导入归属，支持跨灰度撤销（P0-09）
-      if (row.importId) entry.imp = String(row.importId);
-      if (row.prevStatus && encodeStatus(row.prevStatus)) {
-        entry.ps = encodeStatus(row.prevStatus);
-        entry.pt = parseTs(row.prevMarkedAt);
+    if (!prev || info.ts >= prev.t) {
+      const entry = { s: info.code, t: info.ts };
+      if (info.imp) {
+        entry.imp = info.imp;
+        if (info.ps) {
+          entry.ps = info.ps;
+          entry.pt = info.pt || 0;
+        }
       }
       marksMap[gid] = entry;
     }
@@ -335,7 +355,7 @@ async function readAllLegacyMarks(db, openid) {
     const res = await db.collection('Marks')
       .where(cond)
       .orderBy('_id', 'asc')
-      .field({ _id: true, movieId: true, doubanId: true, status: true, marked_at: true, importId: true, prevStatus: true, prevMarkedAt: true })
+      .field({ _id: true, movieId: true, doubanId: true, status: true, marked_at: true, importId: true, importStatus: true, prevStatus: true, prevMarkedAt: true })
       .limit(1000)
       .get();
     const rows = (res && res.data) || [];
@@ -347,13 +367,11 @@ async function readAllLegacyMarks(db, openid) {
 }
 
 /**
- * 并发安全的统一懒迁移入口（修复 P0-02/03/07）：
- *   1. 若已 migrated:true 直接返回最新文档。
- *   2. 读旧 Marks + 完整 idMap，合并后通过唯一 _id `add()` 原子首建；
- *      若并发首建命中 DuplicateKey，直接重读最新文档，绝不用旧快照 `set()` 覆盖已确认的并发写入！
+ * 并发安全的统一懒迁移入口（修复 P0-02 & R5）：
+ * 最终必须确认返回文档 exists===true && migrated===true，否则抛错，绝不静默返回未迁移文档。
  */
 async function ensureUserMigrated(db, openid, preReadDoc) {
-  if (!openid) return { exists: false, migrated: false, marks: {}, legacy: {} };
+  if (!openid) throw new Error('缺少用户身份，无法迁移');
   const current = preReadDoc || await readUserMovieMarks(db, openid);
   if (current.migrated) return current;
 
@@ -369,6 +387,7 @@ async function ensureUserMigrated(db, openid, preReadDoc) {
       await db.collection(COLLECTION).add({
         data: {
           _id: openid,
+          rev: 1,
           marks: marksMap,
           legacy: legacyMap,
           migrated: true,
@@ -376,10 +395,9 @@ async function ensureUserMigrated(db, openid, preReadDoc) {
           updatedAt: now,
         },
       });
-      return { exists: true, migrated: true, marks: marksMap, legacy: legacyMap };
+      return { exists: true, migrated: true, rev: 1, marks: marksMap, legacy: legacyMap };
     } catch (err) {
       if (isDuplicateKeyErr(err)) {
-        // 并发请求已抢先建档：重读最新文档返回，绝不覆盖
         const latest = await readUserMovieMarks(db, openid);
         if (latest.migrated) return latest;
       } else {
@@ -388,27 +406,28 @@ async function ensureUserMigrated(db, openid, preReadDoc) {
     }
   }
 
-  // 文档已存在但 migrated=false（如极罕见过渡态）：重读最新再条件更新，仅更新 migrated:false 的文档
-  const latest = await readUserMovieMarks(db, openid);
-  if (latest.migrated) return latest;
-  const { marksMap, legacyMap } = mergeLegacyMarksIntoUnified(legacyMarks, idMap, latest.marks, latest.legacy);
-  const _ = db.command;
-  await db.collection(COLLECTION).where({ _id: openid, migrated: _.neq(true) }).update({
-    data: {
-      marks: _.set(marksMap),
-      legacy: _.set(legacyMap),
-      migrated: true,
-      migratedAt: now,
-      updatedAt: now,
-    },
-  });
-  return readUserMovieMarks(db, openid);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const latest = await readUserMovieMarks(db, openid);
+    if (latest.migrated) return latest;
+    if (!latest.exists) throw new Error('迁移目标文档不存在');
+    const { marksMap, legacyMap } = mergeLegacyMarksIntoUnified(legacyMarks, idMap, latest.marks, latest.legacy);
+    const _ = db.command;
+    await db.collection(COLLECTION).where({ _id: openid, migrated: _.neq(true) }).update({
+      data: {
+        rev: _.inc(1),
+        marks: _.set(marksMap),
+        legacy: _.set(legacyMap),
+        migrated: true,
+        migratedAt: now,
+        updatedAt: now,
+      },
+    });
+    const verified = await readUserMovieMarks(db, openid);
+    if (verified.exists && verified.migrated) return verified;
+  }
+  throw new Error('用户电影标记迁移未完成，请重试');
 }
 
-/**
- * 把 user_movie_marks (marks + legacy) 按当前榜单电影映射为兼容旧版的 marks 数组。
- * 可选传 openid 供 getThemeHub/logic.summarize 的 validMark 校验（修复 P0-10）。
- */
 function synthesizeMarksForMovies(userMarksMap, movies, userLegacyMap, openidForSummary) {
   if (!Array.isArray(movies)) return [];
   const mMap = (userMarksMap && typeof userMarksMap === 'object') ? userMarksMap : {};
@@ -442,17 +461,19 @@ function synthesizeMarksForMovies(userMarksMap, movies, userLegacyMap, openidFor
 }
 
 /**
- * 原子写入/删除单个或多个电影标记（1 次 DB 写）。
- * - 严格校验 status 枚举（修复 P1-10）
- * - 使用 _.set(val) 整项替换，彻底清掉旧 imp/ps/pt（修复 P0-08）
- * - 写入/删除带 doubanId 时若同时传了 legacyMovieId，一并清理旧 legacy 键（修复 P1-03）
+ * 原子写入/删除单个或多个电影标记（1 次 DB 写）：
+ *   - 递增 rev（_.inc(1)），与导入/撤销的 CAS 互斥（R6）
+ *   - _.set(val) 整项替换清旧 imp/ps/pt（P0-08）
+ *   - 若 stats.updated === 0，重读核验目标字段是否已达预期，未达预期则抛错（修复 R5）
  */
-async function upsertUserMovieMarks(db, _, openid, changes) {
+async function upsertUserMovieMarks(db, _, openid, changes, opts) {
   if (!openid || !Array.isArray(changes) || !changes.length) {
     return { written: 0, removed: 0 };
   }
   const now = Date.now();
-  const updateData = { updatedAt: now };
+  const updateData = { updatedAt: now, rev: _.inc(1) };
+  const expectedMarks = {};
+  const expectedLegacy = {};
   let written = 0;
   let removed = 0;
   const setOp = (val) => (typeof _.set === 'function' ? _.set(val) : val);
@@ -473,17 +494,31 @@ async function upsertUserMovieMarks(db, _, openid, changes) {
       const val = c.extra ? { s: parsed.code, t: ts, ...c.extra } : { s: parsed.code, t: ts };
       if (gid) {
         updateData['marks.' + gid] = setOp(val);
-        if (lmid) updateData['legacy.' + encodeLegacyKey(lmid)] = _.remove();
+        expectedMarks[gid] = parsed.code;
+        if (lmid) {
+          const safeKey = encodeLegacyKey(lmid);
+          updateData['legacy.' + safeKey] = _.remove();
+          expectedLegacy[safeKey] = '';
+        }
       } else {
-        updateData['legacy.' + encodeLegacyKey(lmid)] = setOp(val);
+        const safeKey = encodeLegacyKey(lmid);
+        updateData['legacy.' + safeKey] = setOp(val);
+        expectedLegacy[safeKey] = parsed.code;
       }
       written++;
     } else {
       if (gid) {
         updateData['marks.' + gid] = _.remove();
-        if (lmid) updateData['legacy.' + encodeLegacyKey(lmid)] = _.remove();
+        expectedMarks[gid] = '';
+        if (lmid) {
+          const safeKey = encodeLegacyKey(lmid);
+          updateData['legacy.' + safeKey] = _.remove();
+          expectedLegacy[safeKey] = '';
+        }
       } else {
-        updateData['legacy.' + encodeLegacyKey(lmid)] = _.remove();
+        const safeKey = encodeLegacyKey(lmid);
+        updateData['legacy.' + safeKey] = _.remove();
+        expectedLegacy[safeKey] = '';
       }
       removed++;
     }
@@ -491,76 +526,121 @@ async function upsertUserMovieMarks(db, _, openid, changes) {
 
   if (written === 0 && removed === 0) return { written: 0, removed: 0 };
 
-  await db.collection(COLLECTION).doc(openid).update({ data: updateData });
+  let res;
+  if (opts && typeof opts.expectedRev === 'number') {
+    res = await db.collection(COLLECTION)
+      .where({ _id: openid, rev: opts.expectedRev })
+      .update({ data: updateData });
+    const updated = res && res.stats && res.stats.updated;
+    if (updated === 0) {
+      const conflictErr = new Error('CONFLICT_REV');
+      conflictErr.code = 'CONFLICT_REV';
+      throw conflictErr;
+    }
+    return { written, removed };
+  }
+
+  res = await db.collection(COLLECTION).doc(openid).update({ data: updateData });
+  const updated = res && res.stats && res.stats.updated;
+  if (updated === 0) {
+    // 核验最终状态是否已达预期（防止目标文档缺失被静默当成功，修复 R5）
+    const check = await readUserMovieMarks(db, openid);
+    if (!check.exists) throw new Error('更新失败：用户标记文档不存在');
+    for (const [gid, exp] of Object.entries(expectedMarks)) {
+      const actual = check.marks[gid] ? encodeStatus(decodeStatus(check.marks[gid].s)) : '';
+      if (actual !== exp) throw new Error('更新未生效，请重试');
+    }
+    for (const [lk, exp] of Object.entries(expectedLegacy)) {
+      const actual = check.legacy[lk] ? encodeStatus(decodeStatus(check.legacy[lk].s)) : '';
+      if (actual !== exp) throw new Error('更新未生效，请重试');
+    }
+  }
+
   return { written, removed };
 }
 
 /**
- * 豆瓣导入一页电影直接写入 user_movie_marks（1 次 DB 写），先确保用户已迁移（修复 P0-07）。
+ * 豆瓣导入一页电影直接写入 user_movie_marks（CAS 乐观锁，并发冲突自动重读重试，修复 R6）。
  */
 async function importDoubanEntriesToUnified(db, _, openid, entries, importId) {
   if (!openid || !Array.isArray(entries) || !entries.length) return { added: 0, upgraded: 0, skipped: 0 };
-  const userDoc = await ensureUserMigrated(db, openid);
-  const existing = userDoc.marks || {};
-  const changes = [];
-  let added = 0;
-  let upgraded = 0;
-  let skipped = 0;
+  await ensureUserMigrated(db, openid);
 
-  for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
-    const gid = isValidDoubanId(e && e.doubanId) ? String(e.doubanId).trim() : '';
-    const code = encodeStatus(e && e.status);
-    if (!gid || !code) continue;
-    const prev = existing[gid];
-    if (!prev || !decodeStatus(prev.s)) {
-      changes.push({ doubanId: gid, status: e.status, markedAt: e.markedAt, extra: { imp: importId } });
-      added++;
-    } else if (prev.s === 'i' && code === 'w') {
-      changes.push({ doubanId: gid, status: 'watched', markedAt: e.markedAt, extra: { imp: importId, ps: 'i', pt: prev.t || 0 } });
-      upgraded++;
-    } else {
-      skipped++;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const userDoc = await readUserMovieMarks(db, openid);
+    const existing = userDoc.marks || {};
+    const changes = [];
+    let added = 0;
+    let upgraded = 0;
+    let skipped = 0;
+
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const gid = isValidDoubanId(e && e.doubanId) ? String(e.doubanId).trim() : '';
+      const code = encodeStatus(e && e.status);
+      if (!gid || !code) continue;
+      const prev = existing[gid];
+      if (!prev || !decodeStatus(prev.s)) {
+        changes.push({ doubanId: gid, status: e.status, markedAt: e.markedAt, extra: { imp: importId } });
+        added++;
+      } else if (prev.s === 'i' && code === 'w') {
+        changes.push({ doubanId: gid, status: 'watched', markedAt: e.markedAt, extra: { imp: importId, ps: 'i', pt: prev.t || 0 } });
+        upgraded++;
+      } else {
+        skipped++;
+      }
+    }
+
+    if (changes.length === 0) return { added: 0, upgraded: 0, skipped };
+    try {
+      await upsertUserMovieMarks(db, _, openid, changes, { expectedRev: userDoc.rev });
+      return { added, upgraded, skipped };
+    } catch (err) {
+      if (err && err.code === 'CONFLICT_REV' && attempt < 3) continue;
+      throw err;
     }
   }
-
-  if (changes.length > 0) {
-    await upsertUserMovieMarks(db, _, openid, changes);
-  }
-  return { added, upgraded, skipped };
+  throw new Error('并发冲突过多，请重试导入');
 }
 
 /**
- * 撤销某次豆瓣导入在 user_movie_marks 中的写入（1 次 DB 写）。
- * 手动改标已通过 _.set() 清除 imp，故只有未被手动修改的导入记录会被撤销（修复 P0-08）。
+ * 撤销某次豆瓣导入在 user_movie_marks 中的写入（CAS 乐观锁，并发冲突自动重读重试，修复 R6）。
  */
 async function undoDoubanImportInUnified(db, _, openid, importId) {
   if (!openid || !importId) return { removed: 0, restored: 0, kept: 0 };
-  const userDoc = await readUserMovieMarks(db, openid);
-  const marks = userDoc.marks || {};
-  const keys = Object.keys(marks);
-  const changes = [];
-  let removed = 0;
-  let restored = 0;
-  let kept = 0;
 
-  for (let i = 0; i < keys.length; i++) {
-    const gid = keys[i];
-    const entry = marks[gid];
-    if (!entry || entry.imp !== importId) continue;
-    if (entry.ps) {
-      changes.push({ doubanId: gid, status: decodeStatus(entry.ps), markedAt: entry.pt || entry.t });
-      restored++;
-    } else {
-      changes.push({ doubanId: gid, status: '' });
-      removed++;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const userDoc = await readUserMovieMarks(db, openid);
+    if (!userDoc.exists) return { removed: 0, restored: 0, kept: 0 };
+    const marks = userDoc.marks || {};
+    const keys = Object.keys(marks);
+    const changes = [];
+    let removed = 0;
+    let restored = 0;
+
+    for (let i = 0; i < keys.length; i++) {
+      const gid = keys[i];
+      const entry = marks[gid];
+      if (!entry || entry.imp !== importId) continue;
+      if (entry.ps) {
+        changes.push({ doubanId: gid, status: decodeStatus(entry.ps), markedAt: entry.pt || entry.t });
+        restored++;
+      } else {
+        changes.push({ doubanId: gid, status: '' });
+        removed++;
+      }
+    }
+
+    if (changes.length === 0) return { removed: 0, restored: 0, kept: 0 };
+    try {
+      await upsertUserMovieMarks(db, _, openid, changes, { expectedRev: userDoc.rev });
+      return { removed, restored, kept: 0 };
+    } catch (err) {
+      if (err && err.code === 'CONFLICT_REV' && attempt < 3) continue;
+      throw err;
     }
   }
-
-  if (changes.length > 0) {
-    await upsertUserMovieMarks(db, _, openid, changes);
-  }
-  return { removed, restored, kept };
+  throw new Error('并发冲突过多，请重试撤销');
 }
 
 function _resetCacheForTest() {

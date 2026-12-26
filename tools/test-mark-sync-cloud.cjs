@@ -9,8 +9,9 @@ const matches = (m, w) => Object.keys(w).every(k => {
   const v = w[k];
   return v && v.$in ? v.$in.indexOf(m[k]) >= 0 : m[k] === v;
 });
+const REMOVE = Symbol('REMOVE');
 const db = {
-  command: { in: arr => ({ $in: arr }) },
+  command: { in: arr => ({ $in: arr }), remove: () => REMOVE },
   collection: name => name === 'movie_alias'
     ? { doc: id => ({ get: async () => { if (!aliases[id]) throw new Error('document not exist'); return { data: { siblings: aliases[id] } }; } }) }
     : {
@@ -26,7 +27,10 @@ const db = {
         update: async ({ data }) => {
           const m = marks.find(x => x._id === id);
           if (failFor && m && failFor === m.movieId) throw new Error('boom');
-          Object.assign(m, data);
+          for (const [k, v] of Object.entries(data)) {
+            if (v === REMOVE) delete m[k];
+            else m[k] = v;
+          }
           return { stats: { updated: 1 } };
         }
       }),

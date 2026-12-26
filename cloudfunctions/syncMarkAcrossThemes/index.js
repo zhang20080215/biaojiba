@@ -61,7 +61,9 @@ async function runLegacyAliasSync(openid, movieId, status, clearing) {
     }
     if (existing) {
       if (existing.status === status) return;
-      push(() => db.collection('Marks').doc(existing._id).update({ data: { status, marked_at: now } }));
+      // 手动改标同步摘除旧导入归属字段，避免日后迁移或撤销误删手动修改（修复 R7）
+      const clearImp = { importId: _.remove(), importStatus: _.remove(), prevStatus: _.remove(), prevMarkedAt: _.remove() };
+      push(() => db.collection('Marks').doc(existing._id).update({ data: { status, marked_at: now, ...clearImp } }));
     } else {
       push(() => db.collection('Marks').add({ data: { movieId: sid, openid, status, marked_at: now } }));
     }
@@ -106,14 +108,14 @@ exports.main = async (event) => {
         const gid = await resolveDoubanId(movieId, explicitDoubanId);
         await unifiedMarks.upsertUserMovieMarks(db, _, openid, [
           gid
-            ? { doubanId: gid, legacyMovieId: movieId, status: parsed.clearing ? '' : status }
-            : { legacyMovieId: movieId, status: parsed.clearing ? '' : status },
+            ? { doubanId: gid, legacyMovieId: movieId, status: parsed.normalized }
+            : { legacyMovieId: movieId, status: parsed.normalized },
         ]);
         return { success: true, self: true, unified: true, doubanId: gid, synced: 1, candidates: 1 };
       }
     }
 
-    return await runLegacyAliasSync(openid, movieId, status, parsed.clearing);
+    return await runLegacyAliasSync(openid, movieId, parsed.normalized, parsed.clearing);
   } catch (err) {
     console.error('[syncMarkAcrossThemes] 失败:', err);
     return { success: false, self: false, error: err.message };

@@ -52,9 +52,9 @@ function resolvePrivateOpenid(reqOpenid) {
     if (!reqOpenid) return '';
     const wxCtx = (typeof cloud.getWXContext === 'function' ? cloud.getWXContext() : {}) || {};
     const callerOpenid = wxCtx.OPENID || '';
-    // 线上调用有 callerOpenid 时必须一致；防止越权读他人标记（P0-06）
-    if (callerOpenid && reqOpenid !== callerOpenid) return '';
-    return callerOpenid || reqOpenid;
+    // 严格绑定调用者身份（修复 R1）：缺上下文身份或与请求不一致时只返回公开条目，不查私有数据、不迁移
+    if (!callerOpenid || reqOpenid !== callerOpenid) return '';
+    return callerOpenid;
 }
 
 async function loadUnifiedMovieMarks(openid, moviesForSynthesis, theme) {

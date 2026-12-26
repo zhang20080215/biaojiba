@@ -107,8 +107,9 @@ function resolvePrivateOpenid(reqOpenid) {
     if (!reqOpenid) return '';
     const wxCtx = (typeof cloud.getWXContext === 'function' ? cloud.getWXContext() : {}) || {};
     const callerOpenid = wxCtx.OPENID || '';
-    if (callerOpenid && reqOpenid !== callerOpenid) return '';
-    return callerOpenid || reqOpenid;
+    // 严格绑定调用者身份（修复 R1）：缺上下文身份或与请求不一致时只返回公开条目，不查私有数据、不迁移
+    if (!callerOpenid || reqOpenid !== callerOpenid) return '';
+    return callerOpenid;
 }
 
 async function loadUnifiedMovieMarks(openid, moviesForSynthesis, collectionName, whereCondition) {
@@ -155,7 +156,8 @@ exports.main = async (event, context) => {
                     readAll(marksCollectionName, db.collection(marksCollectionName).where(buildMarksWhere({ openid }))),
                     readListVersion(theme)
                 ]);
-                return { success: true, movies: [], marks, marksScope: 'all', listVersion };
+                // 书榜按 source 过滤，必须标记 marksScope='theme'，防豆瓣读书与微信读书串缓存（修复 R9）
+                return { success: true, movies: [], marks, marksScope: 'theme', listVersion };
             }
             const [resMarks, listVersion] = await Promise.all([
                 loadUnifiedMovieMarks(openid, null, collectionName, whereCondition),
@@ -179,7 +181,7 @@ exports.main = async (event, context) => {
         if (openid) {
             if (isBookTheme) {
                 marks = await readAll(marksCollectionName, db.collection(marksCollectionName).where(buildMarksWhere({ openid })));
-                marksScope = 'all';
+                marksScope = 'theme';
             } else {
                 const resMarks = await loadUnifiedMovieMarks(openid, moviesRaw, collectionName, whereCondition);
                 marks = resMarks.marks;
