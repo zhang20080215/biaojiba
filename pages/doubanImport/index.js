@@ -166,6 +166,7 @@ Page({
   _markDirty() {
     getApp().globalData.doubanImportDirty = true;
     try { require('../../utils/hubStore').invalidateSummary(); } catch (e) { /* 首页摘要失效失败不影响导入 */ }
+    try { require('../../utils/dataLoader').invalidateMarksCache(); } catch (e) { /* ignore */ }
   },
 
   onGoTop250() {

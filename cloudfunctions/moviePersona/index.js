@@ -218,14 +218,21 @@ async function collectUserFilms(openid) {
     });
   } catch (e) { console.warn('[moviePersona] read DailyLogs failed', e.message); }
 
-  // 2. 榜单已看标记（命中灰度且已迁移用户直接 1 次读 user_movie_marks，否则读旧 Marks）
+  // 2. 榜单已看标记（命中灰度/已迁移用户走 user_movie_marks 含 legacy 兜底，否则读旧 Marks）
   try {
-    const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
-    const userDoc = unifiedEnabled ? await unifiedMarks.readUserMovieMarks(db, openid) : { migrated: false, marks: {} };
-    if (unifiedEnabled && userDoc.migrated) {
-      Object.keys(userDoc.marks || {}).forEach(gid => {
-        const entry = userDoc.marks[gid];
+    const { mode, userDoc } = await unifiedMarks.resolveUserAuthority(db, openid);
+    if (mode === 'unified') {
+      const migratedDoc = await unifiedMarks.ensureUserMigrated(db, openid, userDoc);
+      Object.keys(migratedDoc.marks || {}).forEach(gid => {
+        const entry = migratedDoc.marks[gid];
         if (entry && unifiedMarks.decodeStatus(entry.s) === 'watched') doubanIds.add(String(gid));
+      });
+      Object.keys(migratedDoc.legacy || {}).forEach(rawKey => {
+        const entry = migratedDoc.legacy[rawKey];
+        if (entry && unifiedMarks.decodeStatus(entry.s) === 'watched') {
+          const mid = unifiedMarks.decodeLegacyKey(rawKey);
+          if (mid && !unifiedMarks.isNonMovieId(mid)) markIds.push(mid);
+        }
       });
     } else {
       const marks = await readAll(db.collection('Marks').where({ openid, status: 'watched' }).field({ movieId: true }));

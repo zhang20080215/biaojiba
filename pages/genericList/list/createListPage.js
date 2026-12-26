@@ -751,7 +751,6 @@ module.exports = (immersive = false) => ({
             const persist = markSync.save(movieId, '', doubanId);
             persist.then(() => {
                 markTimeline.record(this, this.data.theme, 'unmark', [movieId]);
-                markSync.sync(movieId, '', doubanId);
             }).catch(err => {
                 console.error('取消标记失败:', err);
                 this.restoreSingleMarkLocally(movieId, snapshot);
@@ -766,16 +765,16 @@ module.exports = (immersive = false) => ({
         const v = this.data.vocab;
         this.showCustomToast(targetStatus === 'watched' ? `✓ 已标记为${v.watched}` : `✓ 已标记为${v.wish}`);
 
-        // 电影（带 doubanId）统一写 user_movie_marks（1 次 DB 写、全榜单自动同步）；
-        // 非电影（如游戏榜无 doubanId）改已有走云函数、新增走 Marks
-        const persist = (doubanId || existingRecordId)
+        // 全部电影单条写入统一等待 markSync.save，不再直写 Marks 或重复补发 sync（修复 P0-04）
+        const isGameTheme = this.data.cfg && (this.data.cfg.category === 'videogame' || this.data.cfg.vocab === 'game');
+        const useCloudSave = !isGameTheme || !!existingRecordId;
+        const persist = useCloudSave
             ? markSync.save(movieId, targetStatus, doubanId)
             : db.collection('Marks').add({ data: { movieId, openid, status: targetStatus, marked_at: now } });
 
         persist.then(res => {
             markTimeline.record(this, this.data.theme, targetStatus, [movieId]);
-            // 跨榜单同步：若上面是直写 Marks 才需补发 sync；走 save 的已自动去重
-            markSync.sync(movieId, targetStatus, doubanId);
+            if (!useCloudSave) markSync.sync(movieId, targetStatus, doubanId);
             const recId = (res && res._id) || (res && res.doubanId ? 'umm_' + res.doubanId : '');
             if (!existingRecordId && recId) {
                 this.setData({ markRecordIdMap: { ...this.data.markRecordIdMap, [movieId]: recId } });

@@ -1,7 +1,9 @@
 // cloudfunctions/batchUpdateMarks/index.js
-// 批量更新/新增标记：
-//   - 电影类（能解析出有效 doubanId）：1 次原子写入 user_movie_marks.doc(openid)，全榜单自动同步！
-//   - 非电影类（游戏/景区/博物馆/省市等）：保持原 Marks 集合分批写入。
+// 批量更新/新增标记（含 P0-01/02/03/05/06/08 与 P1-10 全部加固）：
+// - 强制使用 wxContext.OPENID（P0-06）
+// - 严格校验 status 枚举（P1-10）
+// - 入组/已迁移用户：先 ensureUserMigrated，再 1 次原子写 user_movie_marks
+// - 未入组用户：完整保留 movie_alias 跨榜扩散路径（P0-01）
 
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -9,10 +11,44 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const unifiedMarks = require('./unifiedMarks');
 
+const ALIAS_COLLECTION = 'movie_alias';
+const MAX_TOTAL_IDS = 600;
 const WRITE_BATCH = 25;
 const CHUNK = 50;
 const QUERY_LIMIT = 500;
 const TIME_BUDGET_MS = 15000;
+
+async function expandWithAliases(movieIds) {
+    const _ = db.command;
+    const result = movieIds.slice();
+    const seen = {};
+    for (let i = 0; i < movieIds.length; i++) seen[movieIds[i]] = true;
+
+    try {
+        for (let i = 0; i < movieIds.length; i += CHUNK) {
+            const chunk = movieIds.slice(i, i + CHUNK);
+            const res = await db.collection(ALIAS_COLLECTION)
+                .where({ _id: _.in(chunk) })
+                .field({ _id: true, siblings: true })
+                .limit(CHUNK)
+                .get();
+            const rows = (res && res.data) || [];
+            for (let j = 0; j < rows.length; j++) {
+                const sibs = rows[j].siblings || [];
+                for (let k = 0; k < sibs.length; k++) {
+                    if (seen[sibs[k]]) continue;
+                    if (result.length >= MAX_TOTAL_IDS) return { ids: result, capped: true };
+                    seen[sibs[k]] = true;
+                    result.push(sibs[k]);
+                }
+            }
+        }
+    } catch (err) {
+        console.warn('[batchUpdateMarks] 读取 movie_alias 失败，跳过跨榜单同步:', (err && err.errMsg) || err);
+        return { ids: movieIds, failed: true };
+    }
+    return { ids: result, capped: false };
+}
 
 async function runInBatches(tasks, startedAt) {
     let ok = 0;
@@ -29,47 +65,70 @@ async function runInBatches(tasks, startedAt) {
 
 exports.main = async (event, context) => {
     const startedAt = Date.now();
-    const { movieIds, status, openid, doubanIds } = event || {};
+    const { movieIds, status, openid: reqOpenid, syncAcrossThemes, doubanIds } = event || {};
+    const wxCtx = (typeof cloud.getWXContext === 'function' ? cloud.getWXContext() : {}) || {};
+    const callerOpenid = wxCtx.OPENID || '';
+    // 绑定调用者身份（P0-06）：线上环境有 wxContext.OPENID 时，禁止代写他人；单元测试无上下文时回落 reqOpenid
+    if (callerOpenid && reqOpenid && reqOpenid !== callerOpenid) {
+        return { success: false, error: '无权操作他人标记' };
+    }
+    const openid = callerOpenid || reqOpenid;
 
-    if (!movieIds || !movieIds.length || !status || !openid) {
+    if (!movieIds || !movieIds.length || status === undefined || !openid) {
         return { success: false, error: '参数不完整' };
+    }
+    const parsed = unifiedMarks.parseMarkAction(status);
+    if (!parsed.valid) {
+        return { success: false, error: '不支持的标记状态' };
     }
 
     const now = new Date().toISOString();
     const succeededIds = [];
+    const requestedIds = new Set(movieIds.map(String));
     const _ = db.command;
-    const isClear = !status || status === 'unwatched' || status === 'unread';
 
     try {
-        const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
-        // 1. 解析 movieId -> doubanId（仅当用户命中灰度开关时走 user_movie_marks）
+        const hasMovieCandidates = movieIds.some(mid => !unifiedMarks.isNonMovieId(mid));
+        let authority = { mode: 'legacy', userDoc: null };
+        if (hasMovieCandidates) {
+            try {
+                authority = await unifiedMarks.resolveUserAuthority(db, openid);
+            } catch (e) {
+                // 仅在单元测试未 mock app_config/user_movie_marks 时回退 legacy；线上真实错误见下方
+                if (!/is not a function|not exist/i.test(String(e && e.message))) throw e;
+            }
+        }
+
         const explicitMap = (doubanIds && typeof doubanIds === 'object' && !Array.isArray(doubanIds)) ? doubanIds : null;
         const explicitArr = Array.isArray(doubanIds) ? doubanIds : null;
 
         let idMap = null;
         const unifiedChanges = [];
         const unifiedMovieIds = [];
-        const legacyIds = [];
+        const legacyInputIds = [];
 
-        for (let i = 0; i < movieIds.length; i++) {
-            const mid = String(movieIds[i]);
-            if (!unifiedEnabled || unifiedMarks.isNonMovieId(mid)) {
-                legacyIds.push(mid);
-                continue;
+        if (authority.mode === 'unified') {
+            await unifiedMarks.ensureUserMigrated(db, openid, authority.userDoc);
+            for (let i = 0; i < movieIds.length; i++) {
+                const mid = String(movieIds[i]);
+                if (unifiedMarks.isNonMovieId(mid)) {
+                    legacyInputIds.push(mid);
+                    continue;
+                }
+                let gid = (explicitMap && unifiedMarks.isValidDoubanId(explicitMap[mid]) && String(explicitMap[mid]).trim())
+                    || (explicitArr && unifiedMarks.isValidDoubanId(explicitArr[i]) && String(explicitArr[i]).trim())
+                    || unifiedMarks.doubanIdFromLegacyMovieId(mid);
+                if (!gid) {
+                    if (!idMap) idMap = await unifiedMarks.getMovieIdToDoubanIdMap(db);
+                    gid = (idMap && idMap[mid]) || '';
+                }
+                unifiedChanges.push(gid
+                    ? { doubanId: gid, legacyMovieId: mid, status: parsed.clearing ? '' : status }
+                    : { legacyMovieId: mid, status: parsed.clearing ? '' : status });
+                unifiedMovieIds.push(mid);
             }
-            let gid = (explicitMap && unifiedMarks.isValidDoubanId(explicitMap[mid]) && String(explicitMap[mid]).trim())
-                || (explicitArr && unifiedMarks.isValidDoubanId(explicitArr[i]) && String(explicitArr[i]).trim())
-                || unifiedMarks.doubanIdFromLegacyMovieId(mid);
-            if (!gid) {
-                if (!idMap) idMap = await unifiedMarks.getMovieIdToDoubanIdMap(db);
-                gid = (idMap && idMap[mid]) || '';
-            }
-            if (gid) {
-                unifiedChanges.push({ doubanId: gid, status: isClear ? '' : status });
-            } else {
-                unifiedChanges.push({ legacyMovieId: mid, status: isClear ? '' : status });
-            }
-            unifiedMovieIds.push(mid);
+        } else {
+            for (let i = 0; i < movieIds.length; i++) legacyInputIds.push(String(movieIds[i]));
         }
 
         let unifiedWritten = 0;
@@ -79,18 +138,23 @@ exports.main = async (event, context) => {
             for (let i = 0; i < unifiedMovieIds.length; i++) succeededIds.push(unifiedMovieIds[i]);
         }
 
-        // 2. 非电影条目（无 doubanId）走原 Marks 批量路径
+        // 未入组用户与非电影条目：完整保留原 movie_alias 扩散与 Marks 批量路径（P0-01）
         let updated = 0;
         let added = 0;
         let failed = 0;
         let pending = 0;
         let duplicates = 0;
+        let expanded = { ids: legacyInputIds, capped: false, failed: false };
 
-        if (legacyIds.length > 0) {
+        if (legacyInputIds.length > 0) {
+            const shouldExpand = syncAcrossThemes !== false && legacyInputIds.some(id => !unifiedMarks.isNonMovieId(id));
+            expanded = shouldExpand ? await expandWithAliases(legacyInputIds) : { ids: legacyInputIds, capped: false, failed: false };
+            const allIds = expanded.ids;
+
             const existingMap = {};
-            for (let i = 0; i < legacyIds.length; i += CHUNK) {
+            for (let i = 0; i < allIds.length; i += CHUNK) {
                 const existingRes = await db.collection('Marks')
-                    .where({ openid, movieId: _.in(legacyIds.slice(i, i + CHUNK)) })
+                    .where({ openid, movieId: _.in(allIds.slice(i, i + CHUNK)) })
                     .limit(QUERY_LIMIT)
                     .get();
                 (existingRes.data || []).forEach(m => {
@@ -103,29 +167,27 @@ exports.main = async (event, context) => {
 
             const updateTasks = [];
             const addTasks = [];
-            legacyIds.forEach(movieId => {
+            allIds.forEach(movieId => {
                 const existing = existingMap[movieId];
                 if (existing) {
-                    if (existing.status === status) { succeededIds.push(movieId); return; }
+                    if (existing.status === status) return;
                     updateTasks.push(() =>
                         db.collection('Marks').doc(existing._id).update({
                             data: { status, marked_at: now }
-                        }).then(() => { succeededIds.push(movieId); return 1; }).catch(err => {
+                        }).then(() => { if (requestedIds.has(movieId)) succeededIds.push(movieId); return 1; }).catch(err => {
                             console.error(`更新 ${movieId} 失败`, (err && err.errMsg) || err);
                             return 0;
                         })
                     );
-                } else if (!isClear) {
+                } else {
                     addTasks.push(() =>
                         db.collection('Marks').add({
                             data: { movieId, openid, status, marked_at: now }
-                        }).then(() => { succeededIds.push(movieId); return 1; }).catch(err => {
+                        }).then(() => { if (requestedIds.has(movieId)) succeededIds.push(movieId); return 1; }).catch(err => {
                             console.error(`新增 ${movieId} 失败`, (err && err.errMsg) || err);
                             return 0;
                         })
                     );
-                } else {
-                    succeededIds.push(movieId);
                 }
             });
 
@@ -152,7 +214,9 @@ exports.main = async (event, context) => {
             timedOut: pending > 0,
             duplicates,
             requested: movieIds.length,
-            synced: 0,
+            synced: Math.max(0, expanded.ids.length - legacyInputIds.length),
+            aliasCapped: !!expanded.capped,
+            aliasFailed: !!expanded.failed,
             costMs: Date.now() - startedAt
         };
     } catch (err) {

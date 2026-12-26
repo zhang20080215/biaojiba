@@ -1,7 +1,9 @@
 // cloudfunctions/getThemeMovies/index.js
-// 通用电影主题读取函数：按 theme 字段查询共享集合 generic_theme_movies，
-// 电影标记统一读 user_movie_marks（1 人 1 文档，按 doubanId 全榜单自动同步，首次访问自动懒迁移）；
-// 非电影主题（如游戏榜 tgaGoty / ignTop100）保持原 Marks 集合。
+// 通用电影主题读取函数（含 P0-02/05/06、P1-01/03/05 加固）：
+// - 强制使用 wxContext.OPENID 校验私有读取身份（P0-06）
+// - 始终按当前榜单投影返回 marks + marksScope='theme'，彻底杜绝 10,000 条扁平回包超 1MB（P1-05）与跨榜缓存污染（P1-01）
+// - 首次访问通过并发安全的 ensureUserMigrated 迁移（P0-02/05）
+
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -46,43 +48,34 @@ async function readThemeIdDoubanPairs(theme) {
     return out;
 }
 
-async function loadUnifiedMovieMarks(openid, moviesForSynthesis, supportsUnifiedMarks, theme) {
-    if (!openid) return [];
-    const enabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
-    if (!enabled) return readAll(db.collection('Marks').where({ openid }));
-    const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
-    if (userDoc.migrated) {
-        if (supportsUnifiedMarks && !moviesForSynthesis) {
-            return unifiedMarks.toFlatMarks(userDoc.marks, userDoc.legacy);
-        }
-        const targetMovies = moviesForSynthesis || await readThemeIdDoubanPairs(theme);
-        return unifiedMarks.synthesizeMarksForMovies(userDoc.marks, targetMovies, userDoc.legacy);
-    }
+function resolvePrivateOpenid(reqOpenid) {
+    if (!reqOpenid) return '';
+    const wxCtx = (typeof cloud.getWXContext === 'function' ? cloud.getWXContext() : {}) || {};
+    const callerOpenid = wxCtx.OPENID || '';
+    // 线上调用有 callerOpenid 时必须一致；防止越权读他人标记（P0-06）
+    if (callerOpenid && reqOpenid !== callerOpenid) return '';
+    return callerOpenid || reqOpenid;
+}
 
-    // 首次访问懒迁移：读一次旧 Marks → 按 doubanId 去重合并（无 doubanId 电影记入 legacy 兜底）→ 写回 user_movie_marks(migrated:true)
-    const [legacyMarks, idMap] = await Promise.all([
-        readAll(db.collection('Marks').where({ openid })),
-        unifiedMarks.getMovieIdToDoubanIdMap(db),
-    ]);
-    const { marksMap, legacyMap, unmatchedLegacyMarks } = unifiedMarks.mergeLegacyMarksIntoUnified(legacyMarks, idMap, userDoc.marks, userDoc.legacy);
-    try {
-        await unifiedMarks.completeUserMigration(db, openid, marksMap, legacyMap);
-    } catch (err) {
-        console.warn('[getThemeMovies] 懒迁移写入 user_movie_marks 失败（不影响本次读取）:', (err && err.message) || err);
+async function loadUnifiedMovieMarks(openid, moviesForSynthesis, theme) {
+    if (!openid) return { marks: [], marksScope: 'all' };
+    const { mode, userDoc } = await unifiedMarks.resolveUserAuthority(db, openid);
+    if (mode !== 'unified') {
+        return { marks: await readAll(db.collection('Marks').where({ openid })), marksScope: 'all' };
     }
-    if (supportsUnifiedMarks && !moviesForSynthesis) {
-        return unifiedMarks.toFlatMarks(marksMap, legacyMap).concat(unmatchedLegacyMarks);
-    }
+    const migratedDoc = await unifiedMarks.ensureUserMigrated(db, openid, userDoc);
     const targetMovies = moviesForSynthesis || await readThemeIdDoubanPairs(theme);
-    return unifiedMarks.synthesizeMarksForMovies(marksMap, targetMovies, legacyMap).concat(unmatchedLegacyMarks);
+    return {
+        marks: unifiedMarks.synthesizeMarksForMovies(migratedDoc.marks, targetMovies, migratedDoc.legacy),
+        marksScope: 'theme',
+    };
 }
 
 exports.main = async (event, context) => {
     const {
         theme,
-        openid,
+        openid: reqOpenid,
         marksOnly,
-        supportsUnifiedMarks,
         orderByField = 'rank',
         orderDirection = 'asc'
     } = event || {};
@@ -91,16 +84,18 @@ exports.main = async (event, context) => {
         return { success: false, error: '缺少 theme 参数', movies: [], marks: [] };
     }
 
+    const openid = resolvePrivateOpenid(reqOpenid);
     const isNonMovie = NON_MOVIE_THEMES.has(theme);
 
     try {
         if (marksOnly) {
-            const marks = !openid
-                ? []
-                : isNonMovie
-                    ? await readAll(db.collection('Marks').where({ openid }))
-                    : await loadUnifiedMovieMarks(openid, null, !!supportsUnifiedMarks, theme);
-            return { success: true, movies: [], marks, listVersion: null };
+            if (!openid) return { success: true, movies: [], marks: [], marksScope: 'theme', listVersion: null };
+            if (isNonMovie) {
+                const marks = await readAll(db.collection('Marks').where({ openid }));
+                return { success: true, movies: [], marks, marksScope: 'all', listVersion: null };
+            }
+            const { marks, marksScope } = await loadUnifiedMovieMarks(openid, null, theme);
+            return { success: true, movies: [], marks, marksScope, listVersion: null };
         }
 
         const moviesQuery = db.collection('generic_theme_movies')
@@ -140,14 +135,13 @@ exports.main = async (event, context) => {
         }
 
         const movies = await readAll(moviesQuery);
-        const hasDoubanMovies = !isNonMovie && movies.some(m => unifiedMarks.isValidDoubanId(m.doubanId));
-        const marks = !openid
-            ? []
-            : hasDoubanMovies
-                ? await loadUnifiedMovieMarks(openid, movies, !!supportsUnifiedMarks, theme)
-                : await readAll(db.collection('Marks').where({ openid }));
-
-        return { success: true, movies, marks, listVersion: null };
+        if (!openid) return { success: true, movies, marks: [], marksScope: 'theme', listVersion: null };
+        if (isNonMovie) {
+            const marks = await readAll(db.collection('Marks').where({ openid }));
+            return { success: true, movies, marks, marksScope: 'all', listVersion: null };
+        }
+        const { marks, marksScope } = await loadUnifiedMovieMarks(openid, movies, theme);
+        return { success: true, movies, marks, marksScope, listVersion: null };
     } catch (err) {
         console.error('getThemeMovies 失败:', err);
         return { success: false, error: err.message, movies: [], marks: [] };

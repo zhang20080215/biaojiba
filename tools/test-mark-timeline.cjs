@@ -88,7 +88,7 @@ test('single-mark persistence failure generates no event; a successful retry gen
   const context = { Page: p => page=p, console:{error(){}}, setTimeout, clearTimeout,
     require: p => p.includes('markTimeline') ? {record: (...args)=>recorded.push(args)} :
       p.includes('adConfig') ? {getAdUnitId:()=>'',isAdFree:()=>false} :
-      p.includes('track') ? {trackMark(){}} : p.includes('markSync') ? {sync(){}} : {},
+      p.includes('track') ? {trackMark(){}} : p.includes('markSync') ? {sync(){}, save: persist} : {},
     wx:{ cloud:{database:()=>({collection:()=>({add:persist})})}, showToast(){} } };
   vm.runInNewContext(fs.readFileSync('pages/douban/list/list.js','utf8').replace(/^import .*;\r?\n/gm,''),context);
   page.getActiveOpenid=()=> 'alice'; page.applySingleMarkLocally=()=>{}; page.restoreSingleMarkLocally=()=>{};

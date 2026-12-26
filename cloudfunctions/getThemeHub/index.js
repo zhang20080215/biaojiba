@@ -148,9 +148,9 @@ async function summary() {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { success: false, error: 'identity_unavailable' };
   const { configs, ids, itemsByTheme } = await membership();
-  const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
-  const userDoc = unifiedEnabled ? await unifiedMarks.readUserMovieMarks(db, openid) : { migrated: false, marks: {}, legacy: {} };
-  const useUnifiedMovies = !!(unifiedEnabled && userDoc.migrated);
+  const { mode, userDoc } = await unifiedMarks.resolveUserAuthority(db, openid);
+  const useUnifiedMovies = mode === 'unified';
+  const migratedDoc = useUnifiedMovies ? await unifiedMarks.ensureUserMigrated(db, openid, userDoc) : { marks: {}, legacy: {} };
   const movieCols = new Set(unifiedMarks.MOVIE_COLLECTIONS);
   const nonMovieThemes = new Set(['tgaGoty', 'ignTop100']);
 
@@ -161,7 +161,8 @@ async function summary() {
     if (!ids[c.id]) { partial = true; return; }
     const isMovieList = c.marksCollection !== 'BookMarks' && movieCols.has(c.collection) && !nonMovieThemes.has(c.theme);
     if (useUnifiedMovies && isMovieList) {
-      const synth = unifiedMarks.synthesizeMarksForMovies(userDoc.marks, (itemsByTheme && itemsByTheme[c.id]) || [], userDoc.legacy);
+      // 传入 openid 满足 logic.validMark 校验，不改变客户端返回结构（P0-10）
+      const synth = unifiedMarks.synthesizeMarksForMovies(migratedDoc.marks, (itemsByTheme && itemsByTheme[c.id]) || [], migratedDoc.legacy, openid);
       const row = logic.summarize(c, ids[c.id], synth);
       if (row.done || row.wish) rows[c.id] = row;
       return;

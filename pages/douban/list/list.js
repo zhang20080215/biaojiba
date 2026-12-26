@@ -675,7 +675,6 @@ Page({
             const persist = markSync.save(movieId, '', doubanId);
             persist.then(() => {
                 markTimeline.record(this, 'douban', 'unmark', [movieId]);
-                markSync.sync(movieId, '', doubanId);
             }).catch(err => {
                 console.error('取消标记失败:', err);
                 this.restoreSingleMarkLocally(movieId, snapshot);
@@ -692,14 +691,11 @@ Page({
             this._afterSingleWatched(movieId, prevWatchedCount);
         }
 
-        // 电影（带 doubanId）统一写 user_movie_marks（1 次 DB 写、全榜单自动同步）
-        const persist = (doubanId || existingRecordId)
-            ? markSync.save(movieId, targetStatus, doubanId)
-            : db.collection('Marks').add({ data: { movieId, openid, status: targetStatus, marked_at: now } });
+        // 全部电影单条写入统一等待 markSync.save，不再直写 Marks 或重复补发 sync（修复 P0-04）
+        const persist = markSync.save(movieId, targetStatus, doubanId);
 
         persist.then(res => {
             markTimeline.record(this, 'douban', targetStatus, [movieId]);
-            markSync.sync(movieId, targetStatus, doubanId);
             const recId = (res && res._id) || (res && res.doubanId ? 'umm_' + res.doubanId : '');
             if (!existingRecordId && recId) {
                 this.setData({ markRecordIdMap: { ...this.data.markRecordIdMap, [movieId]: recId } });

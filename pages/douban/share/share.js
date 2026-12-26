@@ -190,12 +190,8 @@ Page({
     async loadData() {
         try {
             wx.showLoading({ title: '加载数据中...' });
-            const db = wx.cloud.database();
             const openid = this.data.userInfo && this.data.userInfo._openid ? this.data.userInfo._openid : '';
-            const [allMovies, allMarks] = await Promise.all([
-                DoubanLoader.loadMovies(db),
-                openid ? DataLoader.loadMarks(db, openid) : Promise.resolve([])
-            ]);
+            const { movies: allMovies, marks: allMarks } = await DataLoader.loadMoviesData('douban', openid, false);
             const { markStatusMap, stats, watchedMovies } = DataLoader.processMarks(allMarks, allMovies);
             const listGridRows = Math.max(1, Math.ceil(allMovies.length / 5));
             this.setData({ allMovies, markStatusMap, stats, watchedMovies, listGridRows }, () => {

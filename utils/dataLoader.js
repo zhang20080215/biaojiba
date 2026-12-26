@@ -9,6 +9,10 @@ const MARKS_SESSION_TTL_MS = 10 * 60 * 1000; // 跨榜单共享用户标记会�
 const _marksSessionCache = new Map(); // `${openid}:${bucket}` -> { ts, marks }
 
 function marksBucketForTheme(theme, queryOptions) {
+  if (GENERIC_PROVINCE_THEMES.has(theme) || GENERIC_CITY_THEMES.has(theme) || GENERIC_SCENIC_THEMES.has(theme) || GENERIC_MUSEUM_THEMES.has(theme)) {
+    return 'travel';
+  }
+  if (theme === 'tgaGoty' || theme === 'ignTop100') return 'game';
   if (GENERIC_BOOK_THEMES.has(theme) || theme === 'douban_books' || theme === 'weread' || theme === 'weread_books') {
     return 'book';
   }
@@ -157,16 +161,19 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
   let useFull = !cached;
 
   if (cached) {
-    // 命中榜单条目 24h 缓存：非自建清单优先复用 3 分钟跨榜单共享用户标记，避免连续逛多榜反复全表扫 Marks
+    // 命中榜单条目 24h 缓存：先查本榜单专属标记缓存，再查跨榜单全量共享缓存（单榜投影结果不污染跨榜桶，修复 P1-01）
     movies = cached.data;
-    const sessionMarks = (!isCustom && openid) ? readMarksSession(openid, marksBucket) : null;
+    const themeBucket = `theme:${cacheTheme}`;
+    const sessionMarks = (!isCustom && openid)
+      ? (readMarksSession(openid, themeBucket) || readMarksSession(openid, marksBucket))
+      : null;
     if (sessionMarks) {
       marks = sessionMarks;
     } else {
       try {
         const markRes = await wx.cloud.callFunction({
           name: cloudFnForTheme(theme, queryOptions),
-          data: { theme, openid, marksOnly: true, supportsUnifiedMarks: true, ...queryOptions }
+          data: { theme, openid, marksOnly: true, ...queryOptions }
         });
         const result = markRes && markRes.result;
         // 自建清单即使命中条目缓存，也需从云端确认可见性和格式。
@@ -174,10 +181,13 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
           meta = result && result.success ? result.list || null : null;
           if (!meta) useFull = true;
         }
-        if (result) {
+        if (result && result.success !== false) {
           if (result.marks) {
             marks = result.marks;
-            if (!isCustom && openid) writeMarksSession(openid, marksBucket, marks);
+            if (!isCustom && openid) {
+              const targetBucket = result.marksScope === 'theme' ? themeBucket : marksBucket;
+              writeMarksSession(openid, targetBucket, marks);
+            }
           }
           const serverVersion = result.listVersion != null ? result.listVersion : null;
           if (serverVersion != null && cached.version !== serverVersion) {
@@ -196,7 +206,7 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
   if (useFull) {
     const res = await wx.cloud.callFunction({
       name: cloudFnForTheme(theme, queryOptions),
-      data: { theme, openid, supportsUnifiedMarks: true, ...queryOptions }
+      data: { theme, openid, ...queryOptions }
     });
     if (!res.result || !res.result.success) {
       throw new Error(res.result ? res.result.error : '云函数调用失败');
@@ -205,7 +215,10 @@ async function loadMoviesData(theme, openid, forceRefresh = false, queryOptions 
     marks = res.result.marks || [];
     meta = res.result.list || null;
     writeMovieCache(cacheTheme, movies, res.result.listVersion);
-    if (!isCustom && openid) writeMarksSession(openid, marksBucket, marks);
+    if (!isCustom && openid) {
+      const targetBucket = res.result.marksScope === 'theme' ? `theme:${cacheTheme}` : marksBucket;
+      writeMarksSession(openid, targetBucket, marks);
+    }
   }
 
   return { movies, marks, meta };

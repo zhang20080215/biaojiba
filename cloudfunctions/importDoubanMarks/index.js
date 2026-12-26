@@ -229,7 +229,8 @@ async function start(event, openid) {
     const cursors = {};
     statuses.forEach(s => { cursors[s] = 0; });
     const now = new Date();
-    const doc = { openid, date: today, status: 'running', statuses, cursors, counters: emptyCounters(), createdAt: now, updatedAt: now };
+    const { mode: storageMode } = await unifiedMarks.resolveUserAuthority(db, openid);
+    const doc = { openid, date: today, status: 'running', storageMode, statuses, cursors, counters: emptyCounters(), createdAt: now, updatedAt: now };
     const added = await db.collection(JOBS).add({ data: doc });
     return { success: true, resumed: false, importId: added._id, statuses, cursors, counters: doc.counters };
 }
@@ -256,20 +257,35 @@ async function page(event, openid) {
 
     const doubanIds = r.entries.map(e => e.doubanId);
     const facts = doubanIds.length ? await loadFacts(doubanIds) : {};
-    const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
-    let plan = { films: { matched: 0, added: 0, upgraded: 0, skipped: 0, unmatched: 0 }, adds: [], upgrades: [] };
+    // 按任务创建时锁定的 storageMode 决定写入表，避免导入中途切流导致半页在旧表半页在新表（P0-09）
+    const useUnified = job.storageMode === 'unified';
+    let plan = { films: { matched: 0, added: 0, upgraded: 0, skipped: 0, unmatched: 0, top250: 0 }, adds: [], upgrades: [] };
     let writtenCount = 0;
     let failed = 0;
 
-    if (unifiedEnabled) {
+    if (useUnified) {
+        const mappedStatus = STATUS_MAP[status] || 'watched';
         const mappedEntries = r.entries.map(e => ({
             doubanId: e.doubanId,
-            status: STATUS_MAP[status] || 'watched',
+            status: mappedStatus,
             markedAt: e.markedAt,
         }));
         const uRes = await unifiedMarks.importDoubanEntriesToUnified(db, _, openid, mappedEntries, job._id);
         writtenCount = uRes.added + uRes.upgraded;
-        plan.films = { matched: mappedEntries.length, added: uRes.added, upgraded: uRes.upgraded, skipped: uRes.skipped, unmatched: 0 };
+        // 补齐原有榜单归属计数（matched / unmatched / top250），保持前端统计展示一致（P1-06）
+        let matched = 0;
+        let unmatched = 0;
+        let top250 = 0;
+        for (let i = 0; i < r.entries.length; i++) {
+            const f = facts[r.entries[i].doubanId];
+            if (f && Array.isArray(f.movieIds) && f.movieIds.length) {
+                matched++;
+                if (mappedStatus === 'watched' && Array.isArray(f.memberOf) && f.memberOf.includes('douban')) top250++;
+            } else {
+                unmatched++;
+            }
+        }
+        plan.films = { matched, added: uRes.added, upgraded: uRes.upgraded, skipped: uRes.skipped, unmatched, top250 };
     } else {
         const movieIds = [];
         Object.keys(facts).forEach(k => (facts[k].movieIds || []).forEach(id => movieIds.push(id)));
@@ -320,11 +336,18 @@ async function undo(event, openid) {
     const startedAt = Date.now();
     const job = await ownedJob(event.importId, openid);
     if (!job) return { success: false, code: 'NO_JOB', error: '找不到这次导入' };
-    if (await unifiedMarks.isUnifiedEnabledFor(db, openid)) {
+    if (job.storageMode === 'unified') {
         const uRes = await unifiedMarks.undoDoubanImportInUnified(db, _, openid, job._id);
         await db.collection(JOBS).doc(job._id).update({ data: { status: 'undone', undoneAt: new Date(), updatedAt: new Date() } });
         return { success: true, removed: uRes.removed, restored: uRes.restored, kept: uRes.kept, remaining: false };
     }
+    // 旧表任务：若用户后来已迁移到 user_movie_marks，一并在新表按保留的 imp 归属撤销（P0-09）
+    try {
+        const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
+        if (userDoc.migrated) {
+            await unifiedMarks.undoDoubanImportInUnified(db, _, openid, job._id);
+        }
+    } catch (e) { /* 忽略新表清理错误，不阻断旧表撤销 */ }
     const res = await db.collection('Marks').where({ openid, importId: job._id }).limit(200).get();
     const docs = res.data || [];
     const plan = planUndo(docs);

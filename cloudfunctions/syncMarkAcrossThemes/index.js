@@ -1,15 +1,11 @@
-// 云函数：syncMarkAcrossThemes —— 统一电影标记写入入口（方案 A：user_movie_marks，1 人 1 文档）
+// 云函数：syncMarkAcrossThemes —— 统一电影标记写入入口（含 P0 全部加固）
 //
-// 电影类（能解析出有效 doubanId）：
-//   直接 1 次原子更新 user_movie_marks.doc(openid)，全榜单按 doubanId 自动同步，
-//   彻底消灭 movie_alias 查表与 5~15 倍 Marks 扩散写！
-// 非电影类（游戏/景区/博物馆/省市等无 doubanId 条目）：
-//   仅更新原 Marks 表中的 movieId 单条记录，不扩散。
-//
-// 入参：{ movieId, status, doubanId? }
-//   status: 'watched' | 'wish' —— 设为该状态
-//   status: null / '' / 'unwatched' —— 取消标记（删除记录）
-// openid 一律从 wxContext 取，不接受前端传参。
+// - 已入组 / 已迁移用户（mode === 'unified'）且为电影条目：
+//     先 ensureUserMigrated，再 1 次原子更新 user_movie_marks.doc(openid)（_.set 整项替换清旧 imp），
+//     全榜单按 doubanId 自动同步，0 次 movie_alias 扩散！
+// - 未入组用户（mode === 'legacy'）：
+//     完整保留原 movie_alias 跨榜扩散路径，灰度 0% 时 100% 等价基线行为（P0-01）。
+// - 非电影条目（游戏/景区/博物馆/省市）：只写原 Marks 单条。
 
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -18,9 +14,9 @@ const db = cloud.database();
 const _ = db.command;
 const unifiedMarks = require('./unifiedMarks');
 
-function isClearStatus(status) {
-  return !status || status === 'unwatched' || status === 'unread';
-}
+const ALIAS_COLLECTION = 'movie_alias';
+const MAX_SIBLINGS = 40;
+const QUERY_LIMIT = 500;
 
 async function resolveDoubanId(movieId, explicitDoubanId) {
   if (unifiedMarks.isValidDoubanId(explicitDoubanId)) return String(explicitDoubanId).trim();
@@ -30,72 +26,94 @@ async function resolveDoubanId(movieId, explicitDoubanId) {
   return (idMap && idMap[String(movieId)]) || '';
 }
 
+async function runLegacyAliasSync(openid, movieId, status, clearing) {
+  let siblings = [];
+  if (!unifiedMarks.isNonMovieId(movieId)) {
+    try {
+      const res = await db.collection(ALIAS_COLLECTION).doc(movieId).get();
+      siblings = ((res && res.data && res.data.siblings) || []).slice(0, MAX_SIBLINGS);
+    } catch (err) {
+      siblings = [];
+    }
+  }
+  const targets = [movieId].concat(siblings.filter((sid) => sid !== movieId));
+
+  const existingRes = await db.collection('Marks')
+    .where({ openid, movieId: _.in(targets) })
+    .limit(QUERY_LIMIT)
+    .get();
+  const existingMap = {};
+  (existingRes.data || []).forEach((m) => {
+    const prev = existingMap[m.movieId];
+    if (!prev || new Date(m.marked_at) > new Date(prev.marked_at)) existingMap[m.movieId] = m;
+  });
+
+  const now = new Date().toISOString();
+  const tasks = [];
+  targets.forEach((sid) => {
+    const existing = existingMap[sid];
+    const push = (fn) => tasks.push({ sid, fn });
+    if (clearing) {
+      if (existing) {
+        push(() => db.collection('Marks').where({ openid, movieId: sid }).remove());
+      }
+      return;
+    }
+    if (existing) {
+      if (existing.status === status) return;
+      push(() => db.collection('Marks').doc(existing._id).update({ data: { status, marked_at: now } }));
+    } else {
+      push(() => db.collection('Marks').add({ data: { movieId: sid, openid, status, marked_at: now } }));
+    }
+  });
+
+  const BATCH = 20;
+  let done = 0;
+  let self = true;
+  for (let i = 0; i < tasks.length; i += BATCH) {
+    const res = await Promise.all(
+      tasks.slice(i, i + BATCH).map((t) =>
+        t.fn().then(() => 1).catch((err) => {
+          console.error('[syncMarkAcrossThemes] 写入失败', (err && err.errMsg) || err);
+          if (t.sid === movieId) self = false;
+          return 0;
+        })
+      )
+    );
+    done += res.reduce((a, b) => a + b, 0);
+  }
+  return { success: true, self, unified: false, synced: done, candidates: targets.length };
+}
+
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext();
   const openid = wxContext.OPENID;
   const movieId = event && event.movieId;
-  const status = event && event.status;
+  const hasStatus = event && Object.prototype.hasOwnProperty.call(event, 'status');
+  const status = hasStatus ? event.status : undefined;
   const explicitDoubanId = event && event.doubanId;
 
-  if (!openid || !movieId) return { success: false, error: '参数不完整' };
+  if (!openid || !movieId || !hasStatus) return { success: false, self: false, error: '参数不完整' };
 
-  const clearing = isClearStatus(status);
+  const parsed = unifiedMarks.parseMarkAction(status);
+  if (!parsed.valid) return { success: false, self: false, error: '不支持的标记状态' };
 
   try {
-    const unifiedEnabled = await unifiedMarks.isUnifiedEnabledFor(db, openid);
-    const gid = unifiedEnabled ? await resolveDoubanId(movieId, explicitDoubanId) : '';
-
-    if (unifiedEnabled && (gid || !unifiedMarks.isNonMovieId(movieId))) {
-      await unifiedMarks.upsertUserMovieMarks(db, _, openid, [
-        gid
-          ? { doubanId: gid, status: clearing ? '' : status }
-          : { legacyMovieId: movieId, status: clearing ? '' : status },
-      ]);
-
-      // 过渡期边界兜底：若该用户尚未完成懒迁移且本次是取消标记，顺手删掉旧 Marks 里这条记录，
-      // 防止未迁移前旧行把取消的标记复活。已迁移用户无需触碰旧 Marks。
-      if (clearing) {
-        try {
-          const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
-          if (!userDoc.migrated) {
-            await db.collection('Marks').where({ openid, movieId }).remove();
-          }
-        } catch (e) { /* 忽略非关键清理错误 */ }
-      }
-
-      return { success: true, self: true, unified: true, doubanId: gid, synced: 1, candidates: 1 };
-    }
-
-    // 非电影条目（游戏/景区/博物馆/省市等无 doubanId）：只维护 Marks 单条
-    const existingRes = await db.collection('Marks')
-      .where({ openid, movieId })
-      .limit(50)
-      .get();
-    const rows = (existingRes && existingRes.data) || [];
-    let existing = null;
-    for (let i = 0; i < rows.length; i++) {
-      if (!existing || new Date(rows[i].marked_at) > new Date(existing.marked_at)) {
-        existing = rows[i];
+    if (!unifiedMarks.isNonMovieId(movieId)) {
+      const { mode, userDoc } = await unifiedMarks.resolveUserAuthority(db, openid);
+      if (mode === 'unified') {
+        await unifiedMarks.ensureUserMigrated(db, openid, userDoc);
+        const gid = await resolveDoubanId(movieId, explicitDoubanId);
+        await unifiedMarks.upsertUserMovieMarks(db, _, openid, [
+          gid
+            ? { doubanId: gid, legacyMovieId: movieId, status: parsed.clearing ? '' : status }
+            : { legacyMovieId: movieId, status: parsed.clearing ? '' : status },
+        ]);
+        return { success: true, self: true, unified: true, doubanId: gid, synced: 1, candidates: 1 };
       }
     }
 
-    const now = new Date().toISOString();
-    if (clearing) {
-      if (existing) {
-        await db.collection('Marks').where({ openid, movieId }).remove();
-      }
-      return { success: true, self: true, unified: false, synced: existing ? 1 : 0, candidates: 1 };
-    }
-
-    if (existing) {
-      if (existing.status === status) {
-        return { success: true, self: true, unified: false, synced: 0, candidates: 1 };
-      }
-      await db.collection('Marks').doc(existing._id).update({ data: { status, marked_at: now } });
-    } else {
-      await db.collection('Marks').add({ data: { movieId, openid, status, marked_at: now } });
-    }
-    return { success: true, self: true, unified: false, synced: 1, candidates: 1 };
+    return await runLegacyAliasSync(openid, movieId, status, parsed.clearing);
   } catch (err) {
     console.error('[syncMarkAcrossThemes] 失败:', err);
     return { success: false, self: false, error: err.message };

@@ -680,15 +680,16 @@ const actions = {
         const itemIds = items.map(i => String(i._id));
         let marks = [];
         if (openid && itemIds.length) {
-            if (!isBook && await unifiedMarks.isUnifiedEnabledFor(db, openid)) {
-                const userDoc = await unifiedMarks.readUserMovieMarks(db, openid);
-                if (userDoc.migrated) {
-                    marks = unifiedMarks.synthesizeMarksForMovies(userDoc.marks, items, userDoc.legacy);
+            if (!isBook) {
+                const { mode, userDoc } = await unifiedMarks.resolveUserAuthority(db, openid);
+                if (mode === 'unified') {
+                    const migratedDoc = await unifiedMarks.ensureUserMigrated(db, openid, userDoc);
+                    marks = unifiedMarks.synthesizeMarksForMovies(migratedDoc.marks, items, migratedDoc.legacy);
                 } else {
                     marks = await readMarksFor('Marks', 'movieId', openid, itemIds);
                 }
             } else {
-                marks = await readMarksFor(isBook ? 'BookMarks' : 'Marks', isBook ? 'bookId' : 'movieId', openid, itemIds);
+                marks = await readMarksFor('BookMarks', 'bookId', openid, itemIds);
             }
         }
         const listVersion = `${doc._id}:${doc.rev || 0}`;
