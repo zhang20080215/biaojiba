@@ -791,7 +791,6 @@ module.exports = (immersive = false) => ({
 
     // 未标记时的快捷按钮（想看/已看）
     onMarkTap(e) {
-        if (!vipEntryGate.ensureProListAccess(this, '标记观影进度')) return;
         const movieId = String(e.currentTarget.dataset.id);
         const type = e.currentTarget.dataset.type;
         if (!movieId || !type) { wx.showToast({ title: '数据不完整', icon: 'none' }); return; }
@@ -800,7 +799,6 @@ module.exports = (immersive = false) => ({
 
     // 点击已标记的标签 → 打开纠正弹窗（已看/想看/没看过）
     onOpenMarkSheet(e) {
-        if (!vipEntryGate.ensureProListAccess(this, '修改标记状态')) return;
         if (!this.getActiveOpenid()) {
             wx.showModal({
                 title: '提示', content: '请登录后再进行标记', confirmText: '去登录',

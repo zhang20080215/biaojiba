@@ -678,7 +678,6 @@ Page({
 
     // 未标记时的快捷按钮（想读/已读）
     onMarkTap(e) {
-        if (!vipEntryGate.ensureProListAccess(this, '标记阅读进度')) return;
         const bookId = String(e.currentTarget.dataset.id);
         const type = e.currentTarget.dataset.type;
         if (!bookId || !type) { wx.showToast({ title: '数据不完整', icon: 'none' }); return; }
@@ -687,7 +686,6 @@ Page({
 
     // 点击已标记的标签 → 打开纠正弹窗（已读/想读/没读过）
     onOpenMarkSheet(e) {
-        if (!vipEntryGate.ensureProListAccess(this, '修改标记状态')) return;
         if (!this.getActiveOpenid()) {
             wx.showModal({
                 title: '提示', content: '请登录后再进行标记', confirmText: '去登录',
