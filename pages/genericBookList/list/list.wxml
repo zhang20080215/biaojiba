@@ -54,7 +54,10 @@
   <view class="hero-section">
     <view class="header">
       <view class="header-left">
-        <text class="app-name">{{cfg.title}}</text>
+        <view class="app-name-row">
+          <text class="app-name">{{cfg.title}}</text>
+          <text wx:if="{{cfg.proOnly}}" class="hero-pro-badge">PRO</text>
+        </view>
         <text class="app-slogan">{{cfg.slogan}}</text>
         <view class="hero-progress">
           <view class="hero-progress-head">

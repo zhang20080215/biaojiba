@@ -90,7 +90,10 @@
           <text wx:if="{{cfg.slogan}}" class="annual-summary">{{cfg.slogan}}</text>
         </block>
         <block wx:else>
-          <text class="app-name">{{cfg.title}}</text>
+          <view class="app-name-row">
+            <text class="app-name">{{cfg.title}}</text>
+            <text wx:if="{{cfg.proOnly}}" class="hero-pro-badge">PRO</text>
+          </view>
           <text class="app-slogan">{{cfg.slogan}}</text>
         </block>
         <view class="hero-progress" wx:if="{{!localList}}">

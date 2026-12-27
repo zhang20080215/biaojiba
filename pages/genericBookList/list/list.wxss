@@ -975,3 +975,23 @@ page {
 }
 .list-col .movie-list { margin: var(--space-2) var(--space-2) 0; }
 .col-bottom-pad { height: calc(24rpx + env(safe-area-inset-bottom)); }
+.app-name-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-wrap: wrap;
+}
+.hero-pro-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  background: linear-gradient(135deg, #F5D06B, #C9932B);
+  color: #2B1F09;
+  font-size: 22rpx;
+  font-weight: 800;
+  letter-spacing: 1.5rpx;
+  line-height: 1.3;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.2);
+}
